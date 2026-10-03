@@ -1,10 +1,7 @@
-console.log('--- TEST 1: SERVER BASLADI ---');
-
 const express = require('express');
-console.log('--- TEST 2: EXPRESS YUKLENDI ---');
-
 const cors = require('cors');
-console.log('--- TEST 3: CORS YUKLENDI ---');
+
+const userRoutes = require('./src/routes/userRoutes');
 
 const app = express();
 const PORT = 8080;
@@ -12,10 +9,17 @@ const PORT = 8080;
 app.use(cors());
 app.use(express.json());
 
+// Health check
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', message: 'API Calisiyor!' });
+    res.json({
+        status: 'ok',
+        message: 'API Calisiyor!'
+    });
 });
 
+// User routes
+app.use('/api/users', userRoutes);
+
 app.listen(PORT, () => {
-  console.log(`🚀 Sunucu ${PORT} portunda başarıyla çalışıyor!`);
+    console.log(`🚀 Sunucu ${PORT} portunda başarıyla çalışıyor!`);
 });
