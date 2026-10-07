@@ -23,3 +23,7 @@ class UserRepository:
         return session.scalar(
             select(User).where(User.phone_number == phone_number)
         )
+    
+    @staticmethod
+    def get_by_id(session: Session, user_id: int):
+        return session.get(User, user_id)

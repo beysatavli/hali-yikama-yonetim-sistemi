@@ -50,3 +50,7 @@ class UserService:
             "token_type": "bearer",
             "user": user,
         }
+    
+    @staticmethod
+    def get_user_by_id(session: Session, user_id: int):
+        return UserRepository.get_by_id(session, user_id)
