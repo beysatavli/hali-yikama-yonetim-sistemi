@@ -1,13 +1,10 @@
 from fastapi import APIRouter
-from sqlalchemy import select
 from sqlalchemy.orm import Session
-from pwdlib import PasswordHash
 
 from app.database import engine
-from app.models.user import User
+from app.services.user_service import UserService
 from app.schemas.user import UserCreate
 
-password_hash = PasswordHash.recommended()
 
 router = APIRouter(
     prefix="/api/users",
@@ -18,7 +15,7 @@ router = APIRouter(
 @router.get("/")
 def get_users():
     with Session(engine) as session:
-        users = session.scalars(select(User)).all()
+        users = UserService.get_all_users(session)
 
         return [
             {
@@ -32,23 +29,10 @@ def get_users():
         ]
 
 
-
 @router.post("/")
 def create_user(user_data: UserCreate):
     with Session(engine) as session:
-        hashed_password = password_hash.hash(user_data.password)
-
-        user = User(
-            full_name=user_data.full_name,
-            phone_number=user_data.phone_number,
-            email=user_data.email,
-            password_hash=hashed_password,
-            role=user_data.role,
-        )
-
-        session.add(user)
-        session.commit()
-        session.refresh(user)
+        user = UserService.create_user(session, user_data)
 
         return {
             "id": user.id,
