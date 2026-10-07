@@ -2,6 +2,8 @@ from fastapi import FastAPI
 
 from app.routes.users import router as users_router
 from app.routes.auth import router as auth_router
+from app.routes.vendor import router as vendor_router
+from app.routes.vendor_services import router as vendor_services_router
 
 app = FastAPI(
     title="Akıllı Halı Yıkama API",
@@ -11,6 +13,8 @@ app = FastAPI(
 
 app.include_router(users_router)
 app.include_router(auth_router)
+app.include_router(vendor_router)
+app.include_router(vendor_services_router)
 
 
 @app.get("/api/health")
