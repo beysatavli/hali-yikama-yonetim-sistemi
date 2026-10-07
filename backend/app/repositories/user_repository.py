@@ -17,3 +17,9 @@ class UserRepository:
         session.refresh(user)
 
         return user
+
+    @staticmethod
+    def get_by_phone(session: Session, phone_number: str):
+        return session.scalar(
+            select(User).where(User.phone_number == phone_number)
+        )

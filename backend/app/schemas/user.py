@@ -7,3 +7,7 @@ class UserCreate(BaseModel):
     email: str | None = None
     password: str
     role: str = "customer"
+
+class UserLogin(BaseModel):
+    phone_number: str
+    password: str

@@ -1,6 +1,7 @@
 from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
 
+from app.auth.jwt import create_access_token
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserCreate
@@ -28,3 +29,24 @@ class UserService:
         )
 
         return UserRepository.create(session, user)
+
+    @staticmethod
+    def login_user(session: Session, phone_number: str, password: str):
+        user = UserRepository.get_by_phone(session, phone_number)
+
+        if not user:
+            return None
+
+        if not password_hash.verify(password, user.password_hash):
+            return None
+
+        token = create_access_token({
+            "user_id": user.id,
+            "role": user.role,
+        })
+
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "user": user,
+        }
