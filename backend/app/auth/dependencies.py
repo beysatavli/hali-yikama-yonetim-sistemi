@@ -21,3 +21,26 @@ def get_current_user_id(
         )
 
     return payload["user_id"]
+
+def require_role(required_role: str):
+    def role_checker(
+        credentials: HTTPAuthorizationCredentials = Depends(security),
+    ):
+        token = credentials.credentials
+        payload = decode_access_token(token)
+
+        if payload is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Geçersiz veya süresi dolmuş token.",
+            )
+
+        if payload.get("role") != required_role:
+            raise HTTPException(
+                status_code=403,
+                detail="Bu işlem için yetkiniz yok.",
+            )
+
+        return payload
+
+    return role_checker

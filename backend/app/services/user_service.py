@@ -25,7 +25,7 @@ class UserService:
             phone_number=user_data.phone_number,
             email=user_data.email,
             password_hash=hashed_password,
-            role=user_data.role,
+            role="customer",
         )
 
         return UserRepository.create(session, user)
@@ -35,6 +35,9 @@ class UserService:
         user = UserRepository.get_by_phone(session, phone_number)
 
         if not user:
+            return None
+
+        if user.deleted_at is not None:
             return None
 
         if not password_hash.verify(password, user.password_hash):
@@ -50,7 +53,7 @@ class UserService:
             "token_type": "bearer",
             "user": user,
         }
-    
+
     @staticmethod
     def get_user_by_id(session: Session, user_id: int):
         return UserRepository.get_by_id(session, user_id)
