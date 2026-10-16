@@ -6,6 +6,8 @@ from app.auth.jwt import create_access_token
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from app.auth.dependencies import require_role
+from unittest.mock import patch
+from sqlalchemy.exc import IntegrityError
 
 
 client = TestClient(app)
@@ -46,3 +48,25 @@ def test_admin_passes_role_check():
     payload = checker(credentials)
 
     assert payload["role"] == "admin"
+
+
+def test_user_registration_returns_409_on_duplicate():
+    with patch(
+        "app.routes.users.UserService.create_user",
+        side_effect=IntegrityError(
+            "INSERT",
+            {},
+            Exception("duplicate key"),
+        ),
+    ):
+        response = client.post(
+            "/api/users/",
+            json={
+                "full_name": "Test Kullanıcı",
+                "phone_number": "5551234567",
+                "password": "test123",
+            },
+        )
+
+    assert response.status_code == 409
+    assert "zaten kullanılıyor" in response.json()["detail"]

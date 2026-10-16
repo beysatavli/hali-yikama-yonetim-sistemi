@@ -10,11 +10,18 @@ class UserRepository:
     def get_all(session: Session):
         return session.scalars(select(User)).all()
 
+
     @staticmethod
     def create(session: Session, user: User):
-        session.add(user)
-        session.commit()
-        session.refresh(user)
+        try:
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+            return user
+        except Exception:
+            session.rollback()
+            raise
+
 
         return user
 
@@ -23,7 +30,7 @@ class UserRepository:
         return session.scalar(
             select(User).where(User.phone_number == phone_number)
         )
-    
+
     @staticmethod
     def get_by_id(session: Session, user_id: int):
         return session.get(User, user_id)

@@ -26,3 +26,47 @@ def test_user_registration_does_not_require_role():
     user = UserCreate.model_validate(data)
 
     assert not hasattr(user, "role")
+
+
+def test_user_registration_rejects_blank_phone():
+    data = {
+        "full_name": "Test Kullanıcı",
+        "phone_number": "   ",
+        "password": "test123",
+    }
+
+    with pytest.raises(ValidationError):
+        UserCreate.model_validate(data)
+
+
+def test_user_registration_rejects_short_name():
+    data = {
+        "full_name": "A",
+        "phone_number": "5551234567",
+        "password": "test123",
+    }
+
+    with pytest.raises(ValidationError):
+        UserCreate.model_validate(data)
+
+
+def test_user_registration_rejects_empty_password():
+    data = {
+        "full_name": "Test Kullanıcı",
+        "phone_number": "5551234567",
+        "password": "",
+    }
+
+    with pytest.raises(ValidationError):
+        UserCreate.model_validate(data)
+
+
+def test_user_registration_rejects_long_phone():
+    data = {
+        "full_name": "Test Kullanıcı",
+        "phone_number": "1234567890123456",
+        "password": "test123",
+    }
+
+    with pytest.raises(ValidationError):
+        UserCreate.model_validate(data)

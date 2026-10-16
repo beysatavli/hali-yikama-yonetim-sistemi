@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.auth.dependencies import get_current_user_id, require_role
 from app.database import engine
@@ -30,10 +31,17 @@ def get_users():
         ]
 
 
+
 @router.post("/")
 def create_user(user_data: UserCreate):
     with Session(engine) as session:
-        user = UserService.create_user(session, user_data)
+        try:
+            user = UserService.create_user(session, user_data)
+        except IntegrityError:
+            raise HTTPException(
+                status_code=409,
+                detail="Bu telefon numarası veya e-posta adresi zaten kullanılıyor.",
+            )
 
         return {
             "id": user.id,
@@ -42,6 +50,7 @@ def create_user(user_data: UserCreate):
             "email": user.email,
             "role": user.role,
         }
+
 
 
 @router.get("/me")
