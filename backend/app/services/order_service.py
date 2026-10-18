@@ -10,13 +10,14 @@ from app.repositories.order_repository import OrderRepository
 from app.models.user import User
 from app.models.vendor import Vendor
 
-
 class OrderService:
-
     @staticmethod
-    def create_order(session: Session, order_data: dict) -> Order:
-                
-        customer = session.get(User, order_data["customer_id"])
+    def create_order(
+        session: Session,
+        customer_id: int,
+        order_data: dict,
+    ) -> Order:
+        customer = session.get(User, customer_id)
 
         if customer is None or customer.deleted_at is not None:
             raise ValueError("Müşteri bulunamadı.")
@@ -31,7 +32,7 @@ class OrderService:
 
         order = Order(
             order_number=f"SIP-{uuid4().hex[:12].upper()}",
-            customer_id=order_data["customer_id"],
+            customer_id=customer_id,
             vendor_id=order_data["vendor_id"],
             pickup_address=order_data["pickup_address"],
             estimated_total=(
@@ -39,7 +40,7 @@ class OrderService:
                 if order_data.get("estimated_total") is not None
                 else None
             ),
-            status=OrderStatus.PENDING.value
+            status=OrderStatus.PENDING.value,
         )
 
         return OrderRepository.create(session, order)
@@ -89,8 +90,9 @@ class OrderService:
                 OrderStatus.AWAITING_PRICE_APPROVAL,
             },
             OrderStatus.AWAITING_PRICE_APPROVAL: {
-                OrderStatus.PRICE_REJECTED
-    },
+                OrderStatus.PRICE_REJECTED,
+            },
+            OrderStatus.PRICE_REJECTED: set(),
             OrderStatus.AWAITING_PAYMENT: {
                 OrderStatus.PAID,
             },
@@ -106,6 +108,8 @@ class OrderService:
             OrderStatus.OUT_FOR_DELIVERY: {
                 OrderStatus.DELIVERED,
             },
+            OrderStatus.DELIVERED: set(),
+            OrderStatus.CANCELLED: set(),
         }
 
         current_status = OrderStatus(order.status)
