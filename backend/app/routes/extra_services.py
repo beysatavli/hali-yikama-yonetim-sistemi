@@ -3,6 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.auth.dependencies import require_role
+from app.auth.ownership import get_active_vendor_id_for_user
 from app.database import get_db
 from app.schemas.extra_service import ExtraServiceCreate
 from app.services.extra_service_service import ExtraServiceService
@@ -85,8 +87,17 @@ def get_extra_service(
 @router.post("/", status_code=201)
 def create_extra_service(
     service_data: ExtraServiceCreate,
+    user: dict = Depends(require_role("vendor")),
     session: Session = Depends(get_db)
 ):
+    own_vendor_id = get_active_vendor_id_for_user(session, user["user_id"])
+
+    if service_data.vendor_id != own_vendor_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Bu firma için işlem yapma yetkiniz yok."
+        )
+
     try:
         return ExtraServiceService.create_service(
             session,
@@ -104,8 +115,26 @@ def create_extra_service(
 def update_extra_service_status(
     service_id: int,
     is_active: bool,
+    user: dict = Depends(require_role("vendor")),
     session: Session = Depends(get_db)
 ):
+    own_vendor_id = get_active_vendor_id_for_user(session, user["user_id"])
+
+    # Hizmet yoksa da, başka firmaya aitse de aynı cevap (404) verilir.
+    try:
+        service = ExtraServiceService.get_service_by_id(session, service_id)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
+    if service.vendor_id != own_vendor_id:
+        raise HTTPException(
+            status_code=404,
+            detail="Ek hizmet bulunamadı."
+        )
+
     try:
         return ExtraServiceService.set_active_status(
             session,

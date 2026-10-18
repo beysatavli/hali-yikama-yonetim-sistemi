@@ -1,4 +1,7 @@
+import os
+
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes.users import router as users_router
 from app.routes.auth import router as auth_router
@@ -13,6 +16,26 @@ app = FastAPI(
     title="Akıllı Halı Yıkama API",
     description="Halı Yıkama Hizmet Platformu Backend API",
     version="1.0.0"
+)
+
+# CORS: React panelleri (ve Flutter web) tarayıcıdan API'yi çağırabilsin.
+# - localhost / 127.0.0.1 üzerindeki herhangi bir port geliştirme için her zaman izinlidir.
+# - Canlı ortamda ek adresler .env içindeki CORS_ORIGINS ile verilir (virgülle ayrılmış),
+#   örn: CORS_ORIGINS=https://panel.ornek.com,https://admin.ornek.com
+# Kimlik doğrulama çerez değil Bearer token ile yapıldığı için allow_credentials kapalıdır.
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(users_router)

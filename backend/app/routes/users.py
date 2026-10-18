@@ -32,11 +32,13 @@ def get_users():
 
 
 
-@router.post("/")
-def create_user(user_data: UserCreate):
+def register_user(user_data: UserCreate, role: str):
     with Session(engine) as session:
         try:
-            user = UserService.create_user(session, user_data)
+            if role == "customer":
+                user = UserService.create_user(session, user_data)
+            else:
+                user = UserService.create_user(session, user_data, role=role)
         except IntegrityError:
             raise HTTPException(
                 status_code=409,
@@ -50,6 +52,19 @@ def create_user(user_data: UserCreate):
             "email": user.email,
             "role": user.role,
         }
+
+
+@router.post("/")
+def create_user(user_data: UserCreate):
+    return register_user(user_data, "customer")
+
+
+# Firma hesabı kaydı. Gövde müşteri kaydıyla aynıdır (rol alanı gönderilemez);
+# rolü sunucu "vendor" olarak atar. Firma profili sonrasında POST /api/vendors/
+# ile oluşturulur. Admin hesabı API'den açılamaz: `python -m app.scripts.create_admin`.
+@router.post("/vendor")
+def create_vendor_user(user_data: UserCreate):
+    return register_user(user_data, "vendor")
 
 
 

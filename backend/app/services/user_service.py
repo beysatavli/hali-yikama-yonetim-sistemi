@@ -17,7 +17,12 @@ class UserService:
         return UserRepository.get_all(session)
 
     @staticmethod
-    def create_user(session: Session, user_data: UserCreate):
+    def create_user(
+        session: Session,
+        user_data: UserCreate,
+        role: str = "customer",
+    ):
+        # Rol istemciden ASLA alınmaz; yalnızca sunucu tarafındaki çağıran belirler.
         hashed_password = password_hash.hash(user_data.password)
 
         user = User(
@@ -25,7 +30,7 @@ class UserService:
             phone_number=user_data.phone_number,
             email=user_data.email,
             password_hash=hashed_password,
-            role="customer",
+            role=role,
         )
 
         return UserRepository.create(session, user)
