@@ -12,6 +12,12 @@ from app.models.vendor import Vendor
 
 class OrderService:
     @staticmethod
+    def _commit_order(session: Session, order: Order) -> Order:
+        session.commit()
+        session.refresh(order)
+        return order
+
+    @staticmethod
     def create_order(
         session: Session,
         customer_id: int,
@@ -43,7 +49,12 @@ class OrderService:
             status=OrderStatus.PENDING.value,
         )
 
-        return OrderRepository.create(session, order)
+        try:
+            OrderRepository.create(session, order)
+            return OrderService._commit_order(session, order)
+        except Exception:
+            session.rollback()
+            raise
 
     @staticmethod
     def get_order(session: Session, order_id: int) -> Order:
@@ -122,7 +133,12 @@ class OrderService:
 
         order.status = new_status.value
 
-        return OrderRepository.update(session, order)
+        try:
+            OrderRepository.update(session, order)
+            return OrderService._commit_order(session, order)
+        except Exception:
+            session.rollback()
+            raise
 
 
     @staticmethod
@@ -136,5 +152,10 @@ class OrderService:
             raise ValueError("Sipariş fiyat onayı beklemiyor.")
 
         order.status = OrderStatus.AWAITING_PAYMENT.value
-        return OrderRepository.update(session, order)
+        try:
+            OrderRepository.update(session, order)
+            return OrderService._commit_order(session, order)
+        except Exception:
+            session.rollback()
+            raise
 

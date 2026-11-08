@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, DateTime, Integer, String
+from sqlalchemy import DateTime, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -13,5 +13,8 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="customer")
-    created_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+    )
     deleted_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True))

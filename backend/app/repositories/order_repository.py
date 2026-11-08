@@ -9,8 +9,7 @@ class OrderRepository:
     @staticmethod
     def create(session: Session, order: Order) -> Order:
         session.add(order)
-        session.commit()
-        session.refresh(order)
+        session.flush()
         return order
 
     @staticmethod
@@ -38,7 +37,6 @@ class OrderRepository:
     
     @staticmethod
     def update(session: Session, order: Order) -> Order:
-        session.commit()
-        session.refresh(order)
+        session.flush()
         return order
 
