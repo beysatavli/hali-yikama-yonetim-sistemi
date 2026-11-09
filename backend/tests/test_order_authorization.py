@@ -12,7 +12,7 @@ client = TestClient(app)
 def auth_headers(user_id: int, role: str = "customer") -> dict:
     token = create_access_token({
         "user_id": user_id,
-        "role": role,
+        "roles": [role],
     })
     return {"Authorization": f"Bearer {token}"}
 
@@ -36,7 +36,23 @@ def test_order_creation_rejects_client_supplied_customer_id():
         json={
             "customer_id": 456,
             "vendor_id": 1,
-            "pickup_address": "İstanbul, Kadıköy",
+            "pickup_address": {
+                "recipient_name": "Test Müşteri",
+                "recipient_phone": "5550000000",
+                "city_name": "İstanbul",
+                "district_name": "Kadıköy",
+                "neighborhood": "Moda",
+                "address_line": "Test Sokak No: 1",
+            },
+            "delivery_address": {
+                "recipient_name": "Test Müşteri",
+                "recipient_phone": "5550000000",
+                "city_name": "İstanbul",
+                "district_name": "Kadıköy",
+                "neighborhood": "Moda",
+                "address_line": "Test Sokak No: 1",
+            },
+            "items": [{"carpet_id": 1}],
         },
     )
 
@@ -78,33 +94,16 @@ def test_customer_cannot_update_order_status():
 
     assert response.status_code == 403
 
-def test_vendor_cannot_approve_order_price():
-    response = client.post(
-        "/api/orders/1/approve-price",
-        headers=auth_headers(456, "vendor"),
-    )
-
-    assert response.status_code == 403
-
-
-def test_price_approval_requires_authentication():
+def test_order_level_price_approval_route_is_not_implemented():
     response = client.post("/api/orders/1/approve-price")
 
-    assert response.status_code == 401
-
-def test_customer_cannot_approve_another_customers_order():
-    from unittest.mock import MagicMock
-
-    order = MagicMock()
-    order.customer_id = 456
-
-    with patch(
-        "app.routes.orders.OrderRepository.get_by_id",
-        return_value=order,
-    ):
-        response = client.post(
-            "/api/orders/999/approve-price",
-            headers=auth_headers(123),
-        )
-
     assert response.status_code == 404
+
+
+def test_quote_decision_requires_authentication():
+    response = client.post(
+        "/api/quotes/1/decision",
+        json={"decision": "accepted"},
+    )
+
+    assert response.status_code == 401

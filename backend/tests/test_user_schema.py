@@ -64,7 +64,7 @@ def test_user_registration_rejects_empty_password():
 def test_user_registration_rejects_long_phone():
     data = {
         "full_name": "Test Kullanıcı",
-        "phone_number": "1234567890123456",
+        "phone_number": "123456789012345678901",
         "password": "test123",
     }
 

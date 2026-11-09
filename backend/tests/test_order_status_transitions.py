@@ -12,25 +12,18 @@ from app.services.order_service import OrderService
         (OrderStatus.PENDING, OrderStatus.PICKUP_SCHEDULED),
         (OrderStatus.PENDING, OrderStatus.CANCELLED),
         (OrderStatus.PICKUP_SCHEDULED, OrderStatus.PICKED_UP),
-        (OrderStatus.PICKED_UP, OrderStatus.UNDER_INSPECTION),
-        (
-            OrderStatus.UNDER_INSPECTION,
-            OrderStatus.AWAITING_PRICE_APPROVAL,
-        ),
-        (
-            OrderStatus.AWAITING_PRICE_APPROVAL,
-            OrderStatus.PRICE_REJECTED,
-        ),
-        (
-            OrderStatus.AWAITING_PAYMENT,
-            OrderStatus.PAID,
-        ),
+        (OrderStatus.PICKED_UP, OrderStatus.AT_FACILITY),
+        (OrderStatus.AT_FACILITY, OrderStatus.UNDER_INSPECTION),
         (OrderStatus.PAID, OrderStatus.WASHING),
-        (OrderStatus.WASHING, OrderStatus.QUALITY_CONTROL),
+        (OrderStatus.WASHING, OrderStatus.WASHED),
+        (OrderStatus.WASHED, OrderStatus.DRYING),
+        (OrderStatus.DRYING, OrderStatus.QUALITY_CONTROL),
         (
             OrderStatus.QUALITY_CONTROL,
-            OrderStatus.OUT_FOR_DELIVERY,
+            OrderStatus.PACKAGED,
         ),
+        (OrderStatus.PACKAGED, OrderStatus.READY_FOR_DELIVERY),
+        (OrderStatus.READY_FOR_DELIVERY, OrderStatus.OUT_FOR_DELIVERY),
         (OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED),
     ],
 )
@@ -66,11 +59,15 @@ def test_allowed_order_status_transitions(
         (OrderStatus.DELIVERED, OrderStatus.WASHING),
         (OrderStatus.CANCELLED, OrderStatus.PICKUP_SCHEDULED),
         (OrderStatus.PRICE_REJECTED, OrderStatus.AWAITING_PAYMENT),
+        (OrderStatus.UNDER_INSPECTION, OrderStatus.AWAITING_PRICE_APPROVAL),
+        (OrderStatus.AWAITING_PRICE_APPROVAL, OrderStatus.PRICE_REJECTED),
         (
             OrderStatus.AWAITING_PRICE_APPROVAL,
             OrderStatus.AWAITING_PAYMENT,
         ),
+        (OrderStatus.AWAITING_PAYMENT, OrderStatus.PAID),
         (OrderStatus.PAID, OrderStatus.DELIVERED),
+        (OrderStatus.QUALITY_CONTROL, OrderStatus.OUT_FOR_DELIVERY),
     ],
 )
 def test_forbidden_order_status_transitions(

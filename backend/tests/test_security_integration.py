@@ -7,11 +7,14 @@ firma profili, fiyat, halı, leke akışları gerçek bir veritabanı üzerinden
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import BigInteger, create_engine, text
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from sqlalchemy.schema import DefaultClause
 
 from app.database import Base, get_db
+from app.auth.jwt import create_access_token
 from app.main import app
 
 # Tabloların Base.metadata'ya kaydolması için tüm modeller içe aktarılır.
@@ -24,7 +27,18 @@ from app.models import (  # noqa: F401
     vendor,
     vendor_service,
 )
+from app.models.carpet_type import CarpetType
+from app.models.extra_service import ExtraService
+from app.models.role import Role
+from app.models.stain_type import StainType
+from app.models.user import User
 from app.scripts.create_admin import create_or_promote_admin
+
+
+@compiles(BigInteger, "sqlite")
+def compile_bigint_as_integer_for_sqlite(type_, compiler, **kwargs):
+    # SQLite only auto-generates primary keys declared with INTEGER affinity.
+    return "INTEGER"
 
 
 @pytest.fixture()
@@ -34,8 +48,58 @@ def env(monkeypatch):
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine)
+    # The production SQL uses a PostgreSQL UUID cast in this default. These
+    # integration tests use SQLite, so replace only the DDL default while the
+    # test schema is created; application behavior and PostgreSQL schema remain
+    # unchanged.
+    order_number = Base.metadata.tables["orders"].c.order_number
+    postgres_default = order_number.server_default
+    order_number.server_default = DefaultClause(text("'SIP-SQLITE-TEST'"))
+    tracking_code = Base.metadata.tables["order_items"].c.tracking_code
+    postgres_tracking_default = tracking_code.server_default
+    tracking_code.server_default = DefaultClause(
+        text("'00000000-0000-4000-8000-000000000001'")
+    )
+    try:
+        Base.metadata.create_all(engine)
+    finally:
+        order_number.server_default = postgres_default
+        tracking_code.server_default = postgres_tracking_default
     TestingSession = sessionmaker(bind=engine, autoflush=False)
+
+    # The production SQL seeds these role and catalog rows. Add a minimal test
+    # fixture with stable IDs so the API tests exercise the current SQL contract.
+    with TestingSession() as session:
+        roles = [
+            Role(id=1, code="customer", name="Müşteri"),
+            Role(id=2, code="vendor_owner", name="Firma Sahibi"),
+            Role(id=3, code="vendor_manager", name="Firma Yöneticisi"),
+            Role(id=4, code="operations_staff", name="Operasyon Personeli"),
+            Role(id=5, code="courier", name="Kurye"),
+            Role(id=6, code="quality_control", name="Kalite Kontrol"),
+            Role(id=7, code="admin", name="Platform Yöneticisi"),
+            Role(id=8, code="super_admin", name="Üst Yönetici"),
+        ]
+        session.add_all(roles)
+        session.flush()
+        admin_role = next(role for role in roles if role.code == "admin")
+        session.add(
+            User(
+                id=99999,
+                full_name="Test Admin",
+                phone_number="5559999999",
+                password_hash="not-used-by-tests",
+                roles=[admin_role],
+            )
+        )
+        session.add_all(
+            [
+                CarpetType(id=1, code="test_standard", name="Test Standart"),
+                StainType(id=1, code="coffee", name="Kahve"),
+                ExtraService(id=1, code="test_extra", name="Test Ek Hizmet"),
+            ]
+        )
+        session.commit()
 
     def override_get_db():
         session = TestingSession()
@@ -95,19 +159,55 @@ def make_vendor(client, phone, company="Test Halı Yıkama"):
         headers=headers,
         json={
             "company_name": company,
-            "address": "İstanbul, Kadıköy",
-            "latitude": 41.0,
-            "longitude": 29.0,
+            "phone_number": phone,
         },
     )
     assert response.status_code == 201, response.text
-    return headers, response.json()["id"]
+    vendor_id = response.json()["id"]
+    submitted = client.post("/api/vendors/me/submit", headers=headers)
+    assert submitted.status_code == 200, submitted.text
+    admin_token = create_access_token({"user_id": 99999, "roles": ["admin"]})
+    approved = client.patch(
+        f"/api/vendors/{vendor_id}/review",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"status": "approved", "review_note": "Test onayı"},
+    )
+    assert approved.status_code == 200, approved.text
+    return headers, vendor_id
 
 
 def make_carpet(client, headers):
-    response = client.post("/api/carpets/", headers=headers, json={})
+    response = client.post(
+        "/api/carpets/",
+        headers=headers,
+        json={"name": "Test Halısı", "carpet_type_id": 1, "length_m": 2, "width_m": 3},
+    )
     assert response.status_code == 201, response.text
     return response.json()["id"]
+
+
+def make_order_item(client, headers, carpet_id):
+    _, vendor_id = make_vendor(client, "5550000088", "Test Sipariş Firması")
+    address = {
+        "recipient_name": "Test Müşteri",
+        "recipient_phone": "5550000089",
+        "city_name": "İstanbul",
+        "district_name": "Kadıköy",
+        "neighborhood": "Moda",
+        "address_line": "Test Sokak No: 1",
+    }
+    response = client.post(
+        "/api/orders/",
+        headers=headers,
+        json={
+            "vendor_id": vendor_id,
+            "pickup_address": address,
+            "delivery_address": address,
+            "items": [{"carpet_id": carpet_id}],
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["items"][0]["id"]
 
 
 # ---------------------------------------------------------------- CORS
@@ -211,7 +311,7 @@ def test_get_vendor_by_id_still_works_and_is_public(env):
 def test_vendor_service_post_requires_authentication_and_vendor_role(env):
     client, _ = env
     customer = make_customer(client, "5550000010")
-    body = {"vendor_id": 1, "fabric_type": "Yün", "price_per_sqm": 100}
+    body = {"vendor_id": 1, "carpet_type_id": 1, "price_per_sqm": 100}
 
     assert client.post("/api/vendor-services/", json=body).status_code == 401
     assert (
@@ -227,7 +327,7 @@ def test_vendor_can_add_price_to_own_vendor(env):
     response = client.post(
         "/api/vendor-services/",
         headers=headers,
-        json={"vendor_id": vendor_id, "fabric_type": "Yün", "price_per_sqm": 120},
+        json={"vendor_id": vendor_id, "carpet_type_id": 1, "price_per_sqm": 120},
     )
 
     assert response.status_code == 200
@@ -237,7 +337,7 @@ def test_vendor_can_add_price_to_own_vendor(env):
     # Müşteri fiyat listesini tokensiz görebilir (GET herkese açık).
     listing = client.get(f"/api/vendor-services/{vendor_id}")
     assert listing.status_code == 200
-    assert [item["fabric_type"] for item in listing.json()] == ["Yün"]
+    assert [item["carpet_type_id"] for item in listing.json()] == [1]
 
 
 def test_vendor_cannot_add_price_to_another_vendor(env):
@@ -248,22 +348,21 @@ def test_vendor_cannot_add_price_to_another_vendor(env):
     response = client.post(
         "/api/vendor-services/",
         headers=headers_a,
-        json={"vendor_id": vendor_b_id, "fabric_type": "Yün", "price_per_sqm": 1},
+        json={"vendor_id": vendor_b_id, "carpet_type_id": 1, "price_per_sqm": 1},
     )
 
     assert response.status_code == 403
     assert client.get(f"/api/vendor-services/{vendor_b_id}").json() == []
 
 
-@pytest.mark.parametrize("price", [0, -50])
-def test_vendor_service_rejects_non_positive_price(env, price):
+def test_vendor_service_rejects_negative_price(env):
     client, _ = env
     headers, vendor_id = make_vendor(client, "5550000014")
 
     response = client.post(
         "/api/vendor-services/",
         headers=headers,
-        json={"vendor_id": vendor_id, "fabric_type": "Yün", "price_per_sqm": price},
+        json={"vendor_id": vendor_id, "carpet_type_id": 1, "price_per_sqm": -50},
     )
 
     assert response.status_code == 422
@@ -272,12 +371,12 @@ def test_vendor_service_rejects_non_positive_price(env, price):
 # ------------------------------------------------------------- extra-services
 
 
-def extra_body(vendor_id, name="Antibakteriyel İşlem"):
+def extra_body(vendor_id):
     return {
         "vendor_id": vendor_id,
-        "name": name,
-        "pricing_type": "fixed",
-        "price": 100,
+        "extra_service_id": 1,
+        "pricing_unit": "fixed",
+        "unit_price": 100,
     }
 
 
@@ -311,10 +410,10 @@ def test_vendor_can_create_and_toggle_own_extra_service(env):
         "/api/extra-services/", headers=headers, json=extra_body(vendor_id)
     )
     assert created.status_code == 201
-    service_id = created.json()["id"]
+    price_id = created.json()["price_id"]
 
     toggled = client.patch(
-        f"/api/extra-services/{service_id}/active?is_active=false",
+        f"/api/extra-services/{price_id}/active?is_active=false",
         headers=headers,
     )
     assert toggled.status_code == 200
@@ -338,32 +437,32 @@ def test_vendor_cannot_toggle_another_vendors_extra_service(env):
     client, _ = env
     headers_a, _ = make_vendor(client, "5550000024", "A Halı")
     headers_b, vendor_b_id = make_vendor(client, "5550000025", "B Halı")
-    service_id = client.post(
+    price_id = client.post(
         "/api/extra-services/", headers=headers_b, json=extra_body(vendor_b_id)
-    ).json()["id"]
+    ).json()["price_id"]
 
     response = client.patch(
-        f"/api/extra-services/{service_id}/active?is_active=false",
+        f"/api/extra-services/{price_id}/active?is_active=false",
         headers=headers_a,
     )
 
     assert response.status_code == 404
-    still_active = client.get(f"/api/extra-services/{service_id}").json()
+    still_active = client.get(f"/api/extra-services/vendor/{vendor_b_id}").json()[0]
     assert still_active["is_active"] is True
 
 
 def test_extra_service_reads_and_price_calculation_stay_public(env):
     client, _ = env
     headers, vendor_id = make_vendor(client, "5550000026")
-    service_id = client.post(
+    price_id = client.post(
         "/api/extra-services/", headers=headers, json=extra_body(vendor_id)
-    ).json()["id"]
+    ).json()["price_id"]
 
     assert client.get(f"/api/extra-services/vendor/{vendor_id}").status_code == 200
-    assert client.get(f"/api/extra-services/{service_id}").status_code == 200
+    assert client.get("/api/extra-services/1").status_code == 200
 
     calc = client.post(
-        f"/api/extra-services/{service_id}/calculate-price",
+        f"/api/extra-services/{price_id}/calculate-price",
         json={"carpet_count": 2},
     )
     assert calc.status_code == 200
@@ -373,26 +472,22 @@ def test_extra_service_reads_and_price_calculation_stay_public(env):
 # --------------------------------------------------------------------- stains
 
 
-def stain_body(carpet_id):
-    return {"carpet_id": carpet_id, "stain_type": "Kahve", "quantity": 2}
-
-
 def test_stain_endpoints_require_authentication(env):
     client, _ = env
 
-    assert client.get("/api/stains/carpet/1").status_code == 401
+    assert client.get("/api/stains/order-item/1").status_code == 401
     assert client.get("/api/stains/1").status_code == 401
-    assert client.post("/api/stains/", json=stain_body(1)).status_code == 401
+    assert client.post("/api/stains/order-item/1", json={"stain_type_id": 1}).status_code == 401
 
 
 def test_vendor_cannot_use_customer_stain_endpoints(env):
     client, _ = env
     vendor_headers, _ = make_vendor(client, "5550000030")
 
-    assert client.get("/api/stains/carpet/1", headers=vendor_headers).status_code == 403
+    assert client.get("/api/stains/order-item/1", headers=vendor_headers).status_code == 403
     assert (
         client.post(
-            "/api/stains/", json=stain_body(1), headers=vendor_headers
+            "/api/stains/order-item/1", json={"stain_type_id": 1}, headers=vendor_headers
         ).status_code
         == 403
     )
@@ -402,14 +497,19 @@ def test_customer_can_add_and_read_stains_on_own_carpet(env):
     client, _ = env
     headers = make_customer(client, "5550000031")
     carpet_id = make_carpet(client, headers)
+    order_item_id = make_order_item(client, headers, carpet_id)
 
-    created = client.post("/api/stains/", json=stain_body(carpet_id), headers=headers)
-    assert created.status_code == 200
+    created = client.post(
+        f"/api/stains/order-item/{order_item_id}",
+        json={"stain_type_id": 1, "quantity": 2},
+        headers=headers,
+    )
+    assert created.status_code == 201
     stain_id = created.json()["id"]
-    assert created.json()["carpet_id"] == carpet_id
-    assert created.json()["stain_type"] == "Kahve"
+    assert created.json()["order_item_id"] == order_item_id
+    assert created.json()["stain_type_id"] == 1
 
-    listing = client.get(f"/api/stains/carpet/{carpet_id}", headers=headers)
+    listing = client.get(f"/api/stains/order-item/{order_item_id}", headers=headers)
     assert listing.status_code == 200
     assert [s["id"] for s in listing.json()] == [stain_id]
 
@@ -423,31 +523,38 @@ def test_customer_cannot_touch_another_customers_stains(env):
     owner = make_customer(client, "5550000032")
     intruder = make_customer(client, "5550000033")
     carpet_id = make_carpet(client, owner)
+    order_item_id = make_order_item(client, owner, carpet_id)
     stain_id = client.post(
-        "/api/stains/", json=stain_body(carpet_id), headers=owner
+        f"/api/stains/order-item/{order_item_id}",
+        json={"stain_type_id": 1, "quantity": 2},
+        headers=owner,
     ).json()["id"]
 
     assert (
         client.post(
-            "/api/stains/", json=stain_body(carpet_id), headers=intruder
+            f"/api/stains/order-item/{order_item_id}",
+            json={"stain_type_id": 1},
+            headers=intruder,
         ).status_code
         == 404
     )
     assert (
-        client.get(f"/api/stains/carpet/{carpet_id}", headers=intruder).status_code
+        client.get(f"/api/stains/order-item/{order_item_id}", headers=intruder).status_code
         == 404
     )
     assert client.get(f"/api/stains/{stain_id}", headers=intruder).status_code == 404
 
     # Saldırgan denemesi sahibin verisini değiştirmedi.
-    assert len(client.get(f"/api/stains/carpet/{carpet_id}", headers=owner).json()) == 1
+    assert len(client.get(f"/api/stains/order-item/{order_item_id}", headers=owner).json()) == 1
 
 
 def test_stain_for_missing_carpet_returns_404(env):
     client, _ = env
     headers = make_customer(client, "5550000034")
 
-    assert client.post("/api/stains/", json=stain_body(999), headers=headers).status_code == 404
+    assert client.post(
+        "/api/stains/order-item/999", json={"stain_type_id": 1}, headers=headers
+    ).status_code == 404
     assert client.get("/api/stains/999", headers=headers).status_code == 404
 
 
@@ -457,7 +564,7 @@ def test_stain_for_missing_carpet_returns_404(env):
 def test_customer_registration_still_creates_customer_role(env):
     client, _ = env
 
-    assert register(client, "5550000040")["role"] == "customer"
+    assert register(client, "5550000040")["roles"] == ["customer"]
 
 
 def test_vendor_registration_creates_vendor_role_and_can_login(env):
@@ -465,12 +572,12 @@ def test_vendor_registration_creates_vendor_role_and_can_login(env):
 
     created = register(client, "5550000041", "/api/users/vendor")
 
-    assert created["role"] == "vendor"
+    assert created["roles"] == ["vendor_owner"]
     login = client.post(
         "/api/auth/login",
         json={"phone_number": "5550000041", "password": PASSWORD},
     )
-    assert login.json()["user"]["role"] == "vendor"
+    assert login.json()["user"]["roles"] == ["vendor_owner"]
 
 
 @pytest.mark.parametrize("path", ["/api/users/", "/api/users/vendor"])
@@ -513,7 +620,7 @@ def test_create_admin_creates_admin_who_can_list_users(env):
         admin = create_or_promote_admin(
             session, "Platform Admin", "5550000099", "admin-parola-1"
         )
-        assert admin.role == "admin"
+        assert [role.code for role in admin.roles] == ["admin"]
 
     login = client.post(
         "/api/auth/login",
@@ -533,7 +640,7 @@ def test_create_admin_promotes_existing_user_instead_of_duplicating(env):
         admin = create_or_promote_admin(
             session, "Önemsiz", "5550000098", "admin-parola-2"
         )
-        assert admin.role == "admin"
+        assert [role.code for role in admin.roles] == ["customer", "admin"]
 
     users = client.get(
         "/api/users/",

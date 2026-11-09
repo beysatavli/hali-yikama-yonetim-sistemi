@@ -12,7 +12,7 @@ client = TestClient(app)
 def customer_headers(user_id: int) -> dict:
     token = create_access_token({
         "user_id": user_id,
-        "role": "customer",
+        "roles": ["customer"],
     })
     return {"Authorization": f"Bearer {token}"}
 
@@ -36,7 +36,13 @@ def test_carpet_creation_rejects_client_supplied_customer_id():
     response = client.post(
         "/api/carpets/",
         headers=customer_headers(123),
-        json={"customer_id": 456},
+        json={
+            "customer_id": 456,
+            "name": "Test Halısı",
+            "carpet_type_id": 1,
+            "length_m": 2,
+            "width_m": 3,
+        },
     )
 
     assert response.status_code == 422

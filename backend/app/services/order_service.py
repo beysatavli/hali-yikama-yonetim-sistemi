@@ -106,8 +106,9 @@ class OrderService:
             OrderStatus.PICKUP_SCHEDULED: {OrderStatus.PICKED_UP, OrderStatus.CANCELLED},
             OrderStatus.PICKED_UP: {OrderStatus.AT_FACILITY},
             OrderStatus.AT_FACILITY: {OrderStatus.UNDER_INSPECTION},
-            OrderStatus.UNDER_INSPECTION: {OrderStatus.AWAITING_PRICE_APPROVAL},
-            OrderStatus.AWAITING_PRICE_APPROVAL: {OrderStatus.PRICE_REJECTED},
+            # Teklif onay/ret durumları yalnızca QuoteService içinden güncellenir.
+            OrderStatus.UNDER_INSPECTION: set(),
+            OrderStatus.AWAITING_PRICE_APPROVAL: set(),
             OrderStatus.PRICE_REJECTED: {OrderStatus.RETURN_SCHEDULED},
             OrderStatus.RETURN_SCHEDULED: {OrderStatus.RETURNING, OrderStatus.CANCELLED},
             OrderStatus.RETURNING: {OrderStatus.RETURNED},

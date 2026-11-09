@@ -6,6 +6,9 @@ from app.models.extra_service import ExtraService
 from app.models.order import Order
 from app.models.order_address import OrderAddress
 from app.models.order_item import OrderItem
+from app.models.quote import Quote
+from app.models.quote_decision import QuoteDecision
+from app.models.quote_item import QuoteItem
 from app.models.role import Role
 from app.models.stain_type import StainType
 from app.models.user import User
@@ -23,6 +26,9 @@ __all__ = [
     "Order",
     "OrderAddress",
     "OrderItem",
+    "Quote",
+    "QuoteDecision",
+    "QuoteItem",
     "Role",
     "StainType",
     "User",

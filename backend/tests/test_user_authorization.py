@@ -22,7 +22,7 @@ def test_user_list_requires_authentication():
 def test_customer_cannot_access_user_list():
     token = create_access_token({
         "user_id": 123,
-        "role": "customer",
+        "roles": ["customer"],
     })
 
     response = client.get(
@@ -36,7 +36,7 @@ def test_customer_cannot_access_user_list():
 def test_admin_passes_role_check():
     token = create_access_token({
         "user_id": 1,
-        "role": "admin",
+        "roles": ["admin"],
     })
 
     credentials = HTTPAuthorizationCredentials(
@@ -47,7 +47,7 @@ def test_admin_passes_role_check():
     checker = require_role("admin")
     payload = checker(credentials)
 
-    assert payload["role"] == "admin"
+    assert payload["roles"] == ["admin"]
 
 
 def test_user_registration_returns_409_on_duplicate():
