@@ -1,0 +1,75 @@
+﻿Kod,Ana tablo,Ana kolonlar,Ana uç,Bağlı tablo,FK kolonları,Bağlı uç,FK kısıtı
+F01,districts,id,1,addresses,district_id,0..N,addresses_district_fk
+F02,users,id,1,addresses,user_id,0..N,addresses_user_fk
+F03,order_items,id,1,ai_analyses,order_item_id,0..N,ai_analyses_item_fk
+F04,carpet_photos,"id, order_item_id",1,ai_analyses,"photo_id, order_item_id",0..N,ai_analyses_photo_fk
+F05,users,id,1,ai_analyses,requested_by,0..N,ai_analyses_requester_fk
+F06,carpet_types,id,0..1,ai_analyses,predicted_carpet_type_id,0..N,ai_analyses_type_fk
+F07,order_addresses,"id, order_id, address_type",1,appointments,"address_id, order_id, appointment_type",0..N,appointments_address_id_order_id_appointment_type_fkey
+F08,users,id,0..1,appointments,confirmed_by,0..N,appointments_confirmed_by_fkey
+F09,orders,"id, vendor_id",1,appointments,"order_id, vendor_id",0..N,appointments_order_id_vendor_id_fkey
+F10,users,id,1,appointments,requested_by,0..N,appointments_requested_by_fkey
+F11,vendor_time_slots,"id, vendor_id, slot_type",1,appointments,"time_slot_id, vendor_id, appointment_type",0..N,appointments_time_slot_id_vendor_id_appointment_type_fkey
+F12,carpet_inspections,"id, order_item_id",0..1,carpet_damages,"inspection_id, order_item_id",0..N,carpet_damages_inspection_fk
+F13,order_items,id,1,carpet_damages,order_item_id,0..N,carpet_damages_item_fk
+F14,users,id,1,carpet_damages,reported_by,0..N,carpet_damages_reporter_fk
+F15,carpet_damages,"id, order_item_id",0..1,carpet_damages,"supersedes_id, order_item_id",0..1,carpet_damages_supersedes_fk
+F16,users,id,1,carpet_inspections,inspected_by,0..N,carpet_inspections_inspector_fk
+F17,order_items,id,1,carpet_inspections,order_item_id,0..N,carpet_inspections_item_fk
+F18,carpet_types,id,1,carpet_inspections,carpet_type_id,0..N,carpet_inspections_type_fk
+F19,carpet_damages,"id, order_item_id",0..1,carpet_observation_photos,"damage_id, order_item_id",0..N,carpet_observation_photos_damage_fk
+F20,carpet_photos,"id, order_item_id",1,carpet_observation_photos,"photo_id, order_item_id",0..N,carpet_observation_photos_photo_fk
+F21,carpet_stains,"id, order_item_id",0..1,carpet_observation_photos,"stain_id, order_item_id",0..N,carpet_observation_photos_stain_fk
+F22,users,id,1,carpet_observation_photos,linked_by,0..N,carpet_observation_photos_user_fk
+F23,carpet_inspections,"id, order_item_id",0..1,carpet_photos,"inspection_id, order_item_id",0..N,carpet_photos_inspection_fk
+F24,order_items,id,1,carpet_photos,order_item_id,0..N,carpet_photos_item_fk
+F25,media_files,id,1,carpet_photos,media_file_id,0..N,carpet_photos_media_fk
+F26,carpet_inspections,"id, order_item_id",0..1,carpet_stains,"inspection_id, order_item_id",0..N,carpet_stains_inspection_fk
+F27,order_items,id,1,carpet_stains,order_item_id,0..N,carpet_stains_item_fk
+F28,users,id,1,carpet_stains,reported_by,0..N,carpet_stains_reporter_fk
+F29,carpet_stains,"id, order_item_id",0..1,carpet_stains,"supersedes_id, order_item_id",0..1,carpet_stains_supersedes_fk
+F30,stain_types,id,1,carpet_stains,stain_type_id,0..N,carpet_stains_type_fk
+F31,users,id,1,carpets,customer_id,0..N,carpets_customer_fk
+F32,carpet_types,id,0..1,carpets,carpet_type_id,0..N,carpets_type_fk
+F33,cities,id,1,districts,city_id,0..N,districts_city_fk
+F34,users,id,1,media_files,uploaded_by,0..N,media_files_uploader_fk
+F35,orders,id,1,order_addresses,order_id,0..N,order_addresses_order_fk
+F36,order_items,id,1,order_item_extra_services,order_item_id,0..N,order_item_extra_services_item_fk
+F37,extra_services,id,1,order_item_extra_services,extra_service_id,0..N,order_item_extra_services_service_fk
+F38,carpets,"id, customer_id",1,order_items,"carpet_id, customer_id",0..N,order_items_carpet_customer_fk
+F39,carpet_types,id,0..1,order_items,declared_carpet_type_id,0..N,order_items_declared_type_fk
+F40,orders,"id, customer_id",1,order_items,"order_id, customer_id",0..N,order_items_order_customer_fk
+F41,users,id,1,orders,customer_id,0..N,orders_customer_fk
+F42,vendors,id,1,orders,vendor_id,0..N,orders_vendor_fk
+F43,payments,id,1,payment_events,payment_id,0..N,payment_events_payment_id_fkey
+F44,orders,id,1,payments,order_id,0..N,payments_order_id_fkey
+F45,quote_decisions,id,1,payments,quote_decision_id,0..N,payments_quote_decision_id_fkey
+F46,orders,"id, customer_id",1,quote_decisions,"order_id, customer_id",0..N,quote_decisions_order_id_customer_id_fkey
+F47,quotes,"id, order_id",1,quote_decisions,"quote_id, order_id",0..1,quote_decisions_quote_id_order_id_fkey
+F48,extra_services,id,0..1,quote_items,extra_service_id,0..N,quote_items_extra_service_id_fkey
+F49,carpet_inspections,"id, order_item_id",0..1,quote_items,"inspection_id, order_item_id",0..N,quote_items_inspection_id_order_item_id_fkey
+F50,order_items,"id, order_id",0..1,quote_items,"order_item_id, order_id",0..N,quote_items_order_item_id_order_id_fkey
+F51,quotes,"id, order_id",1,quote_items,"quote_id, order_id",0..N,quote_items_quote_id_order_id_fkey
+F52,users,id,1,quotes,created_by,0..N,quotes_creator_fk
+F53,orders,id,1,quotes,order_id,0..N,quotes_order_fk
+F54,quotes,"id, order_id",0..1,quotes,"previous_quote_id, order_id",0..N,quotes_previous_fk
+F55,roles,id,1,user_roles,role_id,0..N,user_roles_role_fk
+F56,users,id,1,user_roles,user_id,0..N,user_roles_user_fk
+F57,vendors,id,1,vehicles,vendor_id,0..N,vehicles_vendor_fk
+F58,carpet_types,id,1,vendor_carpet_prices,carpet_type_id,0..N,vendor_carpet_prices_carpet_type_fk
+F59,vendors,id,1,vendor_carpet_prices,vendor_id,0..N,vendor_carpet_prices_vendor_fk
+F60,extra_services,id,1,vendor_extra_service_prices,extra_service_id,0..N,vendor_extra_service_prices_service_fk
+F61,vendors,id,1,vendor_extra_service_prices,vendor_id,0..N,vendor_extra_service_prices_vendor_fk
+F62,districts,id,1,vendor_service_areas,district_id,0..N,vendor_service_areas_district_fk
+F63,vendors,id,1,vendor_service_areas,vendor_id,0..N,vendor_service_areas_vendor_fk
+F64,users,id,1,vendor_staff,user_id,0..N,vendor_staff_user_fk
+F65,vendors,id,1,vendor_staff,vendor_id,0..N,vendor_staff_vendor_fk
+F66,users,id,1,vendor_staff_roles,assigned_by,0..N,vendor_staff_roles_assigned_by_fkey
+F67,users,id,0..1,vendor_staff_roles,revoked_by,0..N,vendor_staff_roles_revoked_by_fkey
+F68,roles,code,1,vendor_staff_roles,role_code,0..N,vendor_staff_roles_role_code_fkey
+F69,vendor_staff,id,1,vendor_staff_roles,staff_id,0..N,vendor_staff_roles_staff_id_fkey
+F70,stain_types,id,1,vendor_stain_prices,stain_type_id,0..N,vendor_stain_prices_stain_type_fk
+F71,vendors,id,1,vendor_stain_prices,vendor_id,0..N,vendor_stain_prices_vendor_fk
+F72,vendors,id,1,vendor_time_slots,vendor_id,0..N,vendor_time_slots_vendor_fk
+F73,users,id,1,vendors,owner_user_id,0..N,vendors_owner_fk
+F74,users,id,0..1,vendors,reviewed_by,0..N,vendors_reviewer_fk

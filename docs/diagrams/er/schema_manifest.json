@@ -1,0 +1,1129 @@
+{
+  "source": "ER diyagramı.pgerd",
+  "sha256": "6123a13d7803a0b4fbe4296edaacc4aeb8e4a59a830cd7cc77e3c9375c7e2099",
+  "table_count": 36,
+  "foreign_key_count": 74,
+  "tables": [
+    "addresses",
+    "ai_analyses",
+    "appointments",
+    "carpet_damages",
+    "carpet_inspections",
+    "carpet_observation_photos",
+    "carpet_photos",
+    "carpet_stains",
+    "carpet_types",
+    "carpets",
+    "cities",
+    "districts",
+    "extra_services",
+    "media_files",
+    "order_addresses",
+    "order_item_extra_services",
+    "order_items",
+    "orders",
+    "payment_events",
+    "payments",
+    "quote_decisions",
+    "quote_items",
+    "quotes",
+    "roles",
+    "stain_types",
+    "user_roles",
+    "users",
+    "vehicles",
+    "vendor_carpet_prices",
+    "vendor_extra_service_prices",
+    "vendor_service_areas",
+    "vendor_staff",
+    "vendor_staff_roles",
+    "vendor_stain_prices",
+    "vendor_time_slots",
+    "vendors"
+  ],
+  "relations": [
+    {
+      "id": "F01",
+      "parent": "districts",
+      "child": "addresses",
+      "local": [
+        "district_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "addresses_district_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F02",
+      "parent": "users",
+      "child": "addresses",
+      "local": [
+        "user_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "addresses_user_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F03",
+      "parent": "order_items",
+      "child": "ai_analyses",
+      "local": [
+        "order_item_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "ai_analyses_item_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F04",
+      "parent": "carpet_photos",
+      "child": "ai_analyses",
+      "local": [
+        "photo_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "ai_analyses_photo_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F05",
+      "parent": "users",
+      "child": "ai_analyses",
+      "local": [
+        "requested_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "ai_analyses_requester_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F06",
+      "parent": "carpet_types",
+      "child": "ai_analyses",
+      "local": [
+        "predicted_carpet_type_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "ai_analyses_type_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F07",
+      "parent": "order_addresses",
+      "child": "appointments",
+      "local": [
+        "address_id",
+        "order_id",
+        "appointment_type"
+      ],
+      "remote": [
+        "id",
+        "order_id",
+        "address_type"
+      ],
+      "name": "appointments_address_id_order_id_appointment_type_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F08",
+      "parent": "users",
+      "child": "appointments",
+      "local": [
+        "confirmed_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "appointments_confirmed_by_fkey",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F09",
+      "parent": "orders",
+      "child": "appointments",
+      "local": [
+        "order_id",
+        "vendor_id"
+      ],
+      "remote": [
+        "id",
+        "vendor_id"
+      ],
+      "name": "appointments_order_id_vendor_id_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F10",
+      "parent": "users",
+      "child": "appointments",
+      "local": [
+        "requested_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "appointments_requested_by_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F11",
+      "parent": "vendor_time_slots",
+      "child": "appointments",
+      "local": [
+        "time_slot_id",
+        "vendor_id",
+        "appointment_type"
+      ],
+      "remote": [
+        "id",
+        "vendor_id",
+        "slot_type"
+      ],
+      "name": "appointments_time_slot_id_vendor_id_appointment_type_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F12",
+      "parent": "carpet_inspections",
+      "child": "carpet_damages",
+      "local": [
+        "inspection_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "carpet_damages_inspection_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F13",
+      "parent": "order_items",
+      "child": "carpet_damages",
+      "local": [
+        "order_item_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_damages_item_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F14",
+      "parent": "users",
+      "child": "carpet_damages",
+      "local": [
+        "reported_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_damages_reporter_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F15",
+      "parent": "carpet_damages",
+      "child": "carpet_damages",
+      "local": [
+        "supersedes_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "carpet_damages_supersedes_fk",
+      "parent_card": "0..1",
+      "child_card": "0..1"
+    },
+    {
+      "id": "F16",
+      "parent": "users",
+      "child": "carpet_inspections",
+      "local": [
+        "inspected_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_inspections_inspector_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F17",
+      "parent": "order_items",
+      "child": "carpet_inspections",
+      "local": [
+        "order_item_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_inspections_item_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F18",
+      "parent": "carpet_types",
+      "child": "carpet_inspections",
+      "local": [
+        "carpet_type_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_inspections_type_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F19",
+      "parent": "carpet_damages",
+      "child": "carpet_observation_photos",
+      "local": [
+        "damage_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "carpet_observation_photos_damage_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F20",
+      "parent": "carpet_photos",
+      "child": "carpet_observation_photos",
+      "local": [
+        "photo_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "carpet_observation_photos_photo_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F21",
+      "parent": "carpet_stains",
+      "child": "carpet_observation_photos",
+      "local": [
+        "stain_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "carpet_observation_photos_stain_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F22",
+      "parent": "users",
+      "child": "carpet_observation_photos",
+      "local": [
+        "linked_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_observation_photos_user_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F23",
+      "parent": "carpet_inspections",
+      "child": "carpet_photos",
+      "local": [
+        "inspection_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "carpet_photos_inspection_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F24",
+      "parent": "order_items",
+      "child": "carpet_photos",
+      "local": [
+        "order_item_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_photos_item_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F25",
+      "parent": "media_files",
+      "child": "carpet_photos",
+      "local": [
+        "media_file_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_photos_media_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F26",
+      "parent": "carpet_inspections",
+      "child": "carpet_stains",
+      "local": [
+        "inspection_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "carpet_stains_inspection_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F27",
+      "parent": "order_items",
+      "child": "carpet_stains",
+      "local": [
+        "order_item_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_stains_item_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F28",
+      "parent": "users",
+      "child": "carpet_stains",
+      "local": [
+        "reported_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_stains_reporter_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F29",
+      "parent": "carpet_stains",
+      "child": "carpet_stains",
+      "local": [
+        "supersedes_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "carpet_stains_supersedes_fk",
+      "parent_card": "0..1",
+      "child_card": "0..1"
+    },
+    {
+      "id": "F30",
+      "parent": "stain_types",
+      "child": "carpet_stains",
+      "local": [
+        "stain_type_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpet_stains_type_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F31",
+      "parent": "users",
+      "child": "carpets",
+      "local": [
+        "customer_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpets_customer_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F32",
+      "parent": "carpet_types",
+      "child": "carpets",
+      "local": [
+        "carpet_type_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "carpets_type_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F33",
+      "parent": "cities",
+      "child": "districts",
+      "local": [
+        "city_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "districts_city_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F34",
+      "parent": "users",
+      "child": "media_files",
+      "local": [
+        "uploaded_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "media_files_uploader_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F35",
+      "parent": "orders",
+      "child": "order_addresses",
+      "local": [
+        "order_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "order_addresses_order_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F36",
+      "parent": "order_items",
+      "child": "order_item_extra_services",
+      "local": [
+        "order_item_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "order_item_extra_services_item_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F37",
+      "parent": "extra_services",
+      "child": "order_item_extra_services",
+      "local": [
+        "extra_service_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "order_item_extra_services_service_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F38",
+      "parent": "carpets",
+      "child": "order_items",
+      "local": [
+        "carpet_id",
+        "customer_id"
+      ],
+      "remote": [
+        "id",
+        "customer_id"
+      ],
+      "name": "order_items_carpet_customer_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F39",
+      "parent": "carpet_types",
+      "child": "order_items",
+      "local": [
+        "declared_carpet_type_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "order_items_declared_type_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F40",
+      "parent": "orders",
+      "child": "order_items",
+      "local": [
+        "order_id",
+        "customer_id"
+      ],
+      "remote": [
+        "id",
+        "customer_id"
+      ],
+      "name": "order_items_order_customer_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F41",
+      "parent": "users",
+      "child": "orders",
+      "local": [
+        "customer_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "orders_customer_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F42",
+      "parent": "vendors",
+      "child": "orders",
+      "local": [
+        "vendor_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "orders_vendor_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F43",
+      "parent": "payments",
+      "child": "payment_events",
+      "local": [
+        "payment_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "payment_events_payment_id_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F44",
+      "parent": "orders",
+      "child": "payments",
+      "local": [
+        "order_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "payments_order_id_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F45",
+      "parent": "quote_decisions",
+      "child": "payments",
+      "local": [
+        "quote_decision_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "payments_quote_decision_id_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F46",
+      "parent": "orders",
+      "child": "quote_decisions",
+      "local": [
+        "order_id",
+        "customer_id"
+      ],
+      "remote": [
+        "id",
+        "customer_id"
+      ],
+      "name": "quote_decisions_order_id_customer_id_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F47",
+      "parent": "quotes",
+      "child": "quote_decisions",
+      "local": [
+        "quote_id",
+        "order_id"
+      ],
+      "remote": [
+        "id",
+        "order_id"
+      ],
+      "name": "quote_decisions_quote_id_order_id_fkey",
+      "parent_card": "1",
+      "child_card": "0..1"
+    },
+    {
+      "id": "F48",
+      "parent": "extra_services",
+      "child": "quote_items",
+      "local": [
+        "extra_service_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "quote_items_extra_service_id_fkey",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F49",
+      "parent": "carpet_inspections",
+      "child": "quote_items",
+      "local": [
+        "inspection_id",
+        "order_item_id"
+      ],
+      "remote": [
+        "id",
+        "order_item_id"
+      ],
+      "name": "quote_items_inspection_id_order_item_id_fkey",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F50",
+      "parent": "order_items",
+      "child": "quote_items",
+      "local": [
+        "order_item_id",
+        "order_id"
+      ],
+      "remote": [
+        "id",
+        "order_id"
+      ],
+      "name": "quote_items_order_item_id_order_id_fkey",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F51",
+      "parent": "quotes",
+      "child": "quote_items",
+      "local": [
+        "quote_id",
+        "order_id"
+      ],
+      "remote": [
+        "id",
+        "order_id"
+      ],
+      "name": "quote_items_quote_id_order_id_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F52",
+      "parent": "users",
+      "child": "quotes",
+      "local": [
+        "created_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "quotes_creator_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F53",
+      "parent": "orders",
+      "child": "quotes",
+      "local": [
+        "order_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "quotes_order_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F54",
+      "parent": "quotes",
+      "child": "quotes",
+      "local": [
+        "previous_quote_id",
+        "order_id"
+      ],
+      "remote": [
+        "id",
+        "order_id"
+      ],
+      "name": "quotes_previous_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F55",
+      "parent": "roles",
+      "child": "user_roles",
+      "local": [
+        "role_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "user_roles_role_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F56",
+      "parent": "users",
+      "child": "user_roles",
+      "local": [
+        "user_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "user_roles_user_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F57",
+      "parent": "vendors",
+      "child": "vehicles",
+      "local": [
+        "vendor_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vehicles_vendor_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F58",
+      "parent": "carpet_types",
+      "child": "vendor_carpet_prices",
+      "local": [
+        "carpet_type_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_carpet_prices_carpet_type_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F59",
+      "parent": "vendors",
+      "child": "vendor_carpet_prices",
+      "local": [
+        "vendor_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_carpet_prices_vendor_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F60",
+      "parent": "extra_services",
+      "child": "vendor_extra_service_prices",
+      "local": [
+        "extra_service_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_extra_service_prices_service_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F61",
+      "parent": "vendors",
+      "child": "vendor_extra_service_prices",
+      "local": [
+        "vendor_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_extra_service_prices_vendor_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F62",
+      "parent": "districts",
+      "child": "vendor_service_areas",
+      "local": [
+        "district_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_service_areas_district_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F63",
+      "parent": "vendors",
+      "child": "vendor_service_areas",
+      "local": [
+        "vendor_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_service_areas_vendor_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F64",
+      "parent": "users",
+      "child": "vendor_staff",
+      "local": [
+        "user_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_staff_user_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F65",
+      "parent": "vendors",
+      "child": "vendor_staff",
+      "local": [
+        "vendor_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_staff_vendor_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F66",
+      "parent": "users",
+      "child": "vendor_staff_roles",
+      "local": [
+        "assigned_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_staff_roles_assigned_by_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F67",
+      "parent": "users",
+      "child": "vendor_staff_roles",
+      "local": [
+        "revoked_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_staff_roles_revoked_by_fkey",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F68",
+      "parent": "roles",
+      "child": "vendor_staff_roles",
+      "local": [
+        "role_code"
+      ],
+      "remote": [
+        "code"
+      ],
+      "name": "vendor_staff_roles_role_code_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F69",
+      "parent": "vendor_staff",
+      "child": "vendor_staff_roles",
+      "local": [
+        "staff_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_staff_roles_staff_id_fkey",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F70",
+      "parent": "stain_types",
+      "child": "vendor_stain_prices",
+      "local": [
+        "stain_type_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_stain_prices_stain_type_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F71",
+      "parent": "vendors",
+      "child": "vendor_stain_prices",
+      "local": [
+        "vendor_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_stain_prices_vendor_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F72",
+      "parent": "vendors",
+      "child": "vendor_time_slots",
+      "local": [
+        "vendor_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendor_time_slots_vendor_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F73",
+      "parent": "users",
+      "child": "vendors",
+      "local": [
+        "owner_user_id"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendors_owner_fk",
+      "parent_card": "1",
+      "child_card": "0..N"
+    },
+    {
+      "id": "F74",
+      "parent": "users",
+      "child": "vendors",
+      "local": [
+        "reviewed_by"
+      ],
+      "remote": [
+        "id"
+      ],
+      "name": "vendors_reviewer_fk",
+      "parent_card": "0..1",
+      "child_card": "0..N"
+    }
+  ],
+  "missing_from_source": [
+    "refunds"
+  ]
+}
