@@ -1,47 +1,41 @@
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.stain import Stain
-from app.repositories.stain_repository import StainRepository
-from app.schemas.stain import StainCreate
+from app.models.carpet_stain import CarpetStain
 
 
 class StainService:
+    @staticmethod
+    def get_stains_by_order_item(session: Session, order_item_id: int):
+        return session.scalars(
+            select(CarpetStain)
+            .where(CarpetStain.order_item_id == order_item_id)
+            .order_by(CarpetStain.created_at)
+        ).all()
 
     @staticmethod
-    def get_stains_by_carpet(
-        session: Session,
-        carpet_id: int
-    ):
-        return StainRepository.get_by_carpet_id(
-            session,
-            carpet_id
-        )
+    def get_stain_by_id(session: Session, stain_id: int):
+        return session.get(CarpetStain, stain_id)
 
     @staticmethod
-    def get_stain_by_id(
+    def create_customer_stain(
         session: Session,
-        stain_id: int
+        order_item_id: int,
+        customer_id: int,
+        stain_data: dict,
     ):
-        return StainRepository.get_by_id(
-            session,
-            stain_id
+        stain = CarpetStain(
+            order_item_id=order_item_id,
+            reported_by=customer_id,
+            source="customer",
+            **stain_data,
         )
-
-    @staticmethod
-    def create_stain(
-        session: Session,
-        stain_data: StainCreate
-    ):
-        stain = Stain(
-            carpet_id=stain_data.carpet_id,
-            stain_type=stain_data.stain_type,
-            region=stain_data.region,
-            quantity=stain_data.quantity,
-            photo_url=stain_data.photo_url,
-            description=stain_data.description,
-        )
-
-        return StainRepository.create(
-            session,
-            stain
-        )
+        try:
+            session.add(stain)
+            session.flush()
+            session.commit()
+            session.refresh(stain)
+            return stain
+        except Exception:
+            session.rollback()
+            raise

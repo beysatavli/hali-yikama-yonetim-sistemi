@@ -25,7 +25,7 @@ def get_users():
                 "full_name": user.full_name,
                 "phone_number": user.phone_number,
                 "email": user.email,
-                "role": user.role,
+                "roles": [role.code for role in user.roles],
             }
             for user in users
         ]
@@ -50,7 +50,7 @@ def register_user(user_data: UserCreate, role: str):
             "full_name": user.full_name,
             "phone_number": user.phone_number,
             "email": user.email,
-            "role": user.role,
+            "roles": [item.code for item in user.roles],
         }
 
 
@@ -64,7 +64,7 @@ def create_user(user_data: UserCreate):
 # ile oluşturulur. Admin hesabı API'den açılamaz: `python -m app.scripts.create_admin`.
 @router.post("/vendor")
 def create_vendor_user(user_data: UserCreate):
-    return register_user(user_data, "vendor")
+    return register_user(user_data, "vendor_owner")
 
 
 
@@ -73,7 +73,7 @@ def get_current_user(user_id: int = Depends(get_current_user_id)):
     with Session(engine) as session:
         user = UserService.get_user_by_id(session, user_id)
 
-        if not user:
+        if not user or not user.is_active or user.deleted_at is not None:
             raise HTTPException(
                 status_code=404,
                 detail="Kullanıcı bulunamadı.",
@@ -84,5 +84,5 @@ def get_current_user(user_id: int = Depends(get_current_user_id)):
             "full_name": user.full_name,
             "phone_number": user.phone_number,
             "email": user.email,
-            "role": user.role,
+            "roles": [role.code for role in user.roles],
         }

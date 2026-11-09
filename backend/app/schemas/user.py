@@ -7,7 +7,7 @@ PhoneNumber = Annotated[
     StringConstraints(
         strip_whitespace=True,
         min_length=1,
-        max_length=15,
+        max_length=20,
     ),
 ]
 
@@ -25,7 +25,7 @@ class UserCreate(BaseModel):
 
     full_name: str = Field(min_length=2, max_length=100)
     phone_number: PhoneNumber
-    email: str | None = Field(default=None, max_length=100)
+    email: str | None = Field(default=None, max_length=254)
     password: Password
 
 

@@ -17,17 +17,14 @@ def serialize_carpet(carpet):
     return {
         "id": carpet.id,
         "customer_id": carpet.customer_id,
-        "photo_url": carpet.photo_url,
-        "fabric_type": carpet.fabric_type,
+        "carpet_type_id": carpet.carpet_type_id,
+        "name": carpet.name,
         "length_m": float(carpet.length_m) if carpet.length_m is not None else None,
         "width_m": float(carpet.width_m) if carpet.width_m is not None else None,
         "sqm": float(carpet.sqm) if carpet.sqm is not None else None,
-        "quantity": carpet.quantity,
         "color": carpet.color,
-        "stain_description": carpet.stain_description,
-        "condition_description": carpet.condition_description,
         "description": carpet.description,
-        "is_user_overridden": carpet.is_user_overridden,
+        "is_active": carpet.is_active,
     }
 
 

@@ -32,15 +32,11 @@ class CarpetService:
     ):
         carpet = Carpet(
             customer_id=customer_id,
-            photo_url=carpet_data.photo_url,
-            fabric_type=carpet_data.fabric_type,
+            name=carpet_data.name,
+            carpet_type_id=carpet_data.carpet_type_id,
             length_m=carpet_data.length_m,
             width_m=carpet_data.width_m,
-            sqm=carpet_data.sqm,
-            quantity=carpet_data.quantity,
             color=carpet_data.color,
-            stain_description=carpet_data.stain_description,
-            condition_description=carpet_data.condition_description,
             description=carpet_data.description,
         )
 
@@ -58,16 +54,11 @@ class CarpetService:
         if carpet is None or carpet.customer_id != customer_id:
             return None
 
-        carpet.photo_url = carpet_data.photo_url
-        carpet.fabric_type = carpet_data.fabric_type
+        carpet.name = carpet_data.name
+        carpet.carpet_type_id = carpet_data.carpet_type_id
         carpet.length_m = carpet_data.length_m
         carpet.width_m = carpet_data.width_m
-        carpet.sqm = carpet_data.sqm
-        carpet.quantity = carpet_data.quantity
         carpet.color = carpet_data.color
-        carpet.stain_description = carpet_data.stain_description
-        carpet.condition_description = carpet_data.condition_description
         carpet.description = carpet_data.description
-        carpet.is_user_overridden = True
 
         return CarpetRepository.update(session, carpet)

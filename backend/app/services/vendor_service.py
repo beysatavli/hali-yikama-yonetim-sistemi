@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 
 from app.models.vendor import Vendor
 from app.repositories.vendor_repository import VendorRepository
@@ -23,16 +24,47 @@ class VendorService:
         session: Session,
         user_id: int,
         company_name: str,
-        address: str,
-        latitude: float,
-        longitude: float,
+        description: str | None,
+        phone_number: str,
+        email: str | None,
+        logo_url: str | None,
     ):
         vendor = Vendor(
-            user_id=user_id,
+            owner_user_id=user_id,
             company_name=company_name,
-            address=address,
-            latitude=latitude,
-            longitude=longitude,
+            description=description,
+            phone_number=phone_number,
+            email=email,
+            logo_url=logo_url,
         )
 
         return VendorRepository.create(session, vendor)
+
+    @staticmethod
+    def submit_application(session: Session, user_id: int):
+        vendor = VendorRepository.get_by_user_id(session, user_id)
+        if vendor is None:
+            raise ValueError("Firma profili bulunamadı.")
+        if vendor.status not in {"draft", "rejected"}:
+            raise ValueError("Bu firma başvurusu yeniden gönderilemez.")
+        vendor.status = "pending"
+        vendor.submitted_at = func.now()
+        vendor.reviewed_at = None
+        vendor.reviewed_by = None
+        vendor.review_note = None
+        return VendorRepository.update(session, vendor)
+
+    @staticmethod
+    def review_application(
+        session: Session, vendor_id: int, reviewer_id: int, status: str, note: str | None
+    ):
+        vendor = VendorRepository.get_by_id(session, vendor_id)
+        if vendor is None or vendor.deleted_at is not None:
+            raise ValueError("Firma bulunamadı.")
+        if vendor.status != "pending":
+            raise ValueError("Yalnızca incelemedeki başvurular değerlendirilebilir.")
+        vendor.status = status
+        vendor.reviewed_at = func.now()
+        vendor.reviewed_by = reviewer_id
+        vendor.review_note = note
+        return VendorRepository.update(session, vendor)

@@ -10,7 +10,8 @@ class VendorServiceRepository:
     def get_by_vendor_id(session: Session, vendor_id: int):
         return session.scalars(
             select(VendorServiceModel).where(
-                VendorServiceModel.vendor_id == vendor_id
+                VendorServiceModel.vendor_id == vendor_id,
+                VendorServiceModel.is_active.is_(True),
             )
         ).all()
 
@@ -24,6 +25,7 @@ class VendorServiceRepository:
         service: VendorServiceModel
     ):
         session.add(service)
+        session.flush()
         session.commit()
         session.refresh(service)
 

@@ -1,7 +1,8 @@
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, Integer, Numeric, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, Numeric, String, Text, func, text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -9,50 +10,37 @@ from app.database import Base
 class Vendor(Base):
     __tablename__ = "vendors"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-
-    user_id: Mapped[int] = mapped_column(
-        Integer,
-        unique=True,
-        nullable=False
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    owner_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-
-    company_name: Mapped[str] = mapped_column(
-        String(150),
-        nullable=False
+    company_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    phone_number: Mapped[str] = mapped_column(String(20), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(254))
+    logo_url: Mapped[str | None] = mapped_column(Text)
+    minimum_order_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2), default=Decimal("0"), server_default=text("0"), nullable=False
     )
-
-    address: Mapped[str] = mapped_column(
-        String,
-        nullable=False
+    estimated_service_days: Mapped[int | None] = mapped_column(Integer)
+    commission_rate: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), default=Decimal("0"), server_default=text("0"), nullable=False
     )
-
-    latitude: Mapped[float] = mapped_column(
-        Numeric(10, 8),
-        nullable=False
+    status: Mapped[str] = mapped_column(
+        String(20), default="draft", server_default=text("'draft'"), nullable=False
     )
-
-    longitude: Mapped[float] = mapped_column(
-        Numeric(11, 8),
-        nullable=False
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
     )
-
-    rating: Mapped[float] = mapped_column(
-        Numeric(2, 1),
-        default=0.0
+    review_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-
-    commission_rate: Mapped[float] = mapped_column(
-        Numeric(4, 2),
-        default=15.00
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    is_active: Mapped[bool] = mapped_column(
-        Boolean,
-        default=True
-    )
-
-    created_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        default=datetime.utcnow
-    )
+    owner = relationship("User", foreign_keys=[owner_user_id], back_populates="vendors")

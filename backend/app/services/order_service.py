@@ -1,69 +1,87 @@
-
-from decimal import Decimal
-from uuid import uuid4
-
 from sqlalchemy.orm import Session
 
 from app.enums.order_status import OrderStatus
+from app.models.carpet import Carpet
 from app.models.order import Order
-from app.repositories.order_repository import OrderRepository
+from app.models.order_address import OrderAddress
+from app.models.order_item import OrderItem
 from app.models.user import User
 from app.models.vendor import Vendor
+from app.repositories.order_repository import OrderRepository
+
 
 class OrderService:
     @staticmethod
-    def _commit_order(session: Session, order: Order) -> Order:
-        session.commit()
-        session.refresh(order)
-        return order
-
-    @staticmethod
-    def create_order(
-        session: Session,
-        customer_id: int,
-        order_data: dict,
-    ) -> Order:
+    def create_order(session: Session, customer_id: int, order_data: dict) -> Order:
         customer = session.get(User, customer_id)
-
-        if customer is None or customer.deleted_at is not None:
-            raise ValueError("Müşteri bulunamadı.")
-
-        if customer.role != "customer":
+        if (
+            customer is None
+            or not customer.is_active
+            or customer.deleted_at is not None
+        ):
+            raise ValueError("Müşteri bulunamadı veya hesabı etkin değil.")
+        if not any(role.code == "customer" for role in customer.roles):
             raise ValueError("Bu kullanıcı müşteri rolüne sahip değil.")
 
         vendor = session.get(Vendor, order_data["vendor_id"])
+        if vendor is None or vendor.status != "approved" or vendor.deleted_at is not None:
+            raise ValueError("Firma bulunamadı veya onaylı değil.")
 
-        if vendor is None or not vendor.is_active:
-            raise ValueError("Firma bulunamadı veya aktif değil.")
+        items = []
+        for item_data in order_data["items"]:
+            carpet = session.get(Carpet, item_data["carpet_id"])
+            if carpet is None or carpet.customer_id != customer_id or not carpet.is_active:
+                raise ValueError("Sipariş kalemindeki halı bulunamadı.")
+
+            items.append(
+                OrderItem(
+                    carpet_id=carpet.id,
+                    customer_id=customer_id,
+                    declared_name=item_data.get("declared_name") or carpet.name,
+                    declared_carpet_type_id=(
+                        item_data.get("declared_carpet_type_id")
+                        if item_data.get("declared_carpet_type_id") is not None
+                        else carpet.carpet_type_id
+                    ),
+                    declared_color=item_data.get("declared_color") or carpet.color,
+                    declared_length_m=(
+                        item_data.get("declared_length_m")
+                        if item_data.get("declared_length_m") is not None
+                        else carpet.length_m
+                    ),
+                    declared_width_m=(
+                        item_data.get("declared_width_m")
+                        if item_data.get("declared_width_m") is not None
+                        else carpet.width_m
+                    ),
+                    declared_has_stains=item_data.get("declared_has_stains"),
+                    declared_condition_description=item_data.get(
+                        "declared_condition_description"
+                    ),
+                    customer_note=item_data.get("customer_note"),
+                )
+            )
 
         order = Order(
-            order_number=f"SIP-{uuid4().hex[:12].upper()}",
             customer_id=customer_id,
-            vendor_id=order_data["vendor_id"],
-            pickup_address=order_data["pickup_address"],
-            estimated_total=(
-                Decimal(str(order_data["estimated_total"]))
-                if order_data.get("estimated_total") is not None
-                else None
-            ),
+            vendor_id=vendor.id,
+            customer_note=order_data.get("customer_note"),
             status=OrderStatus.PENDING.value,
+            items=items,
+            addresses=[
+                OrderAddress(address_type="pickup", **order_data["pickup_address"]),
+                OrderAddress(address_type="delivery", **order_data["delivery_address"]),
+            ],
         )
 
         try:
             OrderRepository.create(session, order)
-            return OrderService._commit_order(session, order)
+            session.commit()
+            session.refresh(order)
+            return order
         except Exception:
             session.rollback()
             raise
-
-    @staticmethod
-    def get_order(session: Session, order_id: int) -> Order:
-        order = OrderRepository.get_by_id(session, order_id)
-
-        if order is None:
-            raise ValueError("Sipariş bulunamadı.")
-
-        return order
 
     @staticmethod
     def get_customer_orders(session: Session, customer_id: int):
@@ -73,89 +91,53 @@ class OrderService:
     def get_vendor_orders(session: Session, vendor_id: int):
         return OrderRepository.get_by_vendor_id(session, vendor_id)
 
-    
     @staticmethod
     def update_order_status(
         session: Session,
         order_id: int,
-        new_status: OrderStatus
+        new_status: OrderStatus,
     ) -> Order:
         order = OrderRepository.get_by_id(session, order_id)
-
         if order is None:
             raise ValueError("Sipariş bulunamadı.")
 
         allowed_transitions = {
-            OrderStatus.PENDING: {
-                OrderStatus.PICKUP_SCHEDULED,
-                OrderStatus.CANCELLED,
-            },
-            OrderStatus.PICKUP_SCHEDULED: {
-                OrderStatus.PICKED_UP,
-                OrderStatus.CANCELLED,
-            },
-            OrderStatus.PICKED_UP: {
-                OrderStatus.UNDER_INSPECTION,
-            },
-            OrderStatus.UNDER_INSPECTION: {
-                OrderStatus.AWAITING_PRICE_APPROVAL,
-            },
-            OrderStatus.AWAITING_PRICE_APPROVAL: {
-                OrderStatus.PRICE_REJECTED,
-            },
-            OrderStatus.PRICE_REJECTED: set(),
-            OrderStatus.AWAITING_PAYMENT: {
-                OrderStatus.PAID,
-            },
-            OrderStatus.PAID: {
-                OrderStatus.WASHING,
-            },
-            OrderStatus.WASHING: {
-                OrderStatus.QUALITY_CONTROL,
-            },
-            OrderStatus.QUALITY_CONTROL: {
-                OrderStatus.OUT_FOR_DELIVERY,
-            },
-            OrderStatus.OUT_FOR_DELIVERY: {
-                OrderStatus.DELIVERED,
-            },
+            OrderStatus.PENDING: {OrderStatus.PICKUP_SCHEDULED, OrderStatus.CANCELLED},
+            OrderStatus.PICKUP_SCHEDULED: {OrderStatus.PICKED_UP, OrderStatus.CANCELLED},
+            OrderStatus.PICKED_UP: {OrderStatus.AT_FACILITY},
+            OrderStatus.AT_FACILITY: {OrderStatus.UNDER_INSPECTION},
+            OrderStatus.UNDER_INSPECTION: {OrderStatus.AWAITING_PRICE_APPROVAL},
+            OrderStatus.AWAITING_PRICE_APPROVAL: {OrderStatus.PRICE_REJECTED},
+            OrderStatus.PRICE_REJECTED: {OrderStatus.RETURN_SCHEDULED},
+            OrderStatus.RETURN_SCHEDULED: {OrderStatus.RETURNING, OrderStatus.CANCELLED},
+            OrderStatus.RETURNING: {OrderStatus.RETURNED},
+            OrderStatus.RETURNED: set(),
+            OrderStatus.AWAITING_PAYMENT: set(),
+            OrderStatus.PAID: {OrderStatus.WASHING},
+            OrderStatus.WASHING: {OrderStatus.STAIN_TREATMENT, OrderStatus.WASHED},
+            OrderStatus.STAIN_TREATMENT: {OrderStatus.WASHED},
+            OrderStatus.WASHED: {OrderStatus.DRYING},
+            OrderStatus.DRYING: {OrderStatus.QUALITY_CONTROL},
+            OrderStatus.QUALITY_CONTROL: {OrderStatus.REWORK, OrderStatus.PACKAGED},
+            OrderStatus.REWORK: {OrderStatus.WASHING, OrderStatus.STAIN_TREATMENT},
+            OrderStatus.PACKAGED: {OrderStatus.READY_FOR_DELIVERY},
+            OrderStatus.READY_FOR_DELIVERY: {OrderStatus.OUT_FOR_DELIVERY},
+            OrderStatus.OUT_FOR_DELIVERY: {OrderStatus.DELIVERED},
             OrderStatus.DELIVERED: set(),
             OrderStatus.CANCELLED: set(),
         }
-
         current_status = OrderStatus(order.status)
-
-        if new_status not in allowed_transitions.get(current_status, set()):
+        if new_status not in allowed_transitions[current_status]:
             raise ValueError(
-                f"{current_status.value} durumundan "
-                f"{new_status.value} durumuna geçiş yapılamaz."
+                f"{current_status.value} durumundan {new_status.value} durumuna geçiş yapılamaz."
             )
 
         order.status = new_status.value
-
         try:
             OrderRepository.update(session, order)
-            return OrderService._commit_order(session, order)
+            session.commit()
+            session.refresh(order)
+            return order
         except Exception:
             session.rollback()
             raise
-
-
-    @staticmethod
-    def approve_order_price(session: Session, order_id: int) -> Order:
-        order = OrderRepository.get_by_id(session, order_id)
-
-        if order is None:
-            raise ValueError("Sipariş bulunamadı.")
-
-        if order.status != OrderStatus.AWAITING_PRICE_APPROVAL.value:
-            raise ValueError("Sipariş fiyat onayı beklemiyor.")
-
-        order.status = OrderStatus.AWAITING_PAYMENT.value
-        try:
-            OrderRepository.update(session, order)
-            return OrderService._commit_order(session, order)
-        except Exception:
-            session.rollback()
-            raise
-

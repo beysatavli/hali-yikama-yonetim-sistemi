@@ -2,9 +2,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import require_role
+from app.auth.dependencies import get_current_user_id, require_role
 from app.database import engine, get_db
-from app.schemas.vendor import VendorCreate
+from app.schemas.vendor import VendorCreate, VendorReview
 from app.services.vendor_service import VendorService
 
 
@@ -17,20 +17,26 @@ router = APIRouter(
 def serialize_vendor(vendor):
     return {
         "id": vendor.id,
-        "user_id": vendor.user_id,
+        "owner_user_id": vendor.owner_user_id,
         "company_name": vendor.company_name,
-        "address": vendor.address,
-        "latitude": float(vendor.latitude),
-        "longitude": float(vendor.longitude),
-        "rating": float(vendor.rating),
-        "is_active": vendor.is_active,
+        "description": vendor.description,
+        "phone_number": vendor.phone_number,
+        "email": vendor.email,
+        "logo_url": vendor.logo_url,
+        "minimum_order_amount": float(vendor.minimum_order_amount),
+        "estimated_service_days": vendor.estimated_service_days,
+        "commission_rate": float(vendor.commission_rate),
+        "status": vendor.status,
     }
 
 
 @router.get("/")
 def get_vendors():
     with Session(engine) as session:
-        vendors = VendorService.get_all_vendors(session)
+        vendors = [
+            vendor for vendor in VendorService.get_all_vendors(session)
+            if vendor.status == "approved" and vendor.deleted_at is None
+        ]
         return [serialize_vendor(vendor) for vendor in vendors]
 
 
@@ -57,7 +63,7 @@ def get_vendor(vendor_id: int):
     with Session(engine) as session:
         vendor = VendorService.get_vendor_by_id(session, vendor_id)
 
-        if not vendor:
+        if not vendor or vendor.status != "approved" or vendor.deleted_at is not None:
             raise HTTPException(
                 status_code=404,
                 detail="Firma bulunamadı."
@@ -72,24 +78,46 @@ def create_vendor(
     user: dict = Depends(require_role("vendor")),
 ):
     with Session(engine) as session:
-        existing_vendor = VendorService.get_vendor_by_user_id(
-            session,
-            user["user_id"],
-        )
-
-        if existing_vendor:
-            raise HTTPException(
-                status_code=409,
-                detail="Bu kullanıcıya ait bir firma zaten mevcut.",
-            )
-
         vendor = VendorService.create_vendor(
             session,
             user["user_id"],
             vendor_data.company_name,
-            vendor_data.address,
-            vendor_data.latitude,
-            vendor_data.longitude,
+            vendor_data.description,
+            vendor_data.phone_number,
+            vendor_data.email,
+            vendor_data.logo_url,
         )
 
         return serialize_vendor(vendor)
+
+
+@router.post("/me/submit")
+def submit_vendor_application(
+    user: dict = Depends(require_role("vendor_owner")),
+    session: Session = Depends(get_db),
+):
+    try:
+        return serialize_vendor(
+            VendorService.submit_application(session, user["user_id"])
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+
+
+@router.patch("/{vendor_id}/review")
+def review_vendor_application(
+    vendor_id: int,
+    review: VendorReview,
+    reviewer_id: int = Depends(get_current_user_id),
+    _: dict = Depends(require_role("admin")),
+    session: Session = Depends(get_db),
+):
+    try:
+        return serialize_vendor(
+            VendorService.review_application(
+                session, vendor_id, reviewer_id, review.status, review.review_note
+            )
+        )
+    except ValueError as error:
+        status_code = 404 if str(error) == "Firma bulunamadı." else 409
+        raise HTTPException(status_code=status_code, detail=str(error))

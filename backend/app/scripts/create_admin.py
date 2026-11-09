@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.models.user import User
+from app.models.role import Role
 from app.repositories.user_repository import UserRepository
 from app.services.user_service import password_hash
 
@@ -45,19 +46,28 @@ def create_or_promote_admin(
 
     if user is not None:
         # Mevcut kullanıcı: rolü admin yap, parolayı verilen parolayla güncelle.
-        user.role = "admin"
+        admin_role = session.query(Role).filter(Role.code == "admin").one_or_none()
+        if admin_role is None:
+            raise ValueError("'admin' rolü veritabanında tanımlı değil.")
+        if admin_role not in user.roles:
+            user.roles.append(admin_role)
         user.password_hash = password_hash.hash(password)
         user.deleted_at = None
+        user.is_active = True
         session.commit()
         session.refresh(user)
         return user
+
+    admin_role = session.query(Role).filter(Role.code == "admin").one_or_none()
+    if admin_role is None:
+        raise ValueError("'admin' rolü veritabanında tanımlı değil.")
 
     user = User(
         full_name=full_name,
         phone_number=phone_number,
         email=email,
         password_hash=password_hash.hash(password),
-        role="admin",
+        roles=[admin_role],
         created_at=datetime.now(timezone.utc),
     )
 

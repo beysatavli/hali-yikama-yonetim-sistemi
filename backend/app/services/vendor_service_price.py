@@ -30,12 +30,12 @@ class VendorServicePrice:
     def create_service(
         session: Session,
         vendor_id: int,
-        fabric_type: str,
+        carpet_type_id: int,
         price_per_sqm: float
     ):
         service = VendorServiceModel(
             vendor_id=vendor_id,
-            fabric_type=fabric_type,
+            carpet_type_id=carpet_type_id,
             price_per_sqm=price_per_sqm,
         )
 

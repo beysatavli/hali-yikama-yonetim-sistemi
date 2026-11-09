@@ -1,16 +1,13 @@
+from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class ExtraServiceCreate(BaseModel):
-    vendor_id: int
-    name: str = Field(min_length=1, max_length=150)
-    description: str | None = None
-    pricing_type: Literal[
-        "per_carpet",
-        "per_sqm",
-        "per_stain",
-        "fixed",
-    ]
-    price: float = Field(ge=0)
+class ExtraServicePriceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vendor_id: int = Field(gt=0)
+    extra_service_id: int = Field(gt=0)
+    pricing_unit: Literal["per_carpet", "per_sqm", "per_stain", "fixed"]
+    unit_price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)

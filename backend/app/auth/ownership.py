@@ -16,7 +16,7 @@ def get_active_vendor_id_for_user(session: Session, user_id: int) -> int:
     """Giriş yapmış firma kullanıcısının aktif firma kaydının id'sini döndürür."""
     vendor = VendorService.get_vendor_by_user_id(session, user_id)
 
-    if vendor is None or not vendor.is_active:
+    if vendor is None or vendor.status != "approved" or vendor.deleted_at is not None:
         raise HTTPException(
             status_code=403,
             detail="Aktif firma hesabı bulunamadı.",

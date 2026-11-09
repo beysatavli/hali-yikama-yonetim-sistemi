@@ -1,8 +1,10 @@
 from pwdlib import PasswordHash
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.jwt import create_access_token
 from app.models.user import User
+from app.models.role import Role
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserCreate
 
@@ -25,12 +27,16 @@ class UserService:
         # Rol istemciden ASLA alınmaz; yalnızca sunucu tarafındaki çağıran belirler.
         hashed_password = password_hash.hash(user_data.password)
 
+        role_record = session.scalar(select(Role).where(Role.code == role))
+        if role_record is None:
+            raise ValueError(f"'{role}' rolü veritabanında tanımlı değil.")
+
         user = User(
             full_name=user_data.full_name,
             phone_number=user_data.phone_number,
             email=user_data.email,
             password_hash=hashed_password,
-            role=role,
+            roles=[role_record],
         )
 
         return UserRepository.create(session, user)
@@ -42,7 +48,7 @@ class UserService:
         if not user:
             return None
 
-        if user.deleted_at is not None:
+        if not user.is_active or user.deleted_at is not None:
             return None
 
         if not password_hash.verify(password, user.password_hash):
@@ -50,7 +56,7 @@ class UserService:
 
         token = create_access_token({
             "user_id": user.id,
-            "role": user.role,
+            "roles": [role.code for role in user.roles],
         })
 
         return {

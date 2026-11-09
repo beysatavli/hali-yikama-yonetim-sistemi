@@ -27,7 +27,7 @@ def get_vendor_services(vendor_id: int):
             {
                 "id": service.id,
                 "vendor_id": service.vendor_id,
-                "fabric_type": service.fabric_type,
+                "carpet_type_id": service.carpet_type_id,
                 "price_per_sqm": float(service.price_per_sqm),
             }
             for service in services
@@ -52,13 +52,13 @@ def create_vendor_service(
     service = VendorServicePrice.create_service(
         session,
         own_vendor_id,
-        service_data.fabric_type,
+        service_data.carpet_type_id,
         service_data.price_per_sqm,
     )
 
     return {
         "id": service.id,
         "vendor_id": service.vendor_id,
-        "fabric_type": service.fabric_type,
+        "carpet_type_id": service.carpet_type_id,
         "price_per_sqm": float(service.price_per_sqm),
     }
