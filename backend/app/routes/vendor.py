@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user_id, require_role
+from app.auth.ownership import get_active_vendor_id_for_user
 from app.database import engine, get_db
 from app.schemas.vendor import VendorCreate, VendorReview
 from app.services.vendor_service import VendorService
@@ -47,13 +48,17 @@ def get_my_vendor(
     user: dict = Depends(require_role("vendor")),
     session: Session = Depends(get_db),
 ):
-    vendor = VendorService.get_vendor_by_user_id(session, user["user_id"])
+    owned_vendor = VendorService.get_vendor_by_user_id(session, user["user_id"])
+    if owned_vendor is not None and owned_vendor.deleted_at is None:
+        return serialize_vendor(owned_vendor)
 
-    if not vendor:
-        raise HTTPException(
-            status_code=404,
-            detail="Firma profili bulunamadı."
-        )
+    try:
+        vendor_id = get_active_vendor_id_for_user(session, user["user_id"])
+    except HTTPException as error:
+        if error.status_code == 409:
+            raise
+        raise HTTPException(status_code=404, detail="Firma profili bulunamadı.") from error
+    vendor = VendorService.get_vendor_by_id(session, vendor_id)
 
     return serialize_vendor(vendor)
 
@@ -75,7 +80,7 @@ def get_vendor(vendor_id: int):
 @router.post("/", status_code=201)
 def create_vendor(
     vendor_data: VendorCreate,
-    user: dict = Depends(require_role("vendor")),
+    user: dict = Depends(require_role("vendor_owner")),
 ):
     with Session(engine) as session:
         vendor = VendorService.create_vendor(

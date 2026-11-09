@@ -32,7 +32,7 @@ def serialize_inspection(inspection: CarpetInspection):
 def create_inspection(
     order_item_id: int,
     data: InspectionCreate,
-    user: dict = Depends(require_role("vendor_owner")),
+    user: dict = Depends(require_role("vendor_staff")),
     session: Session = Depends(get_db),
 ):
     try:
@@ -57,7 +57,7 @@ def create_inspection(
 @router.get("/order-item/{order_item_id}")
 def list_inspections(
     order_item_id: int,
-    user: dict = Depends(require_role("vendor_owner")),
+    user: dict = Depends(require_role("vendor_staff")),
     session: Session = Depends(get_db),
 ):
     try:

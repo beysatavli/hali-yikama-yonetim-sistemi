@@ -62,7 +62,9 @@ def create_vendor_extra_service_price(
     user: dict = Depends(require_role("vendor")),
     session: Session = Depends(get_db),
 ):
-    own_vendor_id = get_active_vendor_id_for_user(session, user["user_id"])
+    own_vendor_id = get_active_vendor_id_for_user(
+        session, user["user_id"], vendor_id=service_data.vendor_id
+    )
     if service_data.vendor_id != own_vendor_id:
         raise HTTPException(status_code=403, detail="Bu firma için işlem yapma yetkiniz yok.")
     try:
@@ -104,11 +106,18 @@ def update_extra_service_price_status(
     user: dict = Depends(require_role("vendor")),
     session: Session = Depends(get_db),
 ):
-    own_vendor_id = get_active_vendor_id_for_user(session, user["user_id"])
     try:
         price = ExtraServiceService.get_price_by_id(session, price_id)
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error))
+    try:
+        own_vendor_id = get_active_vendor_id_for_user(
+            session, user["user_id"], vendor_id=price.vendor_id
+        )
+    except HTTPException as error:
+        if error.status_code == 403:
+            raise HTTPException(status_code=404, detail="Ek hizmet tarifesi bulunamadı.") from error
+        raise
     if price.vendor_id != own_vendor_id:
         raise HTTPException(status_code=404, detail="Ek hizmet tarifesi bulunamadı.")
     price = ExtraServiceService.set_active_status(session, price_id, is_active)

@@ -3,13 +3,13 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth.vendor_access import require_vendor_role
 from app.enums.order_status import OrderStatus
 from app.models.carpet_inspection import CarpetInspection
 from app.models.order_item import OrderItem
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
-from app.models.vendor import Vendor
 from app.repositories.quote_repository import QuoteRepository
 
 
@@ -19,16 +19,9 @@ class QuoteService:
         order = QuoteRepository.get_order(session, data["order_id"], lock=True)
         if order is None:
             raise ValueError("Sipariş bulunamadı.")
-        vendor = session.scalar(
-            select(Vendor).where(
-                Vendor.id == order.vendor_id,
-                Vendor.owner_user_id == user_id,
-                Vendor.status == "approved",
-                Vendor.deleted_at.is_(None),
-            )
+        require_vendor_role(
+            session, user_id, order.vendor_id, {"vendor_owner", "vendor_manager"}
         )
-        if vendor is None:
-            raise PermissionError("Bu sipariş için teklif oluşturma yetkiniz yok.")
         if data["quote_type"] == "final" and order.status not in {
             OrderStatus.UNDER_INSPECTION.value,
             OrderStatus.AWAITING_PRICE_APPROVAL.value,
@@ -68,16 +61,9 @@ class QuoteService:
         order = QuoteRepository.get_order(session, quote.order_id, lock=True)
         if order is None:
             raise LookupError("Sipariş bulunamadı.")
-        vendor = session.scalar(
-            select(Vendor).where(
-                Vendor.id == order.vendor_id,
-                Vendor.owner_user_id == user_id,
-                Vendor.status == "approved",
-                Vendor.deleted_at.is_(None),
-            )
+        require_vendor_role(
+            session, user_id, order.vendor_id, {"vendor_owner", "vendor_manager"}
         )
-        if vendor is None:
-            raise PermissionError("Bu teklif için işlem yapma yetkiniz yok.")
 
         item_id = data.get("order_item_id")
         inspection_id = data.get("inspection_id")
@@ -119,16 +105,9 @@ class QuoteService:
         order = QuoteRepository.get_order(session, quote.order_id, lock=True)
         if order is None:
             raise LookupError("Sipariş bulunamadı.")
-        vendor = session.scalar(
-            select(Vendor).where(
-                Vendor.id == order.vendor_id,
-                Vendor.owner_user_id == user_id,
-                Vendor.status == "approved",
-                Vendor.deleted_at.is_(None),
-            )
+        require_vendor_role(
+            session, user_id, order.vendor_id, {"vendor_owner", "vendor_manager"}
         )
-        if vendor is None:
-            raise PermissionError("Bu teklif için işlem yapma yetkiniz yok.")
         if quote.status != "draft":
             raise ValueError("Teklif yalnızca taslak durumundayken gönderilebilir.")
         if not QuoteRepository.get_items(session, quote.id):
@@ -178,6 +157,7 @@ class QuoteService:
         )
         session.add(decision)
         if data["decision"] == "accepted":
+            # Kabul, ödeme değildir; order yalnızca ödeme bekleme durumuna geçer.
             order.status = OrderStatus.AWAITING_PAYMENT.value
         else:
             order.status = OrderStatus.PRICE_REJECTED.value

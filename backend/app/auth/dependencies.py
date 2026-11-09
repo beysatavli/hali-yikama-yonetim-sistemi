@@ -38,6 +38,13 @@ def require_role(required_role: str):
         user_roles = set(payload.get("roles", []))
         role_groups = {
             "vendor": {"vendor_owner", "vendor_manager"},
+            "vendor_staff": {
+                "vendor_owner",
+                "vendor_manager",
+                "operations_staff",
+                "courier",
+                "quality_control",
+            },
             "admin": {"admin", "super_admin"},
         }
         allowed_roles = role_groups.get(required_role, {required_role})

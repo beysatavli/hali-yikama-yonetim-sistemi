@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
+from app.auth.ownership import get_active_vendor_id_for_user
 from app.database import get_db
 from app.enums.order_status import OrderStatus
-from app.models.vendor import Vendor
 from app.repositories.order_repository import OrderRepository
 from app.schemas.order import OrderCreate
 from app.services.order_service import OrderService
@@ -67,21 +67,6 @@ def get_owned_order(session: Session, order_id: int, customer_id: int):
     return order
 
 
-def get_vendor_id_for_user(session: Session, user_id: int) -> int:
-    vendor = (
-        session.query(Vendor)
-        .filter(
-            Vendor.owner_user_id == user_id,
-            Vendor.status == "approved",
-            Vendor.deleted_at.is_(None),
-        )
-        .first()
-    )
-    if vendor is None:
-        raise HTTPException(status_code=403, detail="Onaylı firma hesabı bulunamadı.")
-    return vendor.id
-
-
 @router.post("/", status_code=201)
 def create_order(
     order_data: OrderCreate,
@@ -120,13 +105,19 @@ def get_customer_orders(
 @router.get("/vendor/{vendor_id}")
 def get_vendor_orders(
     vendor_id: int,
-    user: dict = Depends(require_role("vendor")),
+    user: dict = Depends(require_role("vendor_staff")),
     session: Session = Depends(get_db),
 ):
-    owned_vendor_id = get_vendor_id_for_user(session, user["user_id"])
-    if vendor_id != owned_vendor_id:
-        raise HTTPException(status_code=404, detail="Siparişler bulunamadı.")
-    return [serialize_order(order) for order in OrderService.get_vendor_orders(session, owned_vendor_id)]
+    try:
+        active_vendor_id = get_active_vendor_id_for_user(
+            session,
+            user["user_id"],
+            vendor_id=vendor_id,
+            allowed_roles={"vendor_owner", "vendor_manager", "operations_staff", "courier", "quality_control"},
+        )
+    except HTTPException as error:
+        raise HTTPException(status_code=404, detail="Siparişler bulunamadı.") from error
+    return [serialize_order(order) for order in OrderService.get_vendor_orders(session, active_vendor_id)]
 
 
 @router.get("/{order_id}")
@@ -142,13 +133,45 @@ def get_order(
 def update_order_status(
     order_id: int,
     new_status: OrderStatus,
-    user: dict = Depends(require_role("vendor")),
+    user: dict = Depends(require_role("vendor_staff")),
     session: Session = Depends(get_db),
 ):
-    vendor_id = get_vendor_id_for_user(session, user["user_id"])
     order = OrderRepository.get_by_id(session, order_id)
-    if order is None or order.vendor_id != vendor_id:
+    if order is None:
         raise HTTPException(status_code=404, detail="Sipariş bulunamadı.")
+    roles_by_status = {
+        OrderStatus.PICKUP_SCHEDULED: {"vendor_owner", "vendor_manager"},
+        OrderStatus.PICKED_UP: {"vendor_owner", "vendor_manager", "courier"},
+        OrderStatus.AT_FACILITY: {"vendor_owner", "vendor_manager", "operations_staff"},
+        OrderStatus.UNDER_INSPECTION: {"vendor_owner", "vendor_manager", "operations_staff", "quality_control"},
+        OrderStatus.AWAITING_PRICE_APPROVAL: {"vendor_owner", "vendor_manager"},
+        OrderStatus.PRICE_REJECTED: {"vendor_owner", "vendor_manager"},
+        OrderStatus.RETURN_SCHEDULED: {"vendor_owner", "vendor_manager"},
+        OrderStatus.RETURNING: {"vendor_owner", "vendor_manager", "courier"},
+        OrderStatus.RETURNED: {"vendor_owner", "vendor_manager", "courier"},
+        OrderStatus.AWAITING_PAYMENT: {"vendor_owner", "vendor_manager"},
+        OrderStatus.PAID: {"vendor_owner", "vendor_manager"},
+        OrderStatus.WASHING: {"vendor_owner", "vendor_manager", "operations_staff"},
+        OrderStatus.STAIN_TREATMENT: {"vendor_owner", "vendor_manager", "operations_staff"},
+        OrderStatus.WASHED: {"vendor_owner", "vendor_manager", "operations_staff"},
+        OrderStatus.DRYING: {"vendor_owner", "vendor_manager", "operations_staff"},
+        OrderStatus.QUALITY_CONTROL: {"vendor_owner", "vendor_manager", "quality_control"},
+        OrderStatus.REWORK: {"vendor_owner", "vendor_manager", "quality_control"},
+        OrderStatus.PACKAGED: {"vendor_owner", "vendor_manager", "operations_staff"},
+        OrderStatus.READY_FOR_DELIVERY: {"vendor_owner", "vendor_manager", "operations_staff"},
+        OrderStatus.OUT_FOR_DELIVERY: {"vendor_owner", "vendor_manager", "courier"},
+        OrderStatus.DELIVERED: {"vendor_owner", "vendor_manager", "courier"},
+        OrderStatus.CANCELLED: {"vendor_owner", "vendor_manager"},
+    }
+    try:
+        get_active_vendor_id_for_user(
+            session,
+            user["user_id"],
+            vendor_id=order.vendor_id,
+            allowed_roles=roles_by_status.get(new_status, {"vendor_owner", "vendor_manager"}),
+        )
+    except HTTPException as error:
+        raise HTTPException(status_code=403, detail="Bu işlem için firmada aktif yetkiniz yok.") from error
     try:
         return serialize_order(OrderService.update_order_status(session, order_id, new_status))
     except ValueError as error:

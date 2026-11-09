@@ -3,13 +3,13 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.auth.vendor_access import has_vendor_role
 from app.auth.dependencies import get_current_user_id, require_role
 from app.database import get_db
 from app.models.order import Order
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
-from app.models.vendor import Vendor
 from app.repositories.quote_repository import QuoteRepository
 from app.schemas.quote import QuoteCreate, QuoteDecisionCreate, QuoteItemCreate, QuoteSend
 from app.services.quote_service import QuoteService
@@ -145,9 +145,10 @@ def list_order_quotes(
     order = session.get(Order, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Sipariş bulunamadı.")
-    vendor = session.get(Vendor, order.vendor_id)
     is_customer = order.customer_id == user_id
-    is_vendor = vendor is not None and vendor.owner_user_id == user_id
+    is_vendor = has_vendor_role(
+        session, user_id, order.vendor_id, {"vendor_owner", "vendor_manager"}
+    )
     if not is_customer and not is_vendor:
         raise HTTPException(status_code=404, detail="Teklifler bulunamadı.")
     return [serialize_quote(session, quote) for quote in QuoteRepository.get_order_quotes(session, order_id)]

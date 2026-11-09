@@ -41,7 +41,9 @@ def create_vendor_service(
     user: dict = Depends(require_role("vendor")),
     session: Session = Depends(get_db),
 ):
-    own_vendor_id = get_active_vendor_id_for_user(session, user["user_id"])
+    own_vendor_id = get_active_vendor_id_for_user(
+        session, user["user_id"], vendor_id=service_data.vendor_id
+    )
 
     if service_data.vendor_id != own_vendor_id:
         raise HTTPException(

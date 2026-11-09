@@ -1,11 +1,11 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.auth.vendor_access import require_vendor_role
 from app.enums.order_status import OrderStatus
 from app.models.carpet_inspection import CarpetInspection
 from app.models.order import Order
 from app.models.order_item import OrderItem
-from app.models.vendor import Vendor
 
 
 class InspectionService:
@@ -24,11 +24,12 @@ class InspectionService:
         order = session.scalar(select(Order).where(Order.id == item.order_id).with_for_update())
         if order is None:
             raise LookupError("Sipariş bulunamadı.")
-        vendor = session.get(Vendor, order.vendor_id)
-        if vendor is None or vendor.owner_user_id != inspector_id:
-            raise PermissionError("Fiziksel kontrolü yalnızca siparişin firma sahibi kaydedebilir.")
-        if vendor.status != "approved" or vendor.deleted_at is not None:
-            raise PermissionError("Onaylı firma hesabı bulunamadı.")
+        require_vendor_role(
+            session,
+            inspector_id,
+            order.vendor_id,
+            {"vendor_owner", "vendor_manager", "operations_staff", "quality_control"},
+        )
         if order.status != OrderStatus.UNDER_INSPECTION.value:
             raise ValueError("Fiziksel kontrol için sipariş kontrol aşamasında olmalıdır.")
 
@@ -63,9 +64,17 @@ class InspectionService:
         if item is None:
             raise LookupError("Sipariş halısı bulunamadı.")
         order = session.get(Order, item.order_id)
-        vendor = session.get(Vendor, order.vendor_id) if order else None
-        if vendor is None or vendor.owner_user_id != user_id:
+        if order is None:
             raise LookupError("Kontrol kayıtları bulunamadı.")
+        try:
+            require_vendor_role(
+                session,
+                user_id,
+                order.vendor_id,
+                {"vendor_owner", "vendor_manager", "operations_staff", "quality_control"},
+            )
+        except PermissionError as error:
+            raise LookupError("Kontrol kayıtları bulunamadı.") from error
         return session.scalars(
             select(CarpetInspection)
             .where(CarpetInspection.order_item_id == order_item_id)
