@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/user.dart';
+import '../models/vendor.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -35,5 +36,21 @@ class ApiService {
 
     token = data['access_token'];
     return user;
+  }
+
+  Future<List<Vendor>> getVendors() async {
+    //means "later i will give you a list of firms"
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/vendors/'),
+    ); // getting data
+
+    if (response.statusCode != 200) {
+      throw ApiException('Firmalar yüklenemedi.');
+    }
+
+    final List data = jsonDecode(
+      utf8.decode(response.bodyBytes),
+    ); // returns a json list
+    return data.map((item) => Vendor.fromJson(item)).toList(); //turns each json firm into a vendor. toList() collects the results in a new list
   }
 }

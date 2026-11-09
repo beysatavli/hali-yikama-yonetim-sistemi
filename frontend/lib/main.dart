@@ -15,7 +15,8 @@ class HaliApp extends StatelessWidget {
     return MaterialApp(
       //returns the outermost app box
       title: 'Hali Yikama',
-      debugShowCheckedModeBanner: false,
+      debugShowCheckedModeBanner:
+          false, //hides the red debug ribbon in the corner
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
       ),
