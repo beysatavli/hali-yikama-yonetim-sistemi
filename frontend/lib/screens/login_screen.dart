@@ -14,7 +14,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController(); // connects to a text box and lets you read what the user typed through
   final _passwordController = TextEditingController();
-  final _api = ApiService(); //screen'S connection to the server
+  final _api = api; //screen's connection to the server
 
   bool _loading = false; // true while waiting for the server
   String? _error; // holds error message to show

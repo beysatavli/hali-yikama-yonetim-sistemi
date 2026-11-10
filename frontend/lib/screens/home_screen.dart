@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../services/api_service.dart';
 import '../models/user.dart';
+import 'carpet_list_screen.dart';
 import 'login_screen.dart';
 import 'vendor_list_screen.dart';
 
@@ -23,12 +25,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final pages = [
       //list of the three widgets, one per tab
       const VendorListScreen(),
+      const CarpetListScreen(),
       const Center(child: Text('Siparisleriniz burada gorunecek.')),
       _buildProfile(),
     ];
 
     const titles = [
       'Firmalar',
+      'Halilarim',
       'Siparislerim',
       'Profil',
     ]; //holds the appbar title for each tab
@@ -45,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
         destinations: const [
           //tab buttons
           NavigationDestination(icon: Icon(Icons.store), label: 'Firmalar'),
+          NavigationDestination(icon: Icon(Icons.texture), label: 'Halilarim'),
           NavigationDestination(
             icon: Icon(Icons.receipt_long),
             label: 'Siparislerim',
@@ -78,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.logout),
             label: const Text('Cikis Yap'),
             onPressed: () {
+              api.logout();
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(builder: (_) => const LoginScreen()),
               );

@@ -18,7 +18,7 @@ class VendorDetailScreen extends StatefulWidget {
 }
 
 class _VendorDetailScreenState extends State<VendorDetailScreen> {
-  final _api = ApiService();
+  final _api = api;
   late Future<Map<String, double>> _pricesFuture;
 
   @override

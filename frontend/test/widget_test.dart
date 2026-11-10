@@ -3,6 +3,8 @@ import 'package:frontend/main.dart';
 import 'package:frontend/models/vendor.dart';
 import 'package:frontend/screens/vendor_detail_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:frontend/models/carpet.dart';
+import 'package:frontend/screens/carpet_form_screen.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -45,5 +47,33 @@ void main() {
     expect(find.text('02161112233'), findsOneWidget);
     expect(find.text('Minimum siparis: 300 TL'), findsOneWidget);
     expect(find.text('Tahmini teslim: 3 gun'), findsOneWidget);
+  });
+
+  test('Carpet.fromJson handles a carpet without sizes', () {
+    final carpet = Carpet.fromJson({
+      'id': 5,
+      'name': 'Salon halisi',
+      'carpet_type_id': null,
+      'width_m': null,
+      'length_m': null,
+      'sqm': null,
+      'color': null,
+    });
+
+    expect(carpet.name, 'Salon halisi');
+    expect(carpet.sqm, isNull);
+  });
+
+  testWidgets('carpet form calculates the area', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: CarpetFormScreen()));
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'En (m)'), '2');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Boy (m)'),
+      '3,5',
+    );
+    await tester.pump();
+
+    expect(find.text('Alan: 7.00 m²'), findsOneWidget);
   });
 }

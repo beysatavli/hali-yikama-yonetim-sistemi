@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/user.dart';
 import '../models/vendor.dart';
 import '../models/price.dart';
+import '../models/carpet.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -12,10 +13,20 @@ class ApiException implements Exception {
   ApiException(this.message);
 }
 
+final api = ApiService(); //it's created once the first time it's used and every screen gets the same object, same token
+
 class ApiService {
   static const String baseUrl = 'http://localhost:8000';
 
   String? token;
+
+  AppUser? currentUser; //remembers who's logged in, needed for their id
+
+  Map<String, String> get _authHeaders => {
+    //builds headers for protected requests
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer $token', //std way to show token. bearer -> whoever carries this pass
+  };
 
   Future<AppUser> login(String phoneNumber, String password) async {
     final response = await http.post(
@@ -36,6 +47,7 @@ class ApiService {
     }
 
     token = data['access_token'];
+    currentUser = user;
     return user;
   }
 
@@ -77,5 +89,52 @@ class ApiService {
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
     return data.map((item) => VendorPrice.fromJson(item)).toList();
+  }
+
+  void logout() {
+    // forgets the token and user, so the next person on the phone cant use the old login
+    token = null;
+    currentUser = null;
+  }
+
+  Future<List<Carpet>> getMyCarpets() async {
+    final response = await http.get(
+      Uri.parse(
+        '$baseUrl/api/carpets/customer/${currentUser!.id}',
+      ), //puts the user id into the address
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Halilar yuklenemedi.');
+    }
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Carpet.fromJson(item)).toList();
+  }
+
+  Future<Carpet> createCarpet({
+    required String name,
+    int? carpetTypeId,
+    double? widthM,
+    double? lenghtM,
+    String? color,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/carpets/'),
+      headers: _authHeaders, // makes the requests 'logged in'
+      body: jsonEncode({
+        'name': name,
+        'carpet_type_id': carpetTypeId,
+        'width_m': widthM,
+        'length_m': lenghtM,
+        'color': color,
+      }),
+    );
+
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      throw ApiException(data['detail'].toString());
+    }
+    return Carpet.fromJson(data);
   }
 }
