@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import 'home_screen.dart';
+import '../theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -72,7 +73,11 @@ class _LoginScreenState extends State<LoginScreen> {
               const Text(
                 'Hali Yikama',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.green,
+                ),
               ),
 
               const SizedBox(height: 30), //empty space between widgets
@@ -83,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 decoration: const InputDecoration(
                   //gives it a label and borders
                   labelText: 'Telefon Numarasi',
-                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.lock_outline),
                 ),
               ), // textfield closed
 
@@ -93,7 +98,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 obscureText: true, //hides the password as the user types
                 decoration: const InputDecoration(
                   labelText: 'Sifre',
-                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.phone_outlined),
                 ),
               ), // textfield closed
 

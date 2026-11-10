@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
 import 'screens/login_screen.dart';
 
 void main() {
@@ -17,9 +18,7 @@ class HaliApp extends StatelessWidget {
       title: 'Hali Yikama',
       debugShowCheckedModeBanner:
           false, //hides the red debug ribbon in the corner
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
-      ),
+      theme: buildTheme(),
       home: const LoginScreen(), //sets the home screen to login screen
     );
   }
