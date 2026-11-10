@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
 import 'package:frontend/models/vendor.dart';
+import 'package:frontend/screens/vendor_detail_screen.dart';
+import 'package:flutter/material.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -23,5 +25,25 @@ void main() {
     expect(vendor.companyName, 'Kadikoy Temiz Hali');
     expect(vendor.minimumOrderAmount, 300.0); //num.toDouble()
     expect(vendor.description, null);
+  });
+
+  testWidgets('Vendor detail shows the company info', (
+    WidgetTester tester,
+  ) async {
+    final vendor = Vendor(
+      id: 1,
+      companyName: 'Kadikoy Temiz Hali',
+      phoneNumber: '02161112233',
+      minimumOrderAmount: 300,
+      estimatedServiceDays: 3,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: VendorDetailScreen(vendor: vendor)),
+    );
+
+    expect(find.text('02161112233'), findsOneWidget);
+    expect(find.text('Minimum siparis: 300 TL'), findsOneWidget);
+    expect(find.text('Tahmini teslim: 3 gun'), findsOneWidget);
   });
 }

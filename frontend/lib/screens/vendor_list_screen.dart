@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/vendor.dart';
 import '../services/api_service.dart';
+import 'vendor_detail_screen.dart';
 
 class VendorListScreen extends StatefulWidget {
   const VendorListScreen({super.key});
@@ -81,6 +82,17 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   //right side
                   'Min. ${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
                 ),
+                onTap: () {
+                  //making rows tappable
+                  Navigator.of(context).push(
+                    //push instead of replace, so the detail page's appbar gets a back arrow to the list
+                    MaterialPageRoute(
+                      builder: (_) => VendorDetailScreen(
+                        vendor: vendor,
+                      ), //passes the tapped company
+                    ),
+                  );
+                },
               ),
             );
           },

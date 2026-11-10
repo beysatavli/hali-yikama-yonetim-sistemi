@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/user.dart';
 import '../models/vendor.dart';
+import '../models/price.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -52,5 +53,29 @@ class ApiService {
       utf8.decode(response.bodyBytes),
     ); // returns a json list
     return data.map((item) => Vendor.fromJson(item)).toList(); //turns each json firm into a vendor. toList() collects the results in a new list
+  }
+
+  Future<List<CarpetType>> getCarpetTypes() async {
+    final response = await http.get(Uri.parse('$baseUrl/api/carpet-types/'));
+
+    if (response.statusCode != 200) {
+      throw ApiException('Hali turleri yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => CarpetType.fromJson(item)).toList();
+  }
+
+  Future<List<VendorPrice>> getVendorPrices(int vendorId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/vendor-services/$vendorId'),
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Fiyatlar yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => VendorPrice.fromJson(item)).toList();
   }
 }
