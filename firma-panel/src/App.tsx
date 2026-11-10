@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import GirisEkrani from './GirisEkrani'
+import type { GirisKullanicisi } from './GirisEkrani'
 import './App.css'
 import SiparisYonetimi from './SiparisYonetimi'
 import RandevuYonetimi from './RandevuYonetimi'
@@ -27,6 +29,23 @@ const menuItems = [
 
 function App() {
   const [aktifSayfa, setAktifSayfa] = useState('Genel Bakış')
+  const [oturum, setOturum] = useState<{
+    token: string
+    kullanici: GirisKullanicisi
+  } | null>(null)
+
+  if (!oturum) {
+    return (
+      <GirisEkrani
+        onGirisBasarili={(veri) => {
+          setOturum({
+            token: veri.access_token,
+            kullanici: veri.user,
+          })
+        }}
+      />
+    )
+  }
 
   return (
     <div className="firma-layout">
