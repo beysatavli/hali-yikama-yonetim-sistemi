@@ -6,6 +6,7 @@ import '../models/user.dart';
 import '../models/vendor.dart';
 import '../models/price.dart';
 import '../models/carpet.dart';
+import '../models/order.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -136,5 +137,49 @@ class ApiService {
       throw ApiException(data['detail'].toString());
     }
     return Carpet.fromJson(data);
+  }
+
+  Future<Order> createOrder({
+    required int vendorId,
+    required List<int> carpetIds,
+    required Map<String, String> address, //comes in as a ready-made map, the screen builds it, this functions only sends it
+    String? note,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/orders/'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'vendor_id': vendorId,
+        'customer_note': note,
+        'pickup_address': address, //sends the same map twice
+        'delivery_address': address, //one address for both
+        'items': [
+          for (final id in carpetIds)
+            {
+              'carpet_id': id,
+            }, //build json data instead of widgets, the shape backend expects
+        ],
+      }),
+    );
+
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      throw ApiException(data['detail'].toString());
+    }
+    return Order.fromJson(data);
+  }
+
+  Future<List<Order>> getMyOrders() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/orders/customer/${currentUser!.id}'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Siparisler yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Order.fromJson(item)).toList();
   }
 }

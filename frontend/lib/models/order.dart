@@ -1,0 +1,53 @@
+class Order {
+  final int id;
+  final int vendorId;
+  final String status;
+  final String createdAt;
+  final int itemCount;
+
+  Order({
+    required this.id,
+    required this.vendorId,
+    required this.status,
+    required this.createdAt,
+    required this.itemCount,
+  });
+
+  factory Order.fromJson(Map<String, dynamic> json) {
+    return Order(
+      id: json['id'] as int,
+      vendorId: json['vendor_id'] as int,
+      status: json['status'] as String,
+      createdAt: json['created_at'] as String,
+      itemCount: (json['items'] as List)
+          .length, //we don't keep the items themselves, only how many there are
+    );
+  }
+
+  String get statusText {
+    //turns backend's English code into Turkish text
+    const labels = {
+      //a map used as a lookable table
+      'pending': 'Firma onayi bekleniyor',
+      'pickup_scheduled': 'Teslim alma planlandi',
+      'picked_up': 'Halilar teslim alindi',
+      'at_facility': 'Tesiste',
+      'under_inspection': 'Inceleniyor',
+      'awaiting_price_approval': 'Fiyat onayiniz bekleniyor',
+      'washing': 'Yikaniyor',
+      'drying': 'Kurutuluyor',
+      'out_for_delivery': 'Dagitimda',
+      'delivered': 'Teslim edildi',
+      'cancelled': 'Iptal edildi',
+    };
+    return labels[status] ?? status; //if the code isn't in the backend/if it's null just show the raw code
+    //so that a missing label never crashes the app
+  }
+
+  String get dateText {
+    //backend sends 2026-11-10T22:17:41+03:00, we show 10-11-2026 22:17
+    final date = DateTime.parse(createdAt).toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(date.day)}-${two(date.month)}-${date.year} ${two(date.hour)}:${two(date.minute)}';
+  }
+}

@@ -5,6 +5,7 @@ import 'package:frontend/screens/vendor_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/models/carpet.dart';
 import 'package:frontend/screens/carpet_form_screen.dart';
+import 'package:frontend/models/order.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -75,5 +76,22 @@ void main() {
     await tester.pump();
 
     expect(find.text('Alan: 7.00 m²'), findsOneWidget);
+  });
+
+  test('Order.fromJson counts items and translates the status', () {
+    final order = Order.fromJson({
+      'id': 1,
+      'vendor_id': 2,
+      'status': 'pending',
+      'created_at': '2026-11-10T14:30:00',
+      'items': [
+        {'id': 1},
+        {'id': 2},
+      ],
+    });
+
+    expect(order.itemCount, 2);
+    expect(order.statusText, 'Firma onayi bekleniyor');
+    expect(order.dateText, '10-11-2026 14:30');
   });
 }

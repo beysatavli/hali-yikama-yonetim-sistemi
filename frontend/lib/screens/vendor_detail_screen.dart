@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/vendor.dart';
 import '../services/api_service.dart';
+import 'order_form_screen.dart';
 
 class VendorDetailScreen extends StatefulWidget {
   final Vendor vendor;
@@ -55,6 +56,22 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(vendor.companyName)),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: FilledButton.icon(
+            icon: const Icon(Icons.shopping_cart_checkout),
+            label: const Text('Siparis Ver'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => OrderFormScreen(vendor: vendor),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
       body: ListView(
         //plain scrollable column, for a fixed page that might get taller than the screen
         padding: const EdgeInsets.all(15),

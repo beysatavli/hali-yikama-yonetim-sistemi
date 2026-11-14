@@ -5,6 +5,7 @@ import '../models/user.dart';
 import 'carpet_list_screen.dart';
 import 'login_screen.dart';
 import 'vendor_list_screen.dart';
+import 'order_list_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   //stateful because the selected tab changes
@@ -26,7 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
       //list of the three widgets, one per tab
       const VendorListScreen(),
       const CarpetListScreen(),
-      const Center(child: Text('Siparisleriniz burada gorunecek.')),
+      const OrderListScreen(),
       _buildProfile(),
     ];
 

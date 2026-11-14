@@ -1,0 +1,230 @@
+import 'package:flutter/material.dart';
+
+import '../models/carpet.dart';
+import '../models/vendor.dart';
+import '../services/api_service.dart';
+
+class OrderFormScreen extends StatefulWidget {
+  final Vendor vendor;
+
+  const OrderFormScreen({super.key, required this.vendor});
+
+  @override
+  State<OrderFormScreen> createState() => _OrderFormScreenState();
+}
+
+class _OrderFormScreenState extends State<OrderFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _cityController = TextEditingController();
+  final _districtController = TextEditingController();
+  final _neighborhoodController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _noteController = TextEditingController();
+
+  List<Carpet> _carpets = [];
+  final Set<int> _selectedIds = {};
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCarpets();
+  }
+
+  Future<void> _loadCarpets() async {
+    try {
+      final carpets = await api.getMyCarpets();
+      if (mounted) setState(() => _carpets = carpets);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Halilar yuklenemedi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String? _required(String? value, int minLength) {
+    if (value == null || value.trim().length < minLength) {
+      return 'En az $minLength karakter girin.';
+    }
+    return null;
+  }
+
+  Future<void> _send() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_selectedIds.isEmpty) {
+      setState(() => _error = 'En az bir hali secin.');
+      return;
+    }
+
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+
+    final user = api.currentUser!;
+    final note = _noteController.text.trim();
+
+    try {
+      await api.createOrder(
+        vendorId: widget.vendor.id,
+        carpetIds: _selectedIds.toList(),
+        address: {
+          'recipient_name': user.fullName,
+          'recipient_phone': user.phoneNumber,
+          'city_name': _cityController.text.trim(),
+          'district_name': _districtController.text.trim(),
+          'neighborhood': _neighborhoodController.text.trim(),
+          'address_line': _addressController.text.trim(),
+        },
+        note: note.isEmpty ? null : note,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Siparisiniz alindi!')));
+      Navigator.of(context).pop();
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = 'Sunucuya baglanilamadi.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _cityController.dispose();
+    _districtController.dispose();
+    _neighborhoodController.dispose();
+    _addressController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Siparis Ver')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.vendor.companyName,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Yikanacak halilar',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_carpets.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('Once Halilarim sekmesinden hali ekleyin.'),
+                  )
+                else
+                  for (final carpet in _carpets)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(carpet.name),
+                      subtitle: Text(
+                        carpet.sqm == null
+                            ? 'Olcu girilmedi'
+                            : '${carpet.sqm!.toStringAsFixed(2)} m²',
+                      ),
+                      value: _selectedIds.contains(carpet.id),
+                      onChanged: (checked) {
+                        setState(() {
+                          if (checked == true) {
+                            _selectedIds.add(carpet.id);
+                          } else {
+                            _selectedIds.remove(carpet.id);
+                          }
+                        });
+                      },
+                    ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Adres (teslim alma ve teslim etme)',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _cityController,
+                        decoration: const InputDecoration(labelText: 'Il'),
+                        validator: (value) => _required(value, 2),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _districtController,
+                        decoration: const InputDecoration(labelText: 'Ilce'),
+                        validator: (value) => _required(value, 2),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _neighborhoodController,
+                  decoration: const InputDecoration(labelText: 'Mahalle'),
+                  validator: (value) => _required(value, 1),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _addressController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Acik adres (sokak, no, daire)',
+                  ),
+                  validator: (value) => _required(value, 5),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _noteController,
+                  decoration: const InputDecoration(
+                    labelText: 'Firmaya not (istege bagli)',
+                    prefixIcon: Icon(Icons.edit_note),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (_error != null)
+                  Text(_error!, style: const TextStyle(color: Colors.red)),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _sending ? null : _send,
+                  child: _sending
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text('Siparisi Gonder (${_selectedIds.length} hali)'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
