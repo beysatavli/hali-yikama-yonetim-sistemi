@@ -54,6 +54,32 @@ class ApiService {
     return user;
   }
 
+  Future<void> register({
+    required String fullName,
+    required String phoneNumber,
+    String? email,
+    required String password,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/users/'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'full_name': fullName,
+        'phone_number': phoneNumber,
+        'email': ?email,
+        'password': password,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Bilgilerinizi kontrol edin.',
+      );
+    }
+  }
+
   Future<List<Vendor>> getVendors() async {
     //means "later i will give you a list of firms"
     final response = await http.get(

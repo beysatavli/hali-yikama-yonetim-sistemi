@@ -9,6 +9,7 @@ import 'package:frontend/models/order.dart';
 import 'package:frontend/models/appointment.dart';
 import 'package:frontend/widgets/slot_picker.dart';
 import 'package:frontend/models/quote.dart';
+import 'package:frontend/screens/register_screen.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -181,5 +182,19 @@ void main() {
     expect(quote.items[0].amountText, '6.2 m² x 140 TL');
     expect(formatPrice(quote.totalAmount), '1018 TL');
     expect(formatPrice(778.1), '778.10 TL');
+  });
+  testWidgets('register form checks the fields', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+
+    await tester.tap(find.text('Kayit Ol'));
+    await tester.pump();
+    expect(find.text('Ad soyad en az 2 harf olmali.'), findsOneWidget);
+    expect(find.text('Gecerli bir telefon numarasi girin.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(3), 'gizli123');
+    await tester.enterText(find.byType(TextFormField).at(4), 'gizli124');
+    await tester.tap(find.text('Kayit Ol'));
+    await tester.pump();
+    expect(find.text('Sifreler ayni degil.'), findsOneWidget);
   });
 }
