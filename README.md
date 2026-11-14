@@ -20,6 +20,10 @@ Yerel API ayarları `backend/.env` dosyasından okunur. Şema, `gamze` dalındak
 `database/01_*.sql`–`database/35_*.sql` dosyalarıyla boş bir PostgreSQL veritabanına
 kurulur. Bu ilk kurulum SQL dosyalarını mevcut/üretim veritabanında yeniden çalıştırmayın.
 
+Güncel lojistik API'si için `gamze` dalındaki `37_transport_tasks.sql` dosyası da
+gereklidir. `36_seed_carpet_types.sql` halı türleri kataloğunu mevcut kayıtları
+değiştirmeden doldurur. Uygulama bu SQL dosyalarını açılışta otomatik çalıştırmaz.
+
 ## Testler
 
 ```bash
@@ -46,6 +50,21 @@ Kesin teklif kalemleri sipariş kalemine ve fiziksel kontrol kaydına bağlanır
 kabulünde toplam tutarı veritabanı hesaplar ve sipariş `awaiting_payment` durumuna geçer;
 ret durumunda `price_rejected` olur. Fiziksel kontrolü firma sahibi veya yetkili personel
 kaydetmelidir.
+
+## Taşıma görevleri
+
+Karşılıklı onaylanmış alım, teslimat ve geri teslimat randevularına personel/araç
+ataması desteklenir. Firma sahibi, yöneticisi ve operasyon personeli görev atar;
+kurye yalnızca kendisine atanmış görevleri görür ve ilerletir.
+
+- Atanabilecek personel ve araçlar: `GET /api/transport-tasks/vendor/{vendor_id}/assignment-options`
+- Atama: `POST /api/transport-tasks/`
+- Firma görevleri: `GET /api/transport-tasks/vendor/{vendor_id}` (`offset`, `limit`)
+- Görev detayı: `GET /api/transport-tasks/{task_id}`
+- Durum: `PATCH /api/transport-tasks/{task_id}/status`
+
+İstek örnekleri, veritabanı ön koşulları ve test komutları:
+[Backend lojistik uyarlaması](docs/backend-logistics.md).
 
 ## CORS
 

@@ -14,6 +14,7 @@ from app.routes.extra_services import router as extra_services_router
 from app.routes.orders import router as orders_router
 from app.routes.quotes import router as quotes_router
 from app.routes.inspections import router as inspections_router
+from app.routes.transport_tasks import router as transport_tasks_router
 
 app = FastAPI(
     title="Akıllı Halı Yıkama API",
@@ -52,6 +53,7 @@ app.include_router(extra_services_router)
 app.include_router(orders_router)
 app.include_router(quotes_router)
 app.include_router(inspections_router)
+app.include_router(transport_tasks_router)
 
 @app.get("/api/health")
 def health_check():

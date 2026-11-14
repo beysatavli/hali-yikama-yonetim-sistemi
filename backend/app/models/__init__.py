@@ -1,3 +1,4 @@
+from app.models.appointment import Appointment
 from app.models.carpet import Carpet
 from app.models.carpet_inspection import CarpetInspection
 from app.models.carpet_stain import CarpetStain
@@ -17,8 +18,12 @@ from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_extra_service_price import VendorExtraServicePrice
 from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_stain_price import VendorStainPrice
+from app.models.transport_task import TransportTask
+from app.models.vehicle import Vehicle
+from app.models.vendor_time_slot import VendorTimeSlot
 
 __all__ = [
+    "Appointment",
     "Carpet",
     "CarpetInspection",
     "CarpetStain",
@@ -39,4 +44,7 @@ __all__ = [
     "VendorExtraServicePrice",
     "VendorServiceModel",
     "VendorStainPrice",
+    "TransportTask",
+    "Vehicle",
+    "VendorTimeSlot",
 ]

@@ -1,0 +1,84 @@
+from contextlib import contextmanager
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth.dependencies import require_role
+from app.database import get_db
+from app.schemas.transport_task import TransportTaskCreate, TransportTaskRead, TransportTaskStatusUpdate
+from app.services.transport_task_service import TransportTaskService
+
+
+router = APIRouter(prefix="/api/transport-tasks", tags=["Transport Tasks"])
+
+
+@contextmanager
+def transport_errors(session: Session):
+    try:
+        yield
+    except LookupError as error:
+        session.rollback()
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except PermissionError as error:
+        session.rollback()
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Taşıma görevi mevcut kayıtlarla çakışıyor.") from error
+
+
+@router.post("/", response_model=TransportTaskRead, status_code=201)
+def create_task(
+    data: TransportTaskCreate,
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    with transport_errors(session):
+        return TransportTaskService.create_task(session, user["user_id"], data.model_dump())
+
+
+@router.get("/vendor/{vendor_id}/assignment-options")
+def assignment_options(
+    vendor_id: int,
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    with transport_errors(session):
+        return TransportTaskService.assignment_options(session, user["user_id"], vendor_id)
+
+
+@router.get("/vendor/{vendor_id}", response_model=list[TransportTaskRead])
+def list_tasks(
+    vendor_id: int,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    with transport_errors(session):
+        return TransportTaskService.list_tasks(session, user["user_id"], vendor_id, offset=offset, limit=limit)
+
+
+@router.get("/{task_id}", response_model=TransportTaskRead)
+def get_task(
+    task_id: int,
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    with transport_errors(session):
+        return TransportTaskService.get_task(session, user["user_id"], task_id)
+
+
+@router.patch("/{task_id}/status", response_model=TransportTaskRead)
+def update_status(
+    task_id: int,
+    data: TransportTaskStatusUpdate,
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    with transport_errors(session):
+        return TransportTaskService.update_status(session, user["user_id"], task_id, data.status)

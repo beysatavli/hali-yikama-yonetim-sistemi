@@ -1,0 +1,182 @@
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.auth.vendor_access import has_vendor_role, require_vendor_role
+from app.models.appointment import Appointment
+from app.models.order import Order
+from app.models.transport_task import TransportTask
+from app.models.user import User
+from app.models.vehicle import Vehicle
+from app.models.vendor_staff import VendorStaff, VendorStaffRole
+from app.models.vendor_time_slot import VendorTimeSlot
+
+
+DISPATCH_ROLES = {"vendor_owner", "vendor_manager", "operations_staff"}
+TASK_TRANSITIONS = {
+    "assigned": {"in_progress", "cancelled"},
+    "in_progress": {"completed", "cancelled"},
+    "completed": set(),
+    "cancelled": set(),
+}
+
+
+class TransportTaskService:
+    @staticmethod
+    def _require_courier(session: Session, staff_id: int, vendor_id: int) -> VendorStaff:
+        staff = session.scalar(
+            select(VendorStaff)
+            .where(VendorStaff.id == staff_id, VendorStaff.vendor_id == vendor_id)
+            .with_for_update()
+        )
+        if staff is None or not has_vendor_role(session, staff.user_id, vendor_id, {"courier"}):
+            raise ValueError("Personel bu firmada aktif kurye olmalıdır.")
+        return staff
+
+    @staticmethod
+    def _require_vehicle(session: Session, vehicle_id: int, vendor_id: int) -> Vehicle:
+        vehicle = session.scalar(
+            select(Vehicle).where(Vehicle.id == vehicle_id, Vehicle.vendor_id == vendor_id).with_for_update()
+        )
+        if vehicle is None or vehicle.status != "active" or vehicle.deleted_at is not None:
+            raise ValueError("Araç bu firmaya ait ve aktif olmalıdır.")
+        return vehicle
+
+    @staticmethod
+    def _validate_appointment(session: Session, appointment: Appointment, *, completing=False):
+        if appointment.status != "confirmed":
+            raise ValueError("Taşıma için karşılıklı onaylanmış bir randevu gerekir.")
+        order = session.get(Order, appointment.order_id)
+        allowed = {
+            "pickup": {"pending", "pickup_scheduled"},
+            "delivery": {"ready_for_delivery", "out_for_delivery"},
+            "return": {"price_rejected", "return_scheduled", "returning"},
+        }
+        if completing:
+            allowed["pickup"].update({"picked_up", "at_facility"})
+            allowed["delivery"].add("delivered")
+            allowed["return"].add("returned")
+        if order is None or order.status not in allowed.get(appointment.appointment_type, set()):
+            raise ValueError("Sipariş bu alım/teslimat/geri teslimat aşamasına uygun değil.")
+
+    @staticmethod
+    def _check_overlap(session: Session, appointment: Appointment, staff_id: int, vehicle_id: int):
+        slot = session.get(VendorTimeSlot, appointment.time_slot_id)
+        if slot is None:
+            raise ValueError("Randevunun saat aralığı bulunamadı.")
+        # Personel ve araç satırları bu sorgudan önce kilitlenir. Böylece farklı
+        # randevulara eşzamanlı atamalar aynı kaynağı iki kez ayıramaz.
+        conflict = session.scalar(
+            select(TransportTask.id)
+            .join(Appointment, TransportTask.appointment_id == Appointment.id)
+            .join(VendorTimeSlot, Appointment.time_slot_id == VendorTimeSlot.id)
+            .where(
+                TransportTask.vendor_id == appointment.vendor_id,
+                TransportTask.status.in_({"assigned", "in_progress"}),
+                or_(TransportTask.staff_id == staff_id, TransportTask.vehicle_id == vehicle_id),
+                VendorTimeSlot.starts_at < slot.ends_at,
+                VendorTimeSlot.ends_at > slot.starts_at,
+            )
+            .limit(1)
+        )
+        if conflict is not None:
+            raise ValueError("Personel veya araç bu saat aralığında başka bir taşıma görevinde.")
+
+    @staticmethod
+    def create_task(session: Session, user_id: int, data: dict) -> TransportTask:
+        appointment = session.scalar(
+            select(Appointment).where(Appointment.id == data["appointment_id"]).with_for_update()
+        )
+        if appointment is None:
+            raise LookupError("Randevu bulunamadı.")
+        require_vendor_role(session, user_id, appointment.vendor_id, DISPATCH_ROLES)
+        TransportTaskService._validate_appointment(session, appointment)
+        existing = session.scalar(
+            select(TransportTask.id).where(
+                TransportTask.appointment_id == appointment.id,
+                TransportTask.status != "cancelled",
+            ).limit(1)
+        )
+        if existing is not None:
+            raise ValueError("Bu randevu için iptal edilmemiş bir taşıma görevi zaten var.")
+        TransportTaskService._require_courier(session, data["staff_id"], appointment.vendor_id)
+        TransportTaskService._require_vehicle(session, data["vehicle_id"], appointment.vendor_id)
+        TransportTaskService._check_overlap(session, appointment, data["staff_id"], data["vehicle_id"])
+        task = TransportTask(vendor_id=appointment.vendor_id, assigned_by=user_id, **data)
+        session.add(task)
+        session.commit()
+        session.refresh(task)
+        return task
+
+    @staticmethod
+    def get_task(session: Session, user_id: int, task_id: int, *, lock=False) -> TransportTask:
+        query = select(TransportTask).where(TransportTask.id == task_id)
+        task = session.scalar(query.with_for_update() if lock else query)
+        if task is None:
+            raise LookupError("Taşıma görevi bulunamadı.")
+        if has_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES):
+            return task
+        staff = session.get(VendorStaff, task.staff_id)
+        if (
+            staff is None or staff.user_id != user_id
+            or not has_vendor_role(session, user_id, task.vendor_id, {"courier"})
+        ):
+            raise LookupError("Taşıma görevi bulunamadı.")
+        return task
+
+    @staticmethod
+    def list_tasks(session: Session, user_id: int, vendor_id: int, *, offset=0, limit=100):
+        query = select(TransportTask).where(TransportTask.vendor_id == vendor_id)
+        if not has_vendor_role(session, user_id, vendor_id, DISPATCH_ROLES):
+            require_vendor_role(session, user_id, vendor_id, {"courier"})
+            query = query.join(VendorStaff, TransportTask.staff_id == VendorStaff.id).where(
+                VendorStaff.user_id == user_id
+            )
+        return session.scalars(query.order_by(TransportTask.id.desc()).offset(offset).limit(limit)).all()
+
+    @staticmethod
+    def update_status(session: Session, user_id: int, task_id: int, status: str) -> TransportTask:
+        task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
+        if status not in TASK_TRANSITIONS[task.status]:
+            raise ValueError(f"{task.status} durumundan {status} durumuna geçiş yapılamaz.")
+        if status == "cancelled":
+            require_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES)
+        else:
+            appointment = session.scalar(
+                select(Appointment).where(Appointment.id == task.appointment_id).with_for_update()
+            )
+            if appointment is None:
+                raise LookupError("Randevu bulunamadı.")
+            TransportTaskService._validate_appointment(session, appointment, completing=status == "completed")
+            TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
+            TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)
+        task.status = status
+        session.commit()
+        session.refresh(task)
+        return task
+
+    @staticmethod
+    def assignment_options(session: Session, user_id: int, vendor_id: int):
+        require_vendor_role(session, user_id, vendor_id, DISPATCH_ROLES)
+        staff = session.execute(
+            select(VendorStaff.id, User.full_name)
+            .join(User, VendorStaff.user_id == User.id)
+            .join(VendorStaffRole, VendorStaffRole.staff_id == VendorStaff.id)
+            .where(
+                VendorStaff.vendor_id == vendor_id,
+                VendorStaff.is_active.is_(True),
+                VendorStaff.left_at.is_(None),
+                VendorStaff.joined_at <= func.now(),
+                User.is_active.is_(True), User.deleted_at.is_(None),
+                VendorStaffRole.role_code == "courier", VendorStaffRole.revoked_at.is_(None),
+            )
+            .order_by(VendorStaff.id)
+        ).all()
+        vehicles = session.scalars(
+            select(Vehicle).where(
+                Vehicle.vendor_id == vendor_id, Vehicle.status == "active", Vehicle.deleted_at.is_(None)
+            ).order_by(Vehicle.id)
+        ).all()
+        return {
+            "staff": [{"staff_id": row.id, "full_name": row.full_name} for row in staff],
+            "vehicles": [{"vehicle_id": vehicle.id, "license_plate": vehicle.license_plate} for vehicle in vehicles],
+        }
