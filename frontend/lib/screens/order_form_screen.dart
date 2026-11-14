@@ -25,7 +25,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   List<Carpet> _carpets = [];
   final Set<int> _selectedIds = {};
-  List<PickupSlot> _slots = [];
+  List<TimeSlot> _slots = [];
   int? _selectedSlotId;
   bool _loading = true;
   bool _sending = false;
@@ -40,7 +40,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   Future<void> _loadData() async {
     try {
       final carpets = await api.getMyCarpets();
-      final slots = await api.getPickupSlots(widget.vendor.id);
+      final slots = await api.getTimeSlots(widget.vendor.id, type: 'pickup');
       if (mounted) {
         setState(() {
           _carpets = carpets;
@@ -96,10 +96,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       );
       var message = 'Siparisiniz alindi! Saat talebiniz firmaya iletildi.';
       try {
-        await api.bookPickup(order.id, _selectedSlotId!);
+        await api.bookAppointment(order.id, _selectedSlotId!, 'pickup');
       } catch (e) {
-        message =
-            'Siparisiniz alindi ama saat kaydedilemedi. Siparis detayindan tekrar secin.';
+        message = 'Siparisiniz alindi ama saat kaydedilemedi. Siparis detayindan tekrar secin.';
       }
 
       if (!mounted) return;

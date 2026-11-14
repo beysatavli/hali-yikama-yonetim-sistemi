@@ -20,7 +20,7 @@ class OrderDetailScreen extends StatefulWidget {
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
   late Order _order;
   List<Appointment> _appointments = [];
-  List<PickupSlot> _slots = [];
+  List<TimeSlot> _slots = [];
   List<Quote> _quotes = [];
   int? _selectedSlotId;
   bool _loading = true;
@@ -38,7 +38,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     try {
       final order = await api.getOrder(_order.id);
       final appointments = await api.getAppointments(_order.id);
-      final slots = await api.getPickupSlots(_order.vendorId);
+      final slots = await api.getTimeSlots(_order.vendorId);
       final quotes = await api.getQuotes(_order.id);
       if (mounted) {
         setState(() {
@@ -58,7 +58,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   Appointment? get _activeAppointment {
     for (final appointment in _appointments) {
-      if (appointment.isActive) return appointment;
+      if (appointment.isActive && appointment.appointmentType == _bookingType) {
+        return appointment;
+      }
     }
     return null;
   }
@@ -71,10 +73,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   List<Appointment> get _pastAppointments =>
-      _appointments.where((a) => !a.isActive).toList();
+      _appointments.where((a) => a != _activeAppointment).toList();
 
-  bool get _canBook =>
-      _order.status == 'pending' || _order.status == 'pickup_scheduled';
+  String? get _bookingType => bookingTypeFor(_order.status);
 
   String _slotText(int slotId) {
     for (final slot in _slots) {
@@ -221,9 +222,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               ),
             ],
             const SizedBox(height: 24),
-            const Text(
-              'Alim Randevusu',
-              style: TextStyle(
+            Text(
+              _bookingType == null
+                  ? 'Randevu'
+                  : '${appointmentTypeNames[_bookingType]} Randevusu',
+              style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
                 color: AppColors.green,
@@ -250,7 +253,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.history),
                   title: Text(_slotText(old.timeSlotId)),
-                  subtitle: Text('${old.statusText}  •  ${old.sourceText}'),
+                  subtitle: Text(
+                    '${old.typeText}  •  ${old.statusText}  •  ${old.sourceText}',
+                  ),
                 ),
             ],
             if (_error != null) ...[
@@ -294,19 +299,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Widget _buildAppointmentSection() {
+    final type = _bookingType;
+    if (type == null) {
+      return const Text('Bu asamada randevu gerekmiyor.');
+    }
+
     final appointment = _activeAppointment;
 
     if (appointment == null) {
-      if (!_canBook) {
-        return const Text('Alim asamasi tamamlandi.');
-      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text('Henuz onayli bir randevu yok. Bir saat secin:'),
           const SizedBox(height: 12),
           SlotPicker(
-            slots: _slots,
+            slots: _slots.where((slot) => slot.slotType == type).toList(),
             selectedId: _selectedSlotId,
             onSelected: (id) => setState(() => _selectedSlotId = id),
           ),
@@ -315,7 +322,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             onPressed: _busy || _selectedSlotId == null
                 ? null
                 : () => _doAction(
-                    () => api.bookPickup(_order.id, _selectedSlotId!),
+                    () =>
+                        api.bookAppointment(_order.id, _selectedSlotId!, type),
                     'Saat talebiniz firmaya iletildi.',
                   ),
             child: const Text('Randevu Talep Et'),

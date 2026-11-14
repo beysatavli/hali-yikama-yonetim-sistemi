@@ -102,8 +102,9 @@ void main() {
   });
 
   test('PickupSlot shows a readable day and hour', () {
-    final slot = PickupSlot(
+    final slot = TimeSlot(
       id: 1,
+      slotType: 'pickup',
       startsAt: DateTime(2026, 11, 16, 10, 0),
       endsAt: DateTime(2026, 11, 16, 12, 0),
       remainingCapacity: 3,
@@ -115,8 +116,9 @@ void main() {
 
   testWidgets('tapping a slot reports its id', (WidgetTester tester) async {
     int? picked;
-    final slot = PickupSlot(
+    final slot = TimeSlot(
       id: 7,
+      slotType: 'pickup',
       startsAt: DateTime(2026, 11, 16, 10, 0),
       endsAt: DateTime(2026, 11, 16, 12, 0),
       remainingCapacity: 3,
@@ -142,6 +144,7 @@ void main() {
     final appointment = Appointment.fromJson({
       'id': 3,
       'time_slot_id': 7,
+      'appointment_type': 'pickup',
       'status': 'cancelled',
       'proposal_source': 'vendor',
     });
@@ -196,5 +199,12 @@ void main() {
     await tester.tap(find.text('Kayit Ol'));
     await tester.pump();
     expect(find.text('Sifreler ayni degil.'), findsOneWidget);
+  });
+
+  test('order status decides which appointment can be booked', () {
+    expect(bookingTypeFor('pending'), 'pickup');
+    expect(bookingTypeFor('price_rejected'), 'return');
+    expect(bookingTypeFor('ready_for_delivery'), 'delivery');
+    expect(bookingTypeFor('washing'), null);
   });
 }

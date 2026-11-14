@@ -223,11 +223,10 @@ class ApiService {
     return Order.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
   }
 
-  Future<List<PickupSlot>> getPickupSlots(int vendorId) async {
+  Future<List<TimeSlot>> getTimeSlots(int vendorId, {String? type}) async {
+    final filter = type == null ? '' : '?slot_type=$type';
     final response = await http.get(
-      Uri.parse(
-        '$baseUrl/api/vendor-time-slots/vendor/$vendorId?slot_type=pickup',
-      ),
+      Uri.parse('$baseUrl/api/vendor-time-slots/vendor/$vendorId$filter'),
       headers: _authHeaders,
     );
 
@@ -236,16 +235,20 @@ class ApiService {
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
-    return data.map((item) => PickupSlot.fromJson(item)).toList();
+    return data.map((item) => TimeSlot.fromJson(item)).toList();
   }
 
-  Future<Appointment> bookPickup(int orderId, int slotId) async {
+  Future<Appointment> bookAppointment(
+    int orderId,
+    int slotId,
+    String type,
+  ) async {
     final response = await http.post(
       Uri.parse('$baseUrl/api/appointments/'),
       headers: _authHeaders,
       body: jsonEncode({
         'order_id': orderId,
-        'appointment_type': 'pickup',
+        'appointment_type': type,
         'time_slot_id': slotId,
       }),
     );

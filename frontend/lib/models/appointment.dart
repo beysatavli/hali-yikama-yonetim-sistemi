@@ -1,19 +1,39 @@
-class PickupSlot {
+const appointmentTypeNames = {
+  'pickup': 'Alim',
+  'delivery': 'Teslimat',
+  'return': 'Iade',
+};
+
+String? bookingTypeFor(String orderStatus) {
+  const types = {
+    'pending': 'pickup',
+    'pickup_scheduled': 'pickup',
+    'ready_for_delivery': 'delivery',
+    'price_rejected': 'return',
+    'return_scheduled': 'return',
+  };
+  return types[orderStatus];
+}
+
+class TimeSlot {
   final int id;
+  final String slotType;
   final DateTime startsAt;
   final DateTime endsAt;
   final int remainingCapacity;
 
-  PickupSlot({
+  TimeSlot({
     required this.id,
+    required this.slotType,
     required this.startsAt,
     required this.endsAt,
     required this.remainingCapacity,
   });
 
-  factory PickupSlot.fromJson(Map<String, dynamic> json) {
-    return PickupSlot(
+  factory TimeSlot.fromJson(Map<String, dynamic> json) {
+    return TimeSlot(
       id: json['id'] as int,
+      slotType: json['slot_type'] as String,
       startsAt: DateTime.parse(json['starts_at'] as String).toLocal(), //a real DateTime, we parse it once while reading the json. .toLocal converts servers time to phone's timezone
       endsAt: DateTime.parse(json['ends_at'] as String).toLocal(),
       remainingCapacity: json['remaining_capacity'] as int, //how many more pickups fit in this slot, we don't show it - useful for when we later want to label slots as almost full
@@ -57,12 +77,14 @@ class Appointment {
   //
   final int id;
   final int timeSlotId;
+  final String appointmentType;
   final String status;
   final String proposalSource;
 
   Appointment({
     required this.id,
     required this.timeSlotId,
+    required this.appointmentType,
     required this.status,
     required this.proposalSource,
   });
@@ -73,6 +95,7 @@ class Appointment {
       timeSlotId: json['time_slot_id'] as int,
       status: json['status'] as String,
       proposalSource: json['proposal_source'] as String,
+      appointmentType: json['appointment_type'] as String,
     );
   }
 
@@ -94,7 +117,10 @@ class Appointment {
     return labels[status] ?? status;
   }
 
-  String get sourceText => proposalSource == 'vendor'
-      ? 'Firma onerisi'
-      : 'Sizin talebiniz'; //customer sees accept/reject
+  String get sourceText =>
+      proposalSource == 'vendor' ? 'Firma onerisi' : 'Sizin talebiniz';
+
+  String get typeText =>
+      appointmentTypeNames[appointmentType] ??
+      appointmentType; //customer sees accept/reject
 }

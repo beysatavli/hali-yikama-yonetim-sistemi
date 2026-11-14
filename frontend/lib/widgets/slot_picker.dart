@@ -4,7 +4,7 @@ import '../models/appointment.dart';
 import '../theme.dart';
 
 class SlotPicker extends StatelessWidget {
-  final List<PickupSlot> slots;
+  final List<TimeSlot> slots;
   final int? selectedId;
   final ValueChanged<int> onSelected;
 
@@ -20,7 +20,7 @@ class SlotPicker extends StatelessWidget {
     if (slots.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
-        child: Text('Bu firmanin su an bos alim saati yok.'),
+        child: Text('Bu firmanin su an uygun saati yok.'),
       );
     }
 
