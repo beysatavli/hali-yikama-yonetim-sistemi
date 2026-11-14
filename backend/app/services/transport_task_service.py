@@ -110,7 +110,7 @@ class TransportTaskService:
     @staticmethod
     def get_task(session: Session, user_id: int, task_id: int, *, lock=False) -> TransportTask:
         query = select(TransportTask).where(TransportTask.id == task_id)
-        task = session.scalar(query.with_for_update() if lock else query)
+        task = session.scalar(query.execution_options(populate_existing=True).with_for_update() if lock else query)
         if task is None:
             raise LookupError("Taşıma görevi bulunamadı.")
         if has_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES):
@@ -135,17 +135,20 @@ class TransportTaskService:
 
     @staticmethod
     def update_status(session: Session, user_id: int, task_id: int, status: str) -> TransportTask:
+        task = TransportTaskService.get_task(session, user_id, task_id)
+        # Randevu iptali/yeniden planlama ile aynı sıra: önce randevu, sonra
+        # görev kilitlenir. Beklerken değişmiş olabilen görev yeniden okunur.
+        appointment = session.scalar(
+            select(Appointment).where(Appointment.id == task.appointment_id).with_for_update()
+        )
+        if appointment is None:
+            raise LookupError("Randevu bulunamadı.")
         task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
         if status not in TASK_TRANSITIONS[task.status]:
             raise ValueError(f"{task.status} durumundan {status} durumuna geçiş yapılamaz.")
         if status == "cancelled":
             require_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES)
         else:
-            appointment = session.scalar(
-                select(Appointment).where(Appointment.id == task.appointment_id).with_for_update()
-            )
-            if appointment is None:
-                raise LookupError("Randevu bulunamadı.")
             TransportTaskService._validate_appointment(session, appointment, completing=status == "completed")
             TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
             TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)

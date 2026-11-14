@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
@@ -29,6 +29,11 @@ def transport_errors(session: Session):
     except IntegrityError as error:
         session.rollback()
         raise HTTPException(status_code=409, detail="Taşıma görevi mevcut kayıtlarla çakışıyor.") from error
+    except DBAPIError as error:
+        session.rollback()
+        if getattr(error.orig, "sqlstate", None) in {"P0001", "40001", "40P01"}:
+            raise HTTPException(status_code=409, detail="Taşıma kaynakları veya randevu değişmiş; güncel bilgileri alıp tekrar deneyin.") from error
+        raise
 
 
 @router.post("/", response_model=TransportTaskRead, status_code=201)
