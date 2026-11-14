@@ -4,6 +4,9 @@
 sözleşmesini esas alır. Backend'in mevcut kullanıcı, firma, sipariş, fiziksel
 kontrol ve teklif API'lerine taşıma görevi desteği ekler.
 
+Randevu ve saat aralığı API'leri sonraki #25 geliştirmesinde eklendi;
+güncel istemci sözleşmesi [randevu rehberindedir](appointments.md).
+
 ## Gamze'nin ekledikleri
 
 - [6e89948](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/commit/6e89948):
@@ -37,13 +40,16 @@ SMS/QR/imza doğrulaması ayrı bir geliştirmedir.
 
 `gamze` dalındaki 01–35 SQL adımları kurulmuş olmalıdır. Yeni ORM modelleri
 `vehicles`, `vendor_time_slots`, `appointments` ve `transport_tasks` alanlarını
-SQL ile eşler. Bu değişiklik ilk üç tablo için yeni oluşturma/güncelleme
-endpointleri eklemez; veritabanında önceden oluşturulmuş kaynakları kullanır.
+SQL ile eşler. Taşıma modülü mevcut kaynakları kullanır; randevu ve saat aralığı
+yönetimi #25'teki [randevu API'siyle](appointments.md) sağlanır. Araç ve personelin
+tam oluşturma/güncelleme API'leri ayrı geliştirmelerdir.
 
 Mevcut veritabanının yedeği alındıktan sonra eksik adımları kontrol edin:
 
 1. `36_seed_carpet_types.sql` tekrar çalıştırılabilir katalog başlangıç verisidir.
 2. `37_transport_tasks.sql`, `transport_tasks` tablosu henüz yoksa bir kez uygulanır.
+3. `38_transport_tasks_insert_guard.sql`, taşıma ekleme doğrulama tetikleyicisini
+   kurar/günceller; güncel PostgreSQL testleri bu dosyayı da kapsar.
 
 01–35 ilk kurulum dosyalarını mevcut veritabanında yeniden çalıştırmayın.
 37. dosya tekrar çalıştırılabilir değildir. Backend SQL çalıştırmaz veya
@@ -107,6 +113,11 @@ Bu ek kontroller API servisinde uygulanır; 37. SQL tek başına rol, aktiflik,
 randevu onayı, durum geçişi ve saat çakışması denetimlerini içermez. SQL'i
 doğrudan kullanan başka bir istemci aynı kuralları ayrıca uygulamalıdır.
 
+Gamze'nin `8d9be94` commitindeki 38. SQL, görev eklerken `assigned` başlangıç
+durumunu, aynı firmaya ait onaylı randevuyu, aktif personel/kullanıcı ve aracı
+veritabanında da kontrol eder. Kurye rolü, atama yetkisi, saat çakışmaları ve
+görev durum geçişleri servis tarafında korunmaya devam eder.
+
 Görev işlemleri sipariş, randevu, teklif veya ödeme durumunu otomatik değiştirmez.
 Mevcut sipariş/teklif akışı ve müşteri onayı/ödeme öncesi yıkama korumaları korunur.
 İş kurallarına aykırı atamalar 409, yetkisiz işlemler 403, bulunamayan/gizlenen
@@ -136,7 +147,7 @@ TEST_POSTGRES_ADMIN_URL=postgresql://TEST_USER@localhost:TEST_PORT/postgres \
 ```
 
 Bu testler `DATABASE_URL` kullanmaz. Her çalışmada benzersiz bir test veritabanı
-oluşturur, yerel Git'teki `99b2a55` commitinden 01–37 SQL dosyalarını kurar ve
+oluşturur, yerel Git'teki `8d9be94` commitinden 01–38 SQL dosyalarını kurar ve
 sonunda yalnızca kendi oluşturduğu veritabanını kaldırır. Gerçek SQL tetikleyicileri,
 bileşik yabancı anahtarlar, kısmi benzersiz indeks, model alan/tip uyumu,
 katalog seedinin tekrar çalıştırılması ve eşzamanlı atama yarışları doğrulanır.
@@ -149,7 +160,7 @@ Ortam değişkeni yoksa bu testler atlanır.
 - [Backend PR #1](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/1):
   `beyza → develop` backend değişiklikleri.
 - [#25 — Randevu oluşturma ve karşılıklı onay akışı](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/25):
-  sıradaki backend geliştirmesi; henüz uygulanmadı.
+  randevu API'si, kapasite ve taşıma görevleriyle birlikte iptal/yeniden planlama.
 - [#17 — SQL–backend sözleşmesi](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/17)
   ve [#18 — SQL lojistik tasarımı](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/18):
   daha geniş koordinasyon ve veri bütünlüğü kapsamı.

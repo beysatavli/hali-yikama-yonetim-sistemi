@@ -23,6 +23,8 @@ kurulur. Bu ilk kurulum SQL dosyalarını mevcut/üretim veritabanında yeniden 
 Güncel lojistik API'si için `gamze` dalındaki `37_transport_tasks.sql` dosyası da
 gereklidir. `36_seed_carpet_types.sql` halı türleri kataloğunu mevcut kayıtları
 değiştirmeden doldurur. Uygulama bu SQL dosyalarını açılışta otomatik çalıştırmaz.
+`38_transport_tasks_insert_guard.sql`, taşıma ekleme kontrollerini veritabanında da
+uygular; güncel entegrasyon testleri 01–38 SQL şemasını kullanır.
 
 ## Testler
 
@@ -65,6 +67,25 @@ kurye yalnızca kendisine atanmış görevleri görür ve ilerletir.
 
 İstek örnekleri, veritabanı ön koşulları ve test komutları:
 [Backend lojistik uyarlaması](docs/backend-logistics.md).
+
+## Randevu ve saat aralıkları
+
+- Müsaitlik: `GET /api/vendor-time-slots/vendor/{vendor_id}?slot_type=pickup`
+- Firma saat aralığı oluşturma: `POST /api/vendor-time-slots/vendor/{vendor_id}`
+- Kapasite/aktiflik: `PATCH /api/vendor-time-slots/{slot_id}`
+- Müşteri veya firma talebi: `POST /api/appointments/`
+- Sipariş geçmişi: `GET /api/appointments/order/{order_id}`
+- Firma listesi: `GET /api/appointments/vendor/{vendor_id}`
+- Detay: `GET /api/appointments/{appointment_id}`
+- Onay/ret/iptal: `PATCH /api/appointments/{appointment_id}/status`
+- Alternatif saat: `POST /api/appointments/{appointment_id}/reschedule`
+
+Talebi yalnızca karşı taraf onaylar/reddeder. Alternatif saat, eski randevu ve
+başlamamış taşıma görevinin iptaliyle yeni talebi tek transaction içinde oluşturur.
+Başlamış/tamamlanmış taşımanın randevusu taşınamaz. Mevcut sipariş/ödeme durumları
+bu API tarafından değiştirilmez.
+
+Yetki tablosu ve JSON örnekleri: [Randevu API rehberi](docs/appointments.md).
 
 ## CORS
 
