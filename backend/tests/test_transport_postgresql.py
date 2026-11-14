@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.auth.jwt import create_access_token
@@ -37,7 +37,7 @@ from app.models.vendor_time_slot import VendorTimeSlot
 from app.services.transport_task_service import TransportTaskService
 
 
-SCHEMA_COMMIT = "99b2a55"
+SCHEMA_COMMIT = "594c6bd"
 REPOSITORY = Path(__file__).resolve().parents[2]
 
 
@@ -150,7 +150,7 @@ def test_real_sql_partial_unique_index_and_vendor_foreign_keys(pg_sessions, pg_l
         TransportTaskService.update_status(session, data["owner"], first_id, "cancelled")
         new_task = TransportTaskService.create_task(session, data["owner"], task_data(data))
         assert new_task.id != first_id
-        with pytest.raises(IntegrityError):
+        with pytest.raises(DBAPIError, match="onaylanmış bir randevu"):
             session.add(TransportTask(vendor_id=data["vendor"] + 999999, assigned_by=data["owner"], **task_data(data, 1)))
             session.commit()
         session.rollback()

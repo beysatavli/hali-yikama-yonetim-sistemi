@@ -37,13 +37,16 @@ SMS/QR/imza doğrulaması ayrı bir geliştirmedir.
 
 `gamze` dalındaki 01–35 SQL adımları kurulmuş olmalıdır. Yeni ORM modelleri
 `vehicles`, `vendor_time_slots`, `appointments` ve `transport_tasks` alanlarını
-SQL ile eşler. Bu değişiklik ilk üç tablo için yeni oluşturma/güncelleme
-endpointleri eklemez; veritabanında önceden oluşturulmuş kaynakları kullanır.
+SQL ile eşler. Personel ve araç yönetimi #27'deki
+[kaynak API'siyle](vendor-resources.md) sağlanır. Randevu yönetimi ayrı PR #26'da
+incelemededir; bu dal henüz o PR'ın kodunu içermez.
 
 Mevcut veritabanının yedeği alındıktan sonra eksik adımları kontrol edin:
 
 1. `36_seed_carpet_types.sql` tekrar çalıştırılabilir katalog başlangıç verisidir.
 2. `37_transport_tasks.sql`, `transport_tasks` tablosu henüz yoksa bir kez uygulanır.
+3. Güncel korumalar için 38–40 dosyalarını sırasıyla uygulayın. Bunlar taşıma
+   ekleme, atama geçmişi/durum geçişleri ve başlatma uygunluğunu denetler.
 
 01–35 ilk kurulum dosyalarını mevcut veritabanında yeniden çalıştırmayın.
 37. dosya tekrar çalıştırılabilir değildir. Backend SQL çalıştırmaz veya
@@ -107,6 +110,11 @@ Bu ek kontroller API servisinde uygulanır; 37. SQL tek başına rol, aktiflik,
 randevu onayı, durum geçişi ve saat çakışması denetimlerini içermez. SQL'i
 doğrudan kullanan başka bir istemci aynı kuralları ayrıca uygulamalıdır.
 
+Güncel `gamze/594c6bd` şemasında 38. SQL eklemede kaynak uygunluğunu,
+39. SQL atama geçmişi/durum geçişlerini, 40. SQL başlatmada onaylı randevu ve
+aktif personel/kullanıcı/araç kontrolünü veritabanında da uygular. Kurye rolü,
+atama yetkisi ve saat çakışmaları servis tarafında korunur.
+
 Görev işlemleri sipariş, randevu, teklif veya ödeme durumunu otomatik değiştirmez.
 Mevcut sipariş/teklif akışı ve müşteri onayı/ödeme öncesi yıkama korumaları korunur.
 İş kurallarına aykırı atamalar 409, yetkisiz işlemler 403, bulunamayan/gizlenen
@@ -136,7 +144,7 @@ TEST_POSTGRES_ADMIN_URL=postgresql://TEST_USER@localhost:TEST_PORT/postgres \
 ```
 
 Bu testler `DATABASE_URL` kullanmaz. Her çalışmada benzersiz bir test veritabanı
-oluşturur, yerel Git'teki `99b2a55` commitinden 01–37 SQL dosyalarını kurar ve
+oluşturur, yerel Git'teki `594c6bd` commitinden 01–40 SQL dosyalarını kurar ve
 sonunda yalnızca kendi oluşturduğu veritabanını kaldırır. Gerçek SQL tetikleyicileri,
 bileşik yabancı anahtarlar, kısmi benzersiz indeks, model alan/tip uyumu,
 katalog seedinin tekrar çalıştırılması ve eşzamanlı atama yarışları doğrulanır.

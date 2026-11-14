@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.jwt import create_access_token
+from app.auth.effective_roles import effective_user_roles
 from app.models.user import User
 from app.models.role import Role
 from app.repositories.user_repository import UserRepository
@@ -54,15 +55,17 @@ class UserService:
         if not password_hash.verify(password, user.password_hash):
             return None
 
+        roles = effective_user_roles(session, user)
         token = create_access_token({
             "user_id": user.id,
-            "roles": [role.code for role in user.roles],
+            "roles": roles,
         })
 
         return {
             "access_token": token,
             "token_type": "bearer",
             "user": user,
+            "roles": roles,
         }
 
     @staticmethod
