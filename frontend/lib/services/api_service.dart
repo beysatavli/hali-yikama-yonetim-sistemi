@@ -7,6 +7,7 @@ import '../models/vendor.dart';
 import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
+import '../models/appointment.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -181,5 +182,78 @@ class ApiService {
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
     return data.map((item) => Order.fromJson(item)).toList();
+  }
+
+  Future<Order> getOrder(int orderId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/orders/$orderId'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Siparis yuklenemedi.');
+    }
+    return Order.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<List<PickupSlot>> getPickupSlots(int vendorId) async {
+    final response = await http.get(
+      Uri.parse(
+        '$baseUrl/api/vendor-time-slots/vendor/$vendorId?slot_type=pickup',
+      ),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Uygun saatler yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => PickupSlot.fromJson(item)).toList();
+  }
+
+  Future<Appointment> bookPickup(int orderId, int slotId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/appointments/'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'order_id': orderId,
+        'appointment_type': 'pickup',
+        'time_slot_id': slotId,
+      }),
+    );
+
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      throw ApiException(data['detail'].toString());
+    }
+    return Appointment.fromJson(data);
+  }
+
+  Future<List<Appointment>> getAppointments(int orderId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/appointments/order/$orderId'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Randevular yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Appointment.fromJson(item)).toList();
+  }
+
+  Future<void> answerAppointment(int appointmentId, bool accept) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/api/appointments/$appointmentId/status'),
+      headers: _authHeaders,
+      body: jsonEncode({'status': accept ? 'confirmed' : 'rejected'}),
+    );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      throw ApiException(data['detail'].toString());
+    }
   }
 }

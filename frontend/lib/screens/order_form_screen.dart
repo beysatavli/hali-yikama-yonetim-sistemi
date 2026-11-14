@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../models/appointment.dart';
 import '../models/carpet.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
+import '../widgets/slot_picker.dart';
 
 class OrderFormScreen extends StatefulWidget {
   final Vendor vendor;
@@ -23,6 +25,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   List<Carpet> _carpets = [];
   final Set<int> _selectedIds = {};
+  List<PickupSlot> _slots = [];
+  int? _selectedSlotId;
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -30,15 +34,21 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCarpets();
+    _loadData();
   }
 
-  Future<void> _loadCarpets() async {
+  Future<void> _loadData() async {
     try {
       final carpets = await api.getMyCarpets();
-      if (mounted) setState(() => _carpets = carpets);
+      final slots = await api.getPickupSlots(widget.vendor.id);
+      if (mounted) {
+        setState(() {
+          _carpets = carpets;
+          _slots = slots;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Halilar yuklenemedi.');
+      if (mounted) setState(() => _error = 'Bilgiler yuklenemedi.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -57,6 +67,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       setState(() => _error = 'En az bir hali secin.');
       return;
     }
+    if (_selectedSlotId == null) {
+      setState(() => _error = 'Bir alim saati secin.');
+      return;
+    }
 
     setState(() {
       _sending = true;
@@ -67,7 +81,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     final note = _noteController.text.trim();
 
     try {
-      await api.createOrder(
+      final order = await api.createOrder(
         vendorId: widget.vendor.id,
         carpetIds: _selectedIds.toList(),
         address: {
@@ -80,9 +94,17 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         },
         note: note.isEmpty ? null : note,
       );
+      var message = 'Siparisiniz alindi! Saat talebiniz firmaya iletildi.';
+      try {
+        await api.bookPickup(order.id, _selectedSlotId!);
+      } catch (e) {
+        message =
+            'Siparisiniz alindi ama saat kaydedilemedi. Siparis detayindan tekrar secin.';
+      }
+
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Siparisiniz alindi!')));
+          .showSnackBar(SnackBar(content: Text(message)));
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -158,6 +180,18 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                         });
                       },
                     ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Alim saati',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                if (!_loading)
+                  SlotPicker(
+                    slots: _slots,
+                    selectedId: _selectedSlotId,
+                    onSelected: (id) => setState(() => _selectedSlotId = id),
+                  ),
                 const SizedBox(height: 16),
                 const Text(
                   'Adres (teslim alma ve teslim etme)',
