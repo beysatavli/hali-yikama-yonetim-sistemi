@@ -46,8 +46,10 @@ void main() {
     );
 
     expect(find.text('02161112233'), findsOneWidget);
-    expect(find.text('Minimum siparis: 300 TL'), findsOneWidget);
-    expect(find.text('Tahmini teslim: 3 gun'), findsOneWidget);
+    expect(find.text('300 TL'), findsOneWidget);
+    expect(find.text('Min. siparis'), findsOneWidget);
+    expect(find.text('3 gun'), findsOneWidget);
+    expect(find.text('Tahmini teslim'), findsOneWidget);
   });
 
   test('Carpet.fromJson handles a carpet without sizes', () {
