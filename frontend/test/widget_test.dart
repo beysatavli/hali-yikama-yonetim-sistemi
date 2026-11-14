@@ -135,4 +135,17 @@ void main() {
 
     expect(picked, 7);
   });
+
+  test('cancelled appointment is old history', () {
+    final appointment = Appointment.fromJson({
+      'id': 3,
+      'time_slot_id': 7,
+      'status': 'cancelled',
+      'proposal_source': 'vendor',
+    });
+
+    expect(appointment.isActive, false);
+    expect(appointment.statusText, 'Iptal edildi');
+    expect(appointment.sourceText, 'Firma onerisi');
+  });
 }

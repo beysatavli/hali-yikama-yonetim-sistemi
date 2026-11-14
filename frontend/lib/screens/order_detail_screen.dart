@@ -58,6 +58,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return null;
   }
 
+  List<Appointment> get _pastAppointments =>
+      _appointments.where((a) => !a.isActive).toList();
+
   bool get _canBook =>
       _order.status == 'pending' || _order.status == 'pickup_scheduled';
 
@@ -90,6 +93,33 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  Future<void> _confirmCancel(Appointment appointment) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Randevu iptal edilsin mi?'),
+        content: Text(_slotText(appointment.timeSlotId)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgec'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Iptal Et'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) {
+      await _doAction(
+        () => api.cancelAppointment(appointment.id),
+        'Randevunuz iptal edildi.',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -118,6 +148,22 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               )
             else
               _buildAppointmentSection(),
+
+            if (!_loading && _pastAppointments.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              const Text(
+                'Onceki Randevular',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              for (final old in _pastAppointments)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.history),
+                  title: Text(_slotText(old.timeSlotId)),
+                  subtitle: Text('${old.statusText}  •  ${old.sourceText}'),
+                ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 12),
               Text(_error!, style: const TextStyle(color: Colors.red)),
@@ -239,15 +285,31 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
     final confirmed = appointment.status == 'confirmed';
     return Card(
-      child: ListTile(
-        leading: Icon(
-          confirmed ? Icons.check_circle : Icons.hourglass_top,
-          color: AppColors.green,
-        ),
-        title: Text(
-          confirmed ? 'Randevunuz onaylandi' : 'Firma onayi bekleniyor',
-        ),
-        subtitle: Text(_slotText(appointment.timeSlotId)),
+      child: Column(
+        children: [
+          ListTile(
+            leading: Icon(
+              confirmed ? Icons.check_circle : Icons.hourglass_top,
+              color: AppColors.green,
+            ),
+            title: Text(
+              confirmed ? 'Randevunuz onaylandi' : 'Firma onayi bekleniyor',
+            ),
+            subtitle: Text(_slotText(appointment.timeSlotId)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8, bottom: 8),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _busy ? null : () => _confirmCancel(appointment),
+                icon: const Icon(Icons.close),
+                label: const Text('Randevuyu iptal et'),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

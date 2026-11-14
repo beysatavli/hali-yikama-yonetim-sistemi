@@ -244,11 +244,17 @@ class ApiService {
     return data.map((item) => Appointment.fromJson(item)).toList();
   }
 
-  Future<void> answerAppointment(int appointmentId, bool accept) async {
+  Future<void> answerAppointment(int appointmentId, bool accept) =>
+      _setAppointmentStatus(appointmentId, accept ? 'confirmed' : 'rejected');
+
+  Future<void> cancelAppointment(int appointmentId) =>
+      _setAppointmentStatus(appointmentId, 'cancelled');
+
+  Future<void> _setAppointmentStatus(int appointmentId, String status) async {
     final response = await http.patch(
       Uri.parse('$baseUrl/api/appointments/$appointmentId/status'),
       headers: _authHeaders,
-      body: jsonEncode({'status': accept ? 'confirmed' : 'rejected'}),
+      body: jsonEncode({'status': status}),
     );
 
     if (response.statusCode != 200) {

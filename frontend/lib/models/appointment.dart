@@ -81,6 +81,20 @@ class Appointment {
       status == 'confirmed'; // rejected or cancelled count as old history
 
   bool get isVendorProposal => //means the company asked, nobody answered yet
-      status == 'requested' &&
-      proposalSource == 'vendor'; //customer sees accept/reject
+      status == 'requested' && proposalSource == 'vendor';
+
+  String get statusText {
+    const labels = {
+      'requested': 'Onay bekliyor',
+      'confirmed': 'Onaylandi',
+      'rejected': 'Reddedildi',
+      'cancelled': 'Iptal edildi',
+      'completed': 'Tamamlandi',
+    };
+    return labels[status] ?? status;
+  }
+
+  String get sourceText => proposalSource == 'vendor'
+      ? 'Firma onerisi'
+      : 'Sizin talebiniz'; //customer sees accept/reject
 }
