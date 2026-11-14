@@ -1,1 +1,72 @@
-# hali-yikama-yonetim-sistemi
+# Akıllı Halı Yıkama Hizmet Platformu
+
+YM 341 Yazılım Tasarımı ve Mimarisi dersi projesi.
+
+## Backend'i çalıştırma
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env               # DATABASE_URL ve JWT_SECRET_KEY değerlerini doldurun
+uvicorn app.main:app --reload
+```
+
+- Swagger arayüzü: <http://localhost:8000/docs>
+- Sağlık kontrolü: `GET /api/health`
+
+Yerel API ayarları `backend/.env` dosyasından okunur. Şema, `gamze` dalındaki
+`database/01_*.sql`–`database/35_*.sql` dosyalarıyla boş bir PostgreSQL veritabanına
+kurulur. Bu ilk kurulum SQL dosyalarını mevcut/üretim veritabanında yeniden çalıştırmayın.
+
+Güncel lojistik API'si için `gamze` dalındaki `37_transport_tasks.sql` dosyası da
+gereklidir. `36_seed_carpet_types.sql` halı türleri kataloğunu mevcut kayıtları
+değiştirmeden doldurur. Uygulama bu SQL dosyalarını açılışta otomatik çalıştırmaz.
+
+## Testler
+
+```bash
+cd backend
+python -m pytest
+```
+
+## Hesaplar ve roller
+
+- Müşteri kaydı: `POST /api/users/`
+- Firma kaydı: `POST /api/users/vendor` (ardından `POST /api/vendors/` ile firma profili)
+- Admin hesabı API'den açılamaz: `python -m app.scripts.create_admin --phone 5550000000`
+
+## Teklif akışı
+
+- Firma taslak teklif oluşturur: `POST /api/quotes/`
+- Taslağa kalem ekler: `POST /api/quotes/{quote_id}/items`
+- Teklifi müşteriye gönderir: `PATCH /api/quotes/{quote_id}/send`
+- Müşteri kesin teklifi kabul/reddeder: `POST /api/quotes/{quote_id}/decision`
+- Sipariş tarafları teklifleri görür: `GET /api/quotes/order/{order_id}`
+- Firma sahibi fiziksel kontrol oluşturur/listeleyebilir: `POST/GET /api/inspections/order-item/{order_item_id}`
+
+Kesin teklif kalemleri sipariş kalemine ve fiziksel kontrol kaydına bağlanır. Müşteri
+kabulünde toplam tutarı veritabanı hesaplar ve sipariş `awaiting_payment` durumuna geçer;
+ret durumunda `price_rejected` olur. Fiziksel kontrolü firma sahibi veya yetkili personel
+kaydetmelidir.
+
+## Taşıma görevleri
+
+Karşılıklı onaylanmış alım, teslimat ve geri teslimat randevularına personel/araç
+ataması desteklenir. Firma sahibi, yöneticisi ve operasyon personeli görev atar;
+kurye yalnızca kendisine atanmış görevleri görür ve ilerletir.
+
+- Atanabilecek personel ve araçlar: `GET /api/transport-tasks/vendor/{vendor_id}/assignment-options`
+- Atama: `POST /api/transport-tasks/`
+- Firma görevleri: `GET /api/transport-tasks/vendor/{vendor_id}` (`offset`, `limit`)
+- Görev detayı: `GET /api/transport-tasks/{task_id}`
+- Durum: `PATCH /api/transport-tasks/{task_id}/status`
+
+İstek örnekleri, veritabanı ön koşulları ve test komutları:
+[Backend lojistik uyarlaması](docs/backend-logistics.md).
+
+## CORS
+
+`localhost` / `127.0.0.1` üzerindeki tüm portlar geliştirme için izinlidir.
+Canlı ortam adresleri `.env` içindeki `CORS_ORIGINS` ile verilir.
