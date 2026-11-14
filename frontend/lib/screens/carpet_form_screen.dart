@@ -1,0 +1,203 @@
+import 'package:flutter/material.dart';
+
+import '../models/price.dart';
+import '../services/api_service.dart';
+
+class CarpetFormScreen extends StatefulWidget {
+  const CarpetFormScreen({super.key});
+
+  @override
+  State<CarpetFormScreen> createState() => _CarpetFormScreenState();
+}
+
+class _CarpetFormScreenState extends State<CarpetFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _widthController = TextEditingController();
+  final _lengthController = TextEditingController();
+  final _colorController = TextEditingController();
+
+  List<CarpetType> _types = []; //starts as an empty list, dropdown has no options until loading finishes
+  int? _selectedTypeId;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTypes();
+  }
+
+  Future<void> _loadTypes() async {
+    try {
+      final types = await api.getCarpetTypes();
+      if (mounted) setState(() => _types = types);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Hali turleri yuklenemedi.');
+    }
+  }
+
+  double? _parse(String text) {
+    return double.tryParse(text.trim().replaceAll(',', '.')); // turns text into number
+  }
+
+  double? get _sqm {
+    final width = _parse(_widthController.text);
+    final length = _parse(_lengthController.text);
+    if (width == null || length == null) return null;
+    return width * length;
+  }
+
+  String? _validateSize(String? value) {
+    final hasWidth = _widthController.text.trim().isNotEmpty;
+    final hasLength = _lengthController.text.trim().isNotEmpty;
+    // Size is optional: leaving both fields empty is fine.
+    if (!hasWidth && !hasLength) return null;
+    // If only one is filled, the other is required too.
+    if (value == null || value.trim().isEmpty) return 'En ve boy birlikte girilmeli.';
+    final number = _parse(value);
+    if (number == null || number <= 0) return 'Gecerli bir olcu girin.';
+    return null;
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      final color = _colorController.text.trim();
+      await api.createCarpet(
+        name: _nameController.text.trim(),
+        carpetTypeId: _selectedTypeId,
+        widthM: _parse(_widthController.text),
+        lenghtM: _parse(_lengthController.text),
+        color: color.isEmpty ? null : color,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = 'Sunucuya baglanilamadi.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _widthController.dispose();
+    _lengthController.dispose();
+    _colorController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sqm = _sqm;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Hali Ekle')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Hali adi (or. Salon halisi)',
+                    prefixIcon: Icon(Icons.label_outline),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Bir isim girin.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16,),
+                DropdownButtonFormField<int>(
+                  initialValue: _selectedTypeId,
+                  decoration: const InputDecoration(
+                    labelText: 'Hali Turu',
+                    prefixIcon: Icon(Icons.category_outlined),
+                  ),
+                  items: [
+                    for (final type in _types)
+                    DropdownMenuItem(value: type.id, child: Text(type.name)),
+                  ],
+                  onChanged: (value) {
+                    setState(() => _selectedTypeId = value);
+                  },
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _widthController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'En (m)'),
+                        validator: _validateSize,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _lengthController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Boy (m)'),
+                        validator: _validateSize,
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  sqm == null
+                      ? 'Alan: en ve boy girince hesaplanir'
+                      : 'Alan: ${sqm.toStringAsFixed(2)} m²',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _colorController,
+                  decoration: const InputDecoration(
+                    labelText: 'Renk (istege bagli)',
+                    prefixIcon: Icon(Icons.palette_outlined),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (_error != null)
+                  Text(_error!, style: const TextStyle(color: Colors.red)),
+
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: _saving ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                  : const Text('Kaydet'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

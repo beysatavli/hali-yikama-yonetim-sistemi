@@ -1,30 +1,79 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:frontend/main.dart';
+import 'package:frontend/models/vendor.dart';
+import 'package:frontend/screens/vendor_detail_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:frontend/models/carpet.dart';
+import 'package:frontend/screens/carpet_form_screen.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('app opens on the login screen', (WidgetTester tester) async {
+    await tester.pumpWidget(const HaliApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Giris Yap'), findsOneWidget);
+    expect(find.text('Telefon Numarasi'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  test('Vendor.fromJson reads the backend fields', () {
+    final vendor = Vendor.fromJson({
+      'id': 1,
+      'company_name': 'Kadikoy Temiz Hali',
+      'description': null,
+      'phone_number': '02161112233',
+      'minimum_order_amount': 300,
+      'estimated_service_days': 3,
+    });
+
+    expect(vendor.companyName, 'Kadikoy Temiz Hali');
+    expect(vendor.minimumOrderAmount, 300.0); //num.toDouble()
+    expect(vendor.description, null);
+  });
+
+  testWidgets('Vendor detail shows the company info', (
+    WidgetTester tester,
+  ) async {
+    final vendor = Vendor(
+      id: 1,
+      companyName: 'Kadikoy Temiz Hali',
+      phoneNumber: '02161112233',
+      minimumOrderAmount: 300,
+      estimatedServiceDays: 3,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: VendorDetailScreen(vendor: vendor)),
+    );
+
+    expect(find.text('02161112233'), findsOneWidget);
+    expect(find.text('Minimum siparis: 300 TL'), findsOneWidget);
+    expect(find.text('Tahmini teslim: 3 gun'), findsOneWidget);
+  });
+
+  test('Carpet.fromJson handles a carpet without sizes', () {
+    final carpet = Carpet.fromJson({
+      'id': 5,
+      'name': 'Salon halisi',
+      'carpet_type_id': null,
+      'width_m': null,
+      'length_m': null,
+      'sqm': null,
+      'color': null,
+    });
+
+    expect(carpet.name, 'Salon halisi');
+    expect(carpet.sqm, isNull);
+  });
+
+  testWidgets('carpet form calculates the area', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: CarpetFormScreen()));
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'En (m)'), '2');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Boy (m)'),
+      '3,5',
+    );
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Alan: 7.00 m²'), findsOneWidget);
   });
 }
