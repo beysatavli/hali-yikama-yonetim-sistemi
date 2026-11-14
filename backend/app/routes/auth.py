@@ -35,6 +35,6 @@ def login(user_data: UserLogin):
                 "full_name": result["user"].full_name,
                 "phone_number": result["user"].phone_number,
                 "email": result["user"].email,
-                "roles": [role.code for role in result["user"].roles],
+                "roles": result.get("roles", [role.code for role in result["user"].roles]),
             }
         }

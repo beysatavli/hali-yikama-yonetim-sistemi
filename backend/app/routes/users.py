@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.dependencies import get_current_user_id, require_role
+from app.auth.effective_roles import effective_user_roles
 from app.database import engine
 from app.services.user_service import UserService
 from app.schemas.user import UserCreate
@@ -84,5 +85,5 @@ def get_current_user(user_id: int = Depends(get_current_user_id)):
             "full_name": user.full_name,
             "phone_number": user.phone_number,
             "email": user.email,
-            "roles": [role.code for role in user.roles],
+            "roles": effective_user_roles(session, user),
         }

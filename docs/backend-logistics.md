@@ -40,16 +40,16 @@ SMS/QR/imza doğrulaması ayrı bir geliştirmedir.
 
 `gamze` dalındaki 01–35 SQL adımları kurulmuş olmalıdır. Yeni ORM modelleri
 `vehicles`, `vendor_time_slots`, `appointments` ve `transport_tasks` alanlarını
-SQL ile eşler. Taşıma modülü mevcut kaynakları kullanır; randevu ve saat aralığı
-yönetimi #25'teki [randevu API'siyle](appointments.md) sağlanır. Araç ve personelin
-tam oluşturma/güncelleme API'leri ayrı geliştirmelerdir.
+SQL ile eşler. Personel/araç yönetimi [kaynak API'siyle](vendor-resources.md),
+randevu ve saat aralığı yönetimi [randevu API'siyle](appointments.md) sağlanır.
+Demo entegrasyon dalı iki modülü de içerir.
 
 Mevcut veritabanının yedeği alındıktan sonra eksik adımları kontrol edin:
 
 1. `36_seed_carpet_types.sql` tekrar çalıştırılabilir katalog başlangıç verisidir.
 2. `37_transport_tasks.sql`, `transport_tasks` tablosu henüz yoksa bir kez uygulanır.
-3. `38_transport_tasks_insert_guard.sql`, taşıma ekleme doğrulama tetikleyicisini
-   kurar/günceller; güncel PostgreSQL testleri bu dosyayı da kapsar.
+3. Güncel korumalar için 38–40 dosyalarını sırasıyla uygulayın. Bunlar taşıma
+   ekleme, atama geçmişi/durum geçişleri ve başlatma uygunluğunu denetler.
 
 01–35 ilk kurulum dosyalarını mevcut veritabanında yeniden çalıştırmayın.
 37. dosya tekrar çalıştırılabilir değildir. Backend SQL çalıştırmaz veya
@@ -113,10 +113,10 @@ Bu ek kontroller API servisinde uygulanır; 37. SQL tek başına rol, aktiflik,
 randevu onayı, durum geçişi ve saat çakışması denetimlerini içermez. SQL'i
 doğrudan kullanan başka bir istemci aynı kuralları ayrıca uygulamalıdır.
 
-Gamze'nin `8d9be94` commitindeki 38. SQL, görev eklerken `assigned` başlangıç
-durumunu, aynı firmaya ait onaylı randevuyu, aktif personel/kullanıcı ve aracı
-veritabanında da kontrol eder. Kurye rolü, atama yetkisi, saat çakışmaları ve
-görev durum geçişleri servis tarafında korunmaya devam eder.
+Güncel `gamze/594c6bd` şemasında 38. SQL eklemede kaynak uygunluğunu,
+39. SQL atama geçmişi/durum geçişlerini, 40. SQL başlatmada onaylı randevu ve
+aktif personel/kullanıcı/araç kontrolünü veritabanında da uygular. Kurye rolü,
+atama yetkisi ve saat çakışmaları servis tarafında korunur.
 
 Görev işlemleri sipariş, randevu, teklif veya ödeme durumunu otomatik değiştirmez.
 Mevcut sipariş/teklif akışı ve müşteri onayı/ödeme öncesi yıkama korumaları korunur.
@@ -147,7 +147,7 @@ TEST_POSTGRES_ADMIN_URL=postgresql://TEST_USER@localhost:TEST_PORT/postgres \
 ```
 
 Bu testler `DATABASE_URL` kullanmaz. Her çalışmada benzersiz bir test veritabanı
-oluşturur, yerel Git'teki `8d9be94` commitinden 01–38 SQL dosyalarını kurar ve
+oluşturur, yerel Git'teki `594c6bd` commitinden 01–40 SQL dosyalarını kurar ve
 sonunda yalnızca kendi oluşturduğu veritabanını kaldırır. Gerçek SQL tetikleyicileri,
 bileşik yabancı anahtarlar, kısmi benzersiz indeks, model alan/tip uyumu,
 katalog seedinin tekrar çalıştırılması ve eşzamanlı atama yarışları doğrulanır.

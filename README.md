@@ -23,8 +23,8 @@ kurulur. Bu ilk kurulum SQL dosyalarını mevcut/üretim veritabanında yeniden 
 Güncel lojistik API'si için `gamze` dalındaki `37_transport_tasks.sql` dosyası da
 gereklidir. `36_seed_carpet_types.sql` halı türleri kataloğunu mevcut kayıtları
 değiştirmeden doldurur. Uygulama bu SQL dosyalarını açılışta otomatik çalıştırmaz.
-`38_transport_tasks_insert_guard.sql`, taşıma ekleme kontrollerini veritabanında da
-uygular; güncel entegrasyon testleri 01–38 SQL şemasını kullanır.
+Personel/araç entegrasyon testleri güncel `gamze/594c6bd` SQL 01–40 şemasını
+kullanır. 38–40 dosyaları taşıma ekleme, geçmiş/durum ve başlatma korumalarını kurar.
 
 ## Testler
 
@@ -86,6 +86,21 @@ Başlamış/tamamlanmış taşımanın randevusu taşınamaz. Mevcut sipariş/ö
 bu API tarafından değiştirilmez.
 
 Yetki tablosu ve JSON örnekleri: [Randevu API rehberi](docs/appointments.md).
+## Firma personeli ve araçlar
+
+- Personel ekleme/listeleme: `POST/GET /api/vendor-staff/vendor/{vendor_id}`
+- Kendi firma üyelikleri: `GET /api/vendor-staff/me`
+- Personel detayı/durumu: `GET /api/vendor-staff/{staff_id}`, `PATCH /api/vendor-staff/{staff_id}/status`
+- Görev atama: `POST /api/vendor-staff/{staff_id}/roles`
+- Görev kaldırma: `PATCH /api/vendor-staff/{staff_id}/roles/{role_id}/revoke`
+- Araç ekleme/listeleme: `POST/GET /api/vehicles/vendor/{vendor_id}`
+- Araç detayı/güncelleme/arşivleme: `GET/PATCH/DELETE /api/vehicles/{vehicle_id}`
+
+Firma görevleri genel kullanıcı rol kayıtlarından ayrı tutulur; aktif görevler
+giriş token'ına ve `/api/users/me` yanıtına yansır. Yeni görev sonrası yeniden
+giriş gerekir. Açık taşıma varken kaynakları bozacak değişiklikler reddedilir.
+
+Yetkiler ve JSON örnekleri: [Personel/araç API rehberi](docs/vendor-resources.md).
 
 ## CORS
 

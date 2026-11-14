@@ -37,7 +37,7 @@ from app.models.vendor_time_slot import VendorTimeSlot
 from app.services.transport_task_service import TransportTaskService
 
 
-SCHEMA_COMMIT = "8d9be94893c3c463de12d97db21a097be077c96a"
+SCHEMA_COMMIT = "594c6bd"
 REPOSITORY = Path(__file__).resolve().parents[2]
 
 
