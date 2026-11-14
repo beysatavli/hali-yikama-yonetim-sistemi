@@ -28,7 +28,7 @@ class Order {
     //turns backend's English code into Turkish text
     const labels = {
       //a map used as a lookable table
-      'pending': 'Firma onayi bekleniyor',
+      'pending': 'Siparis alindi',
       'pickup_scheduled': 'Teslim alma planlandi',
       'picked_up': 'Halilar teslim alindi',
       'at_facility': 'Tesiste',

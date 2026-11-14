@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:frontend/models/carpet.dart';
 import 'package:frontend/screens/carpet_form_screen.dart';
 import 'package:frontend/models/order.dart';
+import 'package:frontend/models/appointment.dart';
+import 'package:frontend/widgets/slot_picker.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -93,7 +95,44 @@ void main() {
     });
 
     expect(order.itemCount, 2);
-    expect(order.statusText, 'Firma onayi bekleniyor');
+    expect(order.statusText, 'Siparis alindi');
     expect(order.dateText, '10-11-2026 14:30');
+  });
+
+  test('PickupSlot shows a readable day and hour', () {
+    final slot = PickupSlot(
+      id: 1,
+      startsAt: DateTime(2026, 11, 16, 10, 0),
+      endsAt: DateTime(2026, 11, 16, 12, 0),
+      remainingCapacity: 3,
+    );
+
+    expect(slot.dayText, '16 Kas Pzt');
+    expect(slot.hourText, '10:00-12:00');
+  });
+
+  testWidgets('tapping a slot reports its id', (WidgetTester tester) async {
+    int? picked;
+    final slot = PickupSlot(
+      id: 7,
+      startsAt: DateTime(2026, 11, 16, 10, 0),
+      endsAt: DateTime(2026, 11, 16, 12, 0),
+      remainingCapacity: 3,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SlotPicker(
+            slots: [slot],
+            selectedId: null,
+            onSelected: (id) => picked = id,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(ChoiceChip));
+
+    expect(picked, 7);
   });
 }
