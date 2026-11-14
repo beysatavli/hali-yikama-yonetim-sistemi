@@ -13,3 +13,7 @@ __pycache__/
 
 # Local PDF deliverables; keep them out of GitHub.
 /output/pdf/
+
+# Yerel demo verileri, günlükleri ve süreç bilgileri
+.demo/
+.venv/

@@ -78,6 +78,18 @@ def get_task(
         return TransportTaskService.get_task(session, user["user_id"], task_id)
 
 
+@router.get("/{task_id}/context")
+def task_context(task_id: int, user: dict = Depends(require_role("vendor_staff")), session: Session = Depends(get_db)):
+    with transport_errors(session):
+        return TransportTaskService.task_context(session, user["user_id"], task_id)
+
+
+@router.post("/{task_id}/complete-pickup", response_model=TransportTaskRead)
+def complete_pickup(task_id: int, user: dict = Depends(require_role("vendor_staff")), session: Session = Depends(get_db)):
+    with transport_errors(session):
+        return TransportTaskService.complete_pickup(session, user["user_id"], task_id)
+
+
 @router.patch("/{task_id}/status", response_model=TransportTaskRead)
 def update_status(
     task_id: int,

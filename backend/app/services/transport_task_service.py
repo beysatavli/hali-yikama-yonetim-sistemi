@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.auth.vendor_access import has_vendor_role, require_vendor_role
 from app.models.appointment import Appointment
 from app.models.order import Order
+from app.models.order_address import OrderAddress
 from app.models.transport_task import TransportTask
 from app.models.user import User
 from app.models.vehicle import Vehicle
@@ -21,6 +22,46 @@ TASK_TRANSITIONS = {
 
 
 class TransportTaskService:
+    @staticmethod
+    def task_context(session: Session, user_id: int, task_id: int):
+        task = TransportTaskService.get_task(session, user_id, task_id)
+        appointment = session.get(Appointment, task.appointment_id)
+        order = session.get(Order, appointment.order_id)
+        address = session.get(OrderAddress, appointment.address_id)
+        slot = session.get(VendorTimeSlot, appointment.time_slot_id)
+        return {
+            "task_id": task.id, "order_id": order.id, "order_number": order.order_number,
+            "order_status": order.status, "appointment_type": appointment.appointment_type,
+            "starts_at": slot.starts_at, "ends_at": slot.ends_at,
+            "address": {key: getattr(address, key) for key in (
+                "recipient_name", "recipient_phone", "city_name", "district_name", "neighborhood", "address_line",
+            )},
+        }
+
+    @staticmethod
+    def complete_pickup(session: Session, user_id: int, task_id: int) -> TransportTask:
+        task = TransportTaskService.get_task(session, user_id, task_id)
+        order_id = session.scalar(select(Appointment.order_id).where(Appointment.id == task.appointment_id))
+        order = session.scalar(select(Order).where(Order.id == order_id).with_for_update())
+        appointment = session.scalar(select(Appointment).where(
+            Appointment.id == task.appointment_id
+        ).execution_options(populate_existing=True).with_for_update())
+        task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
+        require_vendor_role(session, user_id, task.vendor_id, {"vendor_owner", "vendor_manager", "courier"})
+        if appointment.appointment_type != "pickup" or appointment.status != "confirmed":
+            raise ValueError("Bu işlem onaylı alım randevusu içindir.")
+        if task.status != "in_progress" or order.status != "pickup_scheduled":
+            raise ValueError("Alım görevi başlamış ve sipariş alıma planlanmış olmalıdır.")
+        TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
+        TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)
+        # Fiziksel alım bildirimi: görev ve sipariş birlikte kaydedilir.
+        # Kesin fiyat, ödeme veya yıkama aşamalarına geçiş sağlamaz.
+        task.status = "completed"
+        order.status = "picked_up"
+        session.commit()
+        session.refresh(task)
+        return task
+
     @staticmethod
     def _require_courier(session: Session, staff_id: int, vendor_id: int) -> VendorStaff:
         staff = session.scalar(

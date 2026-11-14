@@ -1,0 +1,131 @@
+# Demo 0.1 — yerel tarayıcı
+
+Bu sürüm, SQL/backend/Flutter/React çalışmalarını tek yerel ortamda buluşturur.
+Gerçek API ve PostgreSQL üzerinden **müşteri siparişi → karşılıklı randevu onayı →
+kurye/araç atama → fiziksel alım bildirimi → müşteride güncel durum** gösterilir.
+
+## Çalıştırma
+
+macOS/Linux üzerinde PATH içinde Python, Node/npm, Flutter ve PostgreSQL'in
+`initdb`/`pg_ctl` araçları bulunmalı. Doğrulanan ortam: backend Python 3.13,
+başlatıcı Python 3.14, Node 24, Flutter 3.47.5 / Dart 3.13.4, PostgreSQL 16.
+Flutter projesi Dart `^3.13.4` ister. İlk çalıştırmada paket indirmek için internet gerekir.
+
+Repo kökünde:
+
+```bash
+python3 scripts/demo.py start
+python3 scripts/demo.py status
+```
+
+| Ekran | Adres |
+| --- | --- |
+| Müşteri (Flutter web) | http://127.0.0.1:8080 |
+| Firma / kurye (React) | http://127.0.0.1:5173 |
+| API / Swagger | http://127.0.0.1:8010/docs |
+
+İlk açılış iki arayüzü derler. Sonraki açılış kaynaklar değişmişse yeniden derler.
+Kod değişikliklerinden sonra:
+
+```bash
+python3 scripts/demo.py stop
+python3 scripts/demo.py start
+```
+
+Gerekirse `start --rebuild` ile derlemeyi zorlayın. Tarayıcıyı yenileyin; müşteri
+uygulamasında yeniden giriş gerekebilir. `stop` yalnızca başlatıcının kendi
+servislerini kapatır ve kayıtları korur. Dolu portta başka süreçleri sonlandırmaz.
+
+## Kurgusal hesaplar
+
+Tüm ilk kurulum hesaplarında parola **`Demo12345!`**. Önceden oluşturulmuş hesapların
+parolaları yeniden kurulumda değiştirilmez.
+
+| Hesap | Telefon | Kullanılacak ekran |
+| --- | --- | --- |
+| Müşteri | 5552000001 | Müşteri |
+| Firma sahibi | 5552000002 | Firma |
+| Kurye | 5552000003 | Firma, ayrı sekme |
+| Personel adayı | 5552000004 | Müşteri / Profil'de kullanıcı numarası |
+| Yönetici | 5552000099 | Gerekirse API; admin arayüzü bu demoda açılmaz |
+
+Örnek firma **Moda Halı Bakım**, araç **34DEMO01**. Müşterinin iki halısı ve
+önümüzdeki yedi gün için 10:00–12:00 alım aralıkları oluşturulur. Kapasite dolarsa
+firma Randevular ekranından yeni aralık açabilir. Saatler tarayıcının yerel saatine
+göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
+
+## Beş dakikalık gösterim
+
+1. Müşteri ekranında giriş yapın, Moda Halı Bakım → **Sipariş oluştur**.
+2. Halıyı, uygun alım saatini ve kurgusal açık adresi seçip talebi gönderin.
+   Sipariş detayında **Firma onayı bekleniyor** görünür. Saat kaydı başarısız olursa
+   aynı sipariş detayından tekrar saat seçilir; ikinci sipariş açılması gerekmez.
+3. Ayrı sekmede firma sahibiyle giriş yapın. **Randevular → Onayla**. Randevu
+   onaylanır, sipariş alıma planlanır. İkinci işlem hata verirse Sipariş Yönetimi'ndeki
+   **Alımı planla** ile aynı sipariş sürdürülebilir.
+4. **Görev ata** üzerinden Demo Kurye ve 34DEMO01'i seçin. Firma personeli ve araçlar
+   gerçek kayıtlardır; pasifleştirme ve yeni kayıt ekleme de API'ye gider.
+5. Yeni bir sekmede firma adresine kurye hesabıyla giriş yapın. **Alım Görevlerim →
+   Alımı başlat → Halıları teslim aldım**. Kurye yalnızca kendi görevlerini görür.
+6. Müşteri sipariş detayında **Halılarınız teslim alındı** görünür. Ekranlar sekiz
+   saniyede bir yenilenir; Yenile düğmesiyle hemen kontrol edilebilir.
+
+Firma oturumları sekme bazlıdır; firma ve kurye aynı anda açık kalabilir.
+Yeni görev verilen personel tekrar giriş yapmalıdır.
+
+## Veriler ve kapsam
+
+Başlatıcı yalnızca loopback üzerinden `55440` portunda ayrı PostgreSQL kümesi ve
+`hali_yikama_demo` veritabanını kullanır. Mevcut `.env` dosyalarına yazmaz.
+Veriler, günlükler, süreç numaraları ve yerel rastgele JWT anahtarı Git dışında
+`.demo/` altında tutulur. SQL 01–40 bir kurulum günlüğü ve dosya özetleriyle izlenir;
+kurulu ilk kurulum SQL'i değişirse kayıtları koruyarak durur. Örnek hesap, halı,
+araç ve aynı gün/saat kayıtları tekrar eklenmez; tarihler ilerledikçe yeni günler açılır.
+
+Bu başlatıcı aynı bilgisayardaki yerel demo içindir. Örnek parola ve yerel PostgreSQL
+kurulumu canlı ortama taşınmaz. `stop` veri silmez; otomatik sıfırlama komutu yoktur.
+
+Taslağa göre kesin fiyat tesiste fiziksel kontrol sonrasında müşterinin onayına
+sunulmalıdır. Alım bildirimi sadece görevi `completed`, siparişi `picked_up` yapar;
+ödeme veya yıkama onayı oluşturmaz. Genel taşıma `/status` API'sinin mevcut davranışı
+korunur. Ayrı ve yetkili `POST /api/transport-tasks/{id}/complete-pickup` bu iki kaydı
+tek transaction'da günceller. `GET /api/transport-tasks/{id}/context`, yetkili firma
+personeline veya atanmış kuryeye görev adresi ve randevu bağlamını sağlar.
+
+Bu sürümün gösterimi alımda biter. Gerçek ödeme, AI/fotoğraf analizi, FCM, tüm admin
+ekranları, tesis/yıkama/son teslimat arayüzleri sonraki iş paketleridir. Önceki React
+prototip bileşenleri kaynakta korunur; canlı demo menüsü gerçek API akışını açar.
+Firma listeleri küçük demo verisi içindir; çok sayfalı operasyon arayüzü sonraki sürüme aittir.
+
+## Doğrulama
+
+Çalışan demoda tekrar edilebilir HTTP kontrolü:
+
+```bash
+python3 scripts/demo_smoke.py
+```
+
+Her çalıştırma **bir yeni kurgusal sipariş ve alım** ekler; sonuç numaralarını yazdırır
+ve kayıtları gösterim için korur. Yalnızca sabit `127.0.0.1:8010` adresini ve demo
+hesaplarını kullanır. Hata olursa yazdırılan sipariş numarası panelden sürdürülebilir.
+
+Backend testleri uygulama veritabanını kullanmaz. PostgreSQL değişkeni verildiğinde
+benzersiz geçici test veritabanları kurup sadece onları kaldırır; yerel demoyu önce açın:
+
+```bash
+cd backend
+TEST_POSTGRES_ADMIN_URL=postgresql://demo_user@127.0.0.1:55440/postgres ../.venv/bin/python -m pytest -q
+```
+
+Flutter: `cd frontend` ardından `flutter analyze`, `flutter test`.
+Firma paneli: `cd firma-panel` ardından `npm run lint`, `npm run build`.
+Admin prototipi: `cd admin-panel` ardından `npm ci`, `npm run build`.
+Tarayıcıda yukarıdaki altı adım ayrıca elle doğrulanmalıdır.
+
+## Ekip incelemesi
+
+Takip: [Issue #29](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/29).
+`demo/0.1` dalı `develop` tabanına SQL #19, backend #1, randevu #26, personel/araç
+#28, firma/admin #22 ve müşteri #23 çalışmalarını merge commit'leriyle alır; kaynak
+dalların commit geçmişleri korunur. `develop` hedefli demo PR'ı ekip incelemesine
+açılır. Bu demo hazırlığında diğer PR ve Issue durumları değiştirilmez.

@@ -2,6 +2,13 @@
 
 YM 341 Yazılım Tasarımı ve Mimarisi dersi projesi.
 
+## Yerel demo 0.1
+
+Repo kökünde `python3 scripts/demo.py start` ile ayrı demo veritabanı, backend,
+Flutter müşteri ekranı ve React firma/kurye paneli birlikte açılır.
+Müşteri: <http://127.0.0.1:8080> · Firma: <http://127.0.0.1:5173>.
+Hesaplar, ön koşullar, gösterim akışı ve durdurma komutları: [Demo rehberi](docs/demo.md).
+
 ## Backend'i çalıştırma
 
 ```bash
@@ -16,8 +23,8 @@ uvicorn app.main:app --reload
 - Swagger arayüzü: <http://localhost:8000/docs>
 - Sağlık kontrolü: `GET /api/health`
 
-Yerel API ayarları `backend/.env` dosyasından okunur. Şema, `gamze` dalındaki
-`database/01_*.sql`–`database/35_*.sql` dosyalarıyla boş bir PostgreSQL veritabanına
+Yerel API ayarları `backend/.env` dosyasından okunur. Şema, bu daldaki
+`database/01_*.sql`–`database/40_*.sql` dosyalarıyla boş bir PostgreSQL veritabanına
 kurulur. Bu ilk kurulum SQL dosyalarını mevcut/üretim veritabanında yeniden çalıştırmayın.
 
 Güncel lojistik API'si için `gamze` dalındaki `37_transport_tasks.sql` dosyası da

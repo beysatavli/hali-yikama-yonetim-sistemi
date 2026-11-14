@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/vendor.dart';
 import '../services/api_service.dart';
+import 'order_create_screen.dart';
 
 class VendorDetailScreen extends StatefulWidget {
   final Vendor vendor;
@@ -68,6 +69,16 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
             const SizedBox(height: 4),
             Text(vendor.description!),
           ],
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => OrderCreateScreen(vendor: vendor),
+              ),
+            ),
+            icon: const Icon(Icons.shopping_bag_outlined),
+            label: const Text('Sipariş oluştur'),
+          ),
           const SizedBox(height: 16),
           Row(
             //lays the children horizontally
