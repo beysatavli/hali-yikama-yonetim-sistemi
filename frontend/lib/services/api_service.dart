@@ -8,6 +8,7 @@ import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/appointment.dart';
+import '../models/quote.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -255,6 +256,36 @@ class ApiService {
       Uri.parse('$baseUrl/api/appointments/$appointmentId/status'),
       headers: _authHeaders,
       body: jsonEncode({'status': status}),
+    );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      throw ApiException(data['detail'].toString());
+    }
+  }
+
+  Future<List<Quote>> getQuotes(int orderId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/quotes/order/$orderId'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Fiyat teklifleri yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Quote.fromJson(item)).toList();
+  }
+
+  Future<void> decideQuote(int quoteId, bool accept, {String? reason}) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/quotes/$quoteId/decision'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'decision': accept ? 'accepted' : 'rejected',
+        'reason': ?reason,
+      }),
     );
 
     if (response.statusCode != 200) {

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../models/appointment.dart';
 import '../models/order.dart';
+import '../models/quote.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/quote_card.dart';
 import '../widgets/slot_picker.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -19,6 +21,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   late Order _order;
   List<Appointment> _appointments = [];
   List<PickupSlot> _slots = [];
+  List<Quote> _quotes = [];
   int? _selectedSlotId;
   bool _loading = true;
   bool _busy = false;
@@ -36,11 +39,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       final order = await api.getOrder(_order.id);
       final appointments = await api.getAppointments(_order.id);
       final slots = await api.getPickupSlots(_order.vendorId);
+      final quotes = await api.getQuotes(_order.id);
       if (mounted) {
         setState(() {
           _order = order;
           _appointments = appointments;
           _slots = slots;
+          _quotes = quotes;
           _error = null;
         });
       }
@@ -54,6 +59,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Appointment? get _activeAppointment {
     for (final appointment in _appointments) {
       if (appointment.isActive) return appointment;
+    }
+    return null;
+  }
+
+  Quote? get _quote {
+    for (final quote in _quotes) {
+      if (quote.isSentFinal) return quote;
     }
     return null;
   }
@@ -120,6 +132,73 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  Future<void> _acceptQuote(Quote quote) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Fiyati onayliyor musunuz?'),
+        content: Text(
+          'Toplam: ${formatPrice(quote.totalAmount)}\n'
+          'Onaydan sonra odeme adimina gecilir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgec'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Onayla'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) {
+      await _doAction(
+        () => api.decideQuote(quote.id, true),
+        'Fiyat onaylandi.',
+      );
+    }
+  }
+
+  Future<void> _rejectQuote(Quote quote) async {
+    var reason = '';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Fiyati reddet'),
+        content: TextField(
+          decoration: const InputDecoration(labelText: 'Neden? (istege bagli)'),
+          maxLines: 2,
+          onChanged: (value) => reason = value,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgec'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Reddet'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) {
+      final text = reason.trim();
+      await _doAction(
+        () => api.decideQuote(
+          quote.id,
+          false,
+          reason: text.isEmpty ? null : text,
+        ),
+        'Fiyat reddedildi. Firma size donus yapacak.',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -131,6 +210,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             _buildHeader(),
+            if (_quote != null) ...[
+              const SizedBox(height: 16),
+              QuoteCard(
+                quote: _quote!,
+                canDecide: _order.status == 'awaiting_price_approval',
+                busy: _busy,
+                onAccept: () => _acceptQuote(_quote!),
+                onReject: () => _rejectQuote(_quote!),
+              ),
+            ],
             const SizedBox(height: 24),
             const Text(
               'Alim Randevusu',

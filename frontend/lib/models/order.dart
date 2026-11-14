@@ -34,6 +34,8 @@ class Order {
       'at_facility': 'Tesiste',
       'under_inspection': 'Inceleniyor',
       'awaiting_price_approval': 'Fiyat onayiniz bekleniyor',
+      'awaiting_payment': 'Fiyat onaylandi. Odeme bekleniyor',
+      'price_rejected': 'Fiyat reddedildi',
       'washing': 'Yikaniyor',
       'drying': 'Kurutuluyor',
       'out_for_delivery': 'Dagitimda',

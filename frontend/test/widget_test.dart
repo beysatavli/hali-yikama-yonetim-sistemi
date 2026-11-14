@@ -8,6 +8,7 @@ import 'package:frontend/screens/carpet_form_screen.dart';
 import 'package:frontend/models/order.dart';
 import 'package:frontend/models/appointment.dart';
 import 'package:frontend/widgets/slot_picker.dart';
+import 'package:frontend/models/quote.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -147,5 +148,38 @@ void main() {
     expect(appointment.isActive, false);
     expect(appointment.statusText, 'Iptal edildi');
     expect(appointment.sourceText, 'Firma onerisi');
+  });
+
+  test('quote reads items, total and decision', () {
+    final quote = Quote.fromJson({
+      'id': 1,
+      'quote_type': 'final',
+      'status': 'sent',
+      'note': null,
+      'total_amount': 1018.0,
+      'decision': null,
+      'items': [
+        {
+          'description': 'Salon halisi yikama',
+          'pricing_unit': 'per_sqm',
+          'quantity': 6.2,
+          'unit_price': 140.0,
+          'line_total': 868.0,
+        },
+        {
+          'description': 'Leke cikarma',
+          'pricing_unit': 'per_stain',
+          'quantity': 1.0,
+          'unit_price': 150.0,
+          'line_total': 150.0,
+        },
+      ],
+    });
+
+    expect(quote.isSentFinal, true);
+    expect(quote.decision, null);
+    expect(quote.items[0].amountText, '6.2 m² x 140 TL');
+    expect(formatPrice(quote.totalAmount), '1018 TL');
+    expect(formatPrice(778.1), '778.10 TL');
   });
 }
