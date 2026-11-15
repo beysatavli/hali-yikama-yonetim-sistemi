@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/api_service.dart';
 import '../models/user.dart';
@@ -83,8 +83,9 @@ class _HomeScreenState extends State<HomeScreen> {
             //bordered button with an icon for logout
             icon: const Icon(Icons.logout),
             label: const Text('Cikis Yap'),
-            onPressed: () {
-              api.logout();
+            onPressed: () async {
+              await api.logout();
+              if (!mounted) return;
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(builder: (_) => const LoginScreen()),
               );

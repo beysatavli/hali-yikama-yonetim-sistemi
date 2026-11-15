@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/main.dart';
 import 'package:frontend/models/vendor.dart';
 import 'package:frontend/screens/vendor_detail_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:frontend/models/carpet.dart';
 import 'package:frontend/screens/carpet_form_screen.dart';
 import 'package:frontend/models/order.dart';
@@ -13,7 +14,9 @@ import 'package:frontend/screens/register_screen.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const HaliApp());
+    await tester.pumpAndSettle();
 
     expect(find.text('Giris Yap'), findsOneWidget);
     expect(find.text('Telefon Numarasi'), findsOneWidget);

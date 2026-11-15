@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/carpet.dart';
 import '../services/api_service.dart';
@@ -18,7 +18,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
   void initState() {
     super.initState();
     _carpetsFuture = api.getMyCarpets();
-  } 
+  }
 
   void _refresh() {
     setState(() {
@@ -27,9 +27,9 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
   }
 
   Future<void> _openForm() async {
-    final added = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const CarpetFormScreen()),
-    );
+    final added = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const CarpetFormScreen()));
     if (added == true) _refresh();
   }
 
@@ -47,7 +47,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
-          if(snapshot.hasError) {
+          if (snapshot.hasError) {
             return Center(
               child: TextButton(
                 onPressed: _refresh,
@@ -71,7 +71,9 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
             itemCount: carpets.length,
             itemBuilder: (context, index) {
               final carpet = carpets[index];
-              final size = carpet.sqm == null ? 'Olcu girilmedi' : '${carpet.widthM} x ${carpet.lengthM} m • ${carpet.sqm!.toStringAsFixed(2)} m²';
+              final size = carpet.sqm == null
+                  ? 'Olcu girilmedi'
+                  : '${carpet.widthM} x ${carpet.lengthM} m • ${carpet.sqm!.toStringAsFixed(2)} m²';
               return Card(
                 child: ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.texture)),

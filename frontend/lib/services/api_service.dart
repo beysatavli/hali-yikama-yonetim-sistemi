@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user.dart';
 import '../models/vendor.dart';
@@ -51,7 +52,41 @@ class ApiService {
 
     token = data['access_token'];
     currentUser = user;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('token', token!);
     return user;
+  }
+
+  Future<AppUser?> restoreSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedToken = prefs.getString('token');
+    if (savedToken == null) return null;
+
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/users/me'),
+        headers: {'Authorization': 'Bearer $savedToken'},
+      );
+
+      if (response.statusCode != 200) {
+        await prefs.remove('token');
+        return null;
+      }
+
+      final user = AppUser.fromJson(
+        jsonDecode(utf8.decode(response.bodyBytes)),
+      );
+      if (!user.isCustomer) {
+        await prefs.remove('token');
+        return null;
+      }
+
+      token = savedToken;
+      currentUser = user;
+      return user;
+    } catch (e) {
+      return null;
+    }
   }
 
   Future<void> register({
@@ -120,10 +155,12 @@ class ApiService {
     return data.map((item) => VendorPrice.fromJson(item)).toList();
   }
 
-  void logout() {
+  Future<void> logout() async {
     // forgets the token and user, so the next person on the phone cant use the old login
     token = null;
     currentUser = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('token');
   }
 
   Future<List<Carpet>> getMyCarpets() async {
