@@ -7,6 +7,8 @@ import '../models/vendor.dart';
 import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
+import '../models/appointment.dart';
+import '../models/quote.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -21,7 +23,9 @@ class ApiService {
     'API_BASE_URL',
     defaultValue: 'http://localhost:8000',
   );
+
   final http.Client _client;
+
   ApiService({http.Client? client}) : _client = client ?? http.Client();
 
   String? token;
@@ -55,6 +59,32 @@ class ApiService {
     token = data['access_token'];
     currentUser = user;
     return user;
+  }
+
+  Future<void> register({
+    required String fullName,
+    required String phoneNumber,
+    String? email,
+    required String password,
+  }) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/users/'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'full_name': fullName,
+        'phone_number': phoneNumber,
+        'email': ?email,
+        'password': password,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Bilgilerinizi kontrol edin.',
+      );
+    }
   }
 
   Future<List<Vendor>> getVendors() async {
@@ -144,104 +174,159 @@ class ApiService {
     return Carpet.fromJson(data);
   }
 
-  Future<dynamic> _request(
-    String path, {
-    String method = 'GET',
-    Object? body,
-  }) async {
-    http.Response response;
-    try {
-      final uri = Uri.parse('$baseUrl$path');
-      response = switch (method) {
-        'POST' => await _client.post(
-          uri,
-          headers: _authHeaders,
-          body: jsonEncode(body),
-        ),
-        'PATCH' => await _client.patch(
-          uri,
-          headers: _authHeaders,
-          body: jsonEncode(body),
-        ),
-        _ => await _client.get(uri, headers: _authHeaders),
-      };
-    } catch (_) {
-      throw ApiException(
-        'Sunucuya ulaşılamadı. Bağlantıyı kontrol edip tekrar deneyin.',
-      );
-    }
-    dynamic data;
-    try {
-      data = jsonDecode(utf8.decode(response.bodyBytes));
-    } catch (_) {
-      throw ApiException('Sunucudan beklenmeyen yanıt alındı.');
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final detail = data is Map ? data['detail'] : null;
-      throw ApiException(
-        detail is String
-            ? detail
-            : 'İşlem tamamlanamadı. Bilgilerinizi kontrol edin.',
-      );
-    }
-    return data;
-  }
-
-  Future<List<CustomerOrder>> getMyOrders() async {
-    final List data = await _request('/api/orders/customer/${currentUser!.id}');
-    return data.map((item) => CustomerOrder.fromJson(item)).toList();
-  }
-
-  Future<CustomerOrder> getOrder(int id) async =>
-      CustomerOrder.fromJson(await _request('/api/orders/$id'));
-  Future<List<PickupSlot>> getPickupSlots(int vendorId) async {
-    final List data = await _request(
-      '/api/vendor-time-slots/vendor/$vendorId?slot_type=pickup',
-    );
-    return data.map((item) => PickupSlot.fromJson(item)).toList();
-  }
-
-  Future<CustomerOrder> createOrder({
+  Future<Order> createOrder({
     required int vendorId,
     required List<int> carpetIds,
-    required Map<String, String> address,
+    required Map<String, String> address, //comes in as a ready-made map, the screen builds it, this functions only sends it
+    String? note,
   }) async {
-    return CustomerOrder.fromJson(
-      await _request(
-        '/api/orders/',
-        method: 'POST',
-        body: {
-          'vendor_id': vendorId,
-          'pickup_address': address,
-          'delivery_address': address,
-          'items': carpetIds.map((id) => {'carpet_id': id}).toList(),
-        },
-      ),
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/orders/'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'vendor_id': vendorId,
+        'customer_note': note,
+        'pickup_address': address, //sends the same map twice
+        'delivery_address': address, //one address for both
+        'items': [
+          for (final id in carpetIds)
+            {
+              'carpet_id': id,
+            }, //build json data instead of widgets, the shape backend expects
+        ],
+      }),
     );
+
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      throw ApiException(data['detail'].toString());
+    }
+    return Order.fromJson(data);
   }
 
-  Future<void> bookPickup(int orderId, int slotId) async {
-    await _request(
-      '/api/appointments/',
-      method: 'POST',
-      body: {
+  Future<List<Order>> getMyOrders() async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/orders/customer/${currentUser!.id}'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Siparisler yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Order.fromJson(item)).toList();
+  }
+
+  Future<Order> getOrder(int orderId) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/orders/$orderId'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Siparis yuklenemedi.');
+    }
+    return Order.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<List<TimeSlot>> getTimeSlots(int vendorId, {String? type}) async {
+    final filter = type == null ? '' : '?slot_type=$type';
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/vendor-time-slots/vendor/$vendorId$filter'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Uygun saatler yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => TimeSlot.fromJson(item)).toList();
+  }
+
+  Future<Appointment> bookAppointment(
+    int orderId,
+    int slotId,
+    String type,
+  ) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/appointments/'),
+      headers: _authHeaders,
+      body: jsonEncode({
         'order_id': orderId,
-        'appointment_type': 'pickup',
+        'appointment_type': type,
         'time_slot_id': slotId,
-      },
+      }),
     );
+
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      throw ApiException(data['detail'].toString());
+    }
+    return Appointment.fromJson(data);
   }
 
-  Future<List<CustomerAppointment>> getAppointments(int orderId) async {
-    final List data = await _request('/api/appointments/order/$orderId');
-    return data.map((item) => CustomerAppointment.fromJson(item)).toList();
+  Future<List<Appointment>> getAppointments(int orderId) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/appointments/order/$orderId'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Randevular yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Appointment.fromJson(item)).toList();
   }
 
-  Future<void> decideAppointment(int id, String status) async {
-    await _request(
-      '/api/appointments/$id/status',
-      method: 'PATCH',
-      body: {'status': status},
+  Future<void> answerAppointment(int appointmentId, bool accept) =>
+      _setAppointmentStatus(appointmentId, accept ? 'confirmed' : 'rejected');
+
+  Future<void> cancelAppointment(int appointmentId) =>
+      _setAppointmentStatus(appointmentId, 'cancelled');
+
+  Future<void> _setAppointmentStatus(int appointmentId, String status) async {
+    final response = await _client.patch(
+      Uri.parse('$baseUrl/api/appointments/$appointmentId/status'),
+      headers: _authHeaders,
+      body: jsonEncode({'status': status}),
     );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      throw ApiException(data['detail'].toString());
+    }
+  }
+
+  Future<List<Quote>> getQuotes(int orderId) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/quotes/order/$orderId'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Fiyat teklifleri yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Quote.fromJson(item)).toList();
+  }
+
+  Future<void> decideQuote(int quoteId, bool accept, {String? reason}) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/quotes/$quoteId/decision'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'decision': accept ? 'accepted' : 'rejected',
+        'reason': ?reason,
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      throw ApiException(data['detail'].toString());
+    }
   }
 }

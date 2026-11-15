@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import 'home_screen.dart';
+import 'register_screen.dart';
 import '../theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -88,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 decoration: const InputDecoration(
                   //gives it a label and borders
                   labelText: 'Telefon Numarasi',
-                  prefixIcon: Icon(Icons.lock_outline),
+                  prefixIcon: Icon(Icons.phone_outlined),
                 ),
               ), // textfield closed
 
@@ -98,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 obscureText: true, //hides the password as the user types
                 decoration: const InputDecoration(
                   labelText: 'Sifre',
-                  prefixIcon: Icon(Icons.phone_outlined),
+                  prefixIcon: Icon(Icons.lock_outline),
                 ),
               ), // textfield closed
 
@@ -117,6 +118,17 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Text('Giris Yap'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _loading
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const RegisterScreen(),
+                        ),
+                      ),
+                child: const Text('Hesabin yok mu? Kayit ol'),
               ),
             ], //children closed
           ),

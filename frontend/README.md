@@ -1,17 +1,26 @@
-# frontend
+# Müşteri uygulaması
 
-A new Flutter project.
+Flutter müşteri uygulaması, demo dalında Selma'nın `85d844a` sürümünü esas alır.
+Sipariş/randevu, kayıt, teklif kararı ve geri teslimat/teslimat saati ekranları
+bu geliştirmeden gelir. Ortak demo kurulumu ve hesaplar için
+[demo rehberine](../docs/demo.md) bakın.
 
-## Getting Started
+Varsayılan backend adresi `http://localhost:8000`'dir. Demo başlatıcısı web
+derlemesini `http://127.0.0.1:8010` adresine bağlar. Farklı bir backend için:
 
-This project is a starting point for a Flutter application.
+```bash
+flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8010
+```
 
-A few resources to get you started if this is your first Flutter project:
+Android emülatöründe bilgisayardaki API'ye bağlanmak için örneğin
+`--dart-define=API_BASE_URL=http://10.0.2.2:8000` kullanın.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+flutter analyze
+flutter test --dart-define=API_BASE_URL=http://127.0.0.1:8010
+flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=http://127.0.0.1:8010
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Müşteri sipariş listesi ve detayı aşağı çekilerek yenilenir; detaydan geri
+dönüldüğünde liste tekrar yüklenir. Firma demo panelinin otomatik yenilemesi
+müşteri ekranlarını otomatik yenilemez.

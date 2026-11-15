@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 class AppColors {
-  static const green = Color.fromARGB(255, 79, 135, 90);
-  static const cream = Color.fromARGB(255, 207, 176, 163);
+  static const green = Color.fromARGB(255, 136, 150, 139);
+  static const cream = Color.fromARGB(255, 232, 215, 208);
   static const card = Color(0xFFFFFBF6);
-  static const sand = Color(0xFFC9A37E);
+  static const sand = Color.fromARGB(255, 205, 181, 156);
   static const border = Color.fromARGB(255, 78, 76, 73);
 }
 

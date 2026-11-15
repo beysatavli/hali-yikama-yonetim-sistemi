@@ -6,9 +6,15 @@ import 'package:frontend/services/api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+http.Response jsonResponse(Object data, {int status = 200}) => http.Response(
+  jsonEncode(data),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
 void main() {
   test(
-    'order submission sends authenticated carpet and address snapshots',
+    'Selma order submission preserves carpets, address and customer note',
     () async {
       final address = {
         'recipient_name': 'Demo Müşteri',
@@ -17,7 +23,7 @@ void main() {
       final service = ApiService(
         client: MockClient((request) async {
           expect(request.method, 'POST');
-          expect(request.url.path, '/api/orders/');
+          expect(request.url, Uri.parse('${ApiService.baseUrl}/api/orders/'));
           expect(request.headers['Authorization'], 'Bearer demo-token');
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           expect(body['vendor_id'], 12);
@@ -27,96 +33,181 @@ void main() {
           ]);
           expect(body['pickup_address'], address);
           expect(body['delivery_address'], address);
-          return http.Response(
-            jsonEncode({
-              'id': 15,
-              'vendor_id': 12,
-              'status': 'pending',
-              'items': [
-                {'declared_name': 'Yün halı'},
-              ],
-            }),
-            201,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
+          expect(body['customer_note'], 'Kapıyı çalın');
+          return jsonResponse({
+            'id': 15,
+            'vendor_id': 12,
+            'status': 'pending',
+            'created_at': '2026-11-15T10:00:00+03:00',
+            'items': [
+              {'id': 1},
+              {'id': 2},
+            ],
+          }, status: 201);
         }),
       )..token = 'demo-token';
       final order = await service.createOrder(
         vendorId: 12,
         carpetIds: [7, 8],
         address: address,
+        note: 'Kapıyı çalın',
       );
+      expect(order, isA<Order>());
       expect(order.id, 15);
-      expect(order.carpets, ['Yün halı']);
-      expect(orderStatusLabel(order.status), 'Talebiniz alındı');
+      expect(order.itemCount, 2);
+      expect(order.statusText, 'Siparis alindi');
     },
   );
 
-  test('full slot returns a recoverable appointment error', () async {
-    final service = ApiService(
-      client: MockClient((request) async {
-        expect(request.url.path, '/api/appointments/');
-        expect(jsonDecode(request.body), {
-          'order_id': 15,
-          'appointment_type': 'pickup',
-          'time_slot_id': 4,
-        });
-        return http.Response(
-          jsonEncode({'detail': 'Saat aralığı doldu.'}),
-          409,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }),
-    );
-    await expectLater(
-      service.bookPickup(15, 4),
-      throwsA(
-        isA<ApiException>().having(
-          (error) => error.message,
-          'message',
-          'Saat aralığı doldu.',
-        ),
-      ),
-    );
-  });
-
   test(
-    'network and invalid server responses produce user-facing errors',
+    'a full pickup slot can be retried on the same existing order',
     () async {
-      for (final client in [
-        MockClient((_) async => throw http.ClientException('offline')),
-        MockClient((_) async => http.Response('<html>error</html>', 502)),
-      ]) {
-        final service = ApiService(client: client);
-        await expectLater(service.getOrder(15), throwsA(isA<ApiException>()));
+      var calls = 0;
+      final service = ApiService(
+        client: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/appointments/');
+          expect(request.headers['Authorization'], 'Bearer demo-token');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['order_id'], 15);
+          expect(body['appointment_type'], 'pickup');
+          calls++;
+          expect(body['time_slot_id'], calls == 1 ? 4 : 5);
+          if (calls == 1) {
+            return jsonResponse({'detail': 'Saat aralığı doldu.'}, status: 409);
+          }
+          return jsonResponse({
+            'id': 9,
+            'time_slot_id': 5,
+            'appointment_type': 'pickup',
+            'status': 'requested',
+            'proposal_source': 'customer',
+          }, status: 201);
+        }),
+      )..token = 'demo-token';
+      await expectLater(
+        service.bookAppointment(15, 4, 'pickup'),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.message,
+            'message',
+            'Saat aralığı doldu.',
+          ),
+        ),
+      );
+      final appointment = await service.bookAppointment(15, 5, 'pickup');
+      expect(appointment.id, 9);
+      expect(appointment.isActive, isTrue);
+      expect(calls, 2);
+    },
+  );
+
+  test(
+    'pickup, delivery and return slot requests preserve type and timezone',
+    () async {
+      for (final type in ['pickup', 'delivery', 'return']) {
+        final service = ApiService(
+          client: MockClient((request) async {
+            expect(request.url.path, '/api/vendor-time-slots/vendor/12');
+            expect(request.url.queryParameters, {'slot_type': type});
+            return jsonResponse([
+              {
+                'id': 4,
+                'slot_type': type,
+                'remaining_capacity': 3,
+                'starts_at': '2026-11-15T10:00:00+03:00',
+                'ends_at': '2026-11-15T12:00:00+03:00',
+              },
+            ]);
+          }),
+        );
+        final slot = (await service.getTimeSlots(12, type: type)).single;
+        expect(slot.slotType, type);
+        expect(slot.startsAt.toUtc().hour, 7);
+        expect(slot.endsAt.difference(slot.startsAt), const Duration(hours: 2));
       }
     },
   );
 
   test(
-    'slot timestamps keep timezone and terminal appointments permit retry',
-    () {
-      final slot = PickupSlot.fromJson({
-        'id': 4,
-        'starts_at': '2026-11-15T10:00:00+03:00',
-        'ends_at': '2026-11-15T12:00:00+03:00',
-      });
-      expect(slot.endsAt.difference(slot.startsAt), const Duration(hours: 2));
-      expect(slot.startsAt.toUtc().hour, 7);
-      for (final status in [
-        'requested',
-        'confirmed',
-        'completed',
-        'cancelled',
-        'rejected',
-      ]) {
-        final appointment = CustomerAppointment.fromJson({
-          'id': 1,
-          'status': status,
-          'proposal_source': 'customer',
-        });
-        expect(appointment.isOpen, !['cancelled', 'rejected'].contains(status));
-      }
+    'vendor proposal decisions and cancellation use appointment status API',
+    () async {
+      final statuses = <String>[];
+      final service = ApiService(
+        client: MockClient((request) async {
+          expect(request.method, 'PATCH');
+          expect(request.url.path, '/api/appointments/9/status');
+          expect(request.headers['Authorization'], 'Bearer demo-token');
+          statuses.add(jsonDecode(request.body)['status'] as String);
+          return jsonResponse({});
+        }),
+      )..token = 'demo-token';
+      await service.answerAppointment(9, true);
+      await service.answerAppointment(9, false);
+      await service.cancelAppointment(9);
+      expect(statuses, ['confirmed', 'rejected', 'cancelled']);
+    },
+  );
+
+  test(
+    'final quote approval and rejection preserve the optional reason',
+    () async {
+      final decisions = <Map<String, dynamic>>[];
+      final service = ApiService(
+        client: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/quotes/3/decision');
+          expect(request.headers['Authorization'], 'Bearer demo-token');
+          decisions.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return jsonResponse({});
+        }),
+      )..token = 'demo-token';
+      await service.decideQuote(3, true);
+      await service.decideQuote(3, false, reason: 'Bütçemi aşıyor');
+      expect(decisions, [
+        {'decision': 'accepted'},
+        {'decision': 'rejected', 'reason': 'Bütçemi aşıyor'},
+      ]);
+    },
+  );
+
+  test(
+    'registration and login use the configured API and retain the session',
+    () async {
+      final paths = <String>[];
+      final service = ApiService(
+        client: MockClient((request) async {
+          expect(request.url.origin, Uri.parse(ApiService.baseUrl).origin);
+          paths.add(request.url.path);
+          if (request.url.path == '/api/users/') {
+            expect(jsonDecode(request.body)['full_name'], 'Demo Müşteri');
+            return jsonResponse({});
+          }
+          expect(request.url.path, '/api/auth/login');
+          return jsonResponse({
+            'access_token': 'new-token',
+            'user': {
+              'id': 7,
+              'full_name': 'Demo Müşteri',
+              'phone_number': '5552000001',
+              'roles': ['customer'],
+            },
+          });
+        }),
+      );
+      await service.register(
+        fullName: 'Demo Müşteri',
+        phoneNumber: '5552000001',
+        password: 'test-password',
+      );
+      final user = await service.login('5552000001', 'test-password');
+      expect(paths, ['/api/users/', '/api/auth/login']);
+      expect(user.id, 7);
+      expect(service.currentUser, same(user));
+      expect(service.token, 'new-token');
+      service.logout();
+      expect(service.token, isNull);
+      expect(service.currentUser, isNull);
     },
   );
 }

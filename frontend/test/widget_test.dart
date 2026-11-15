@@ -5,6 +5,11 @@ import 'package:frontend/screens/vendor_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/models/carpet.dart';
 import 'package:frontend/screens/carpet_form_screen.dart';
+import 'package:frontend/models/order.dart';
+import 'package:frontend/models/appointment.dart';
+import 'package:frontend/widgets/slot_picker.dart';
+import 'package:frontend/models/quote.dart';
+import 'package:frontend/screens/register_screen.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -45,8 +50,10 @@ void main() {
     );
 
     expect(find.text('02161112233'), findsOneWidget);
-    expect(find.text('Minimum siparis: 300 TL'), findsOneWidget);
-    expect(find.text('Tahmini teslim: 3 gun'), findsOneWidget);
+    expect(find.text('300 TL'), findsOneWidget);
+    expect(find.text('Min. siparis'), findsOneWidget);
+    expect(find.text('3 gun'), findsOneWidget);
+    expect(find.text('Tahmini teslim'), findsOneWidget);
   });
 
   test('Carpet.fromJson handles a carpet without sizes', () {
@@ -75,5 +82,129 @@ void main() {
     await tester.pump();
 
     expect(find.text('Alan: 7.00 m²'), findsOneWidget);
+  });
+
+  test('Order.fromJson counts items and translates the status', () {
+    final order = Order.fromJson({
+      'id': 1,
+      'vendor_id': 2,
+      'status': 'pending',
+      'created_at': '2026-11-10T14:30:00',
+      'items': [
+        {'id': 1},
+        {'id': 2},
+      ],
+    });
+
+    expect(order.itemCount, 2);
+    expect(order.statusText, 'Siparis alindi');
+    expect(order.dateText, '10-11-2026 14:30');
+  });
+
+  test('PickupSlot shows a readable day and hour', () {
+    final slot = TimeSlot(
+      id: 1,
+      slotType: 'pickup',
+      startsAt: DateTime(2026, 11, 16, 10, 0),
+      endsAt: DateTime(2026, 11, 16, 12, 0),
+      remainingCapacity: 3,
+    );
+
+    expect(slot.dayText, '16 Kas Pzt');
+    expect(slot.hourText, '10:00-12:00');
+  });
+
+  testWidgets('tapping a slot reports its id', (WidgetTester tester) async {
+    int? picked;
+    final slot = TimeSlot(
+      id: 7,
+      slotType: 'pickup',
+      startsAt: DateTime(2026, 11, 16, 10, 0),
+      endsAt: DateTime(2026, 11, 16, 12, 0),
+      remainingCapacity: 3,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SlotPicker(
+            slots: [slot],
+            selectedId: null,
+            onSelected: (id) => picked = id,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(ChoiceChip));
+
+    expect(picked, 7);
+  });
+
+  test('cancelled appointment is old history', () {
+    final appointment = Appointment.fromJson({
+      'id': 3,
+      'time_slot_id': 7,
+      'appointment_type': 'pickup',
+      'status': 'cancelled',
+      'proposal_source': 'vendor',
+    });
+
+    expect(appointment.isActive, false);
+    expect(appointment.statusText, 'Iptal edildi');
+    expect(appointment.sourceText, 'Firma onerisi');
+  });
+
+  test('quote reads items, total and decision', () {
+    final quote = Quote.fromJson({
+      'id': 1,
+      'quote_type': 'final',
+      'status': 'sent',
+      'note': null,
+      'total_amount': 1018.0,
+      'decision': null,
+      'items': [
+        {
+          'description': 'Salon halisi yikama',
+          'pricing_unit': 'per_sqm',
+          'quantity': 6.2,
+          'unit_price': 140.0,
+          'line_total': 868.0,
+        },
+        {
+          'description': 'Leke cikarma',
+          'pricing_unit': 'per_stain',
+          'quantity': 1.0,
+          'unit_price': 150.0,
+          'line_total': 150.0,
+        },
+      ],
+    });
+
+    expect(quote.isSentFinal, true);
+    expect(quote.decision, null);
+    expect(quote.items[0].amountText, '6.2 m² x 140 TL');
+    expect(formatPrice(quote.totalAmount), '1018 TL');
+    expect(formatPrice(778.1), '778.10 TL');
+  });
+  testWidgets('register form checks the fields', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+
+    await tester.tap(find.text('Kayit Ol'));
+    await tester.pump();
+    expect(find.text('Ad soyad en az 2 harf olmali.'), findsOneWidget);
+    expect(find.text('Gecerli bir telefon numarasi girin.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(3), 'gizli123');
+    await tester.enterText(find.byType(TextFormField).at(4), 'gizli124');
+    await tester.tap(find.text('Kayit Ol'));
+    await tester.pump();
+    expect(find.text('Sifreler ayni degil.'), findsOneWidget);
+  });
+
+  test('order status decides which appointment can be booked', () {
+    expect(bookingTypeFor('pending'), 'pickup');
+    expect(bookingTypeFor('price_rejected'), 'return');
+    expect(bookingTypeFor('ready_for_delivery'), 'delivery');
+    expect(bookingTypeFor('washing'), null);
   });
 }

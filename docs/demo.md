@@ -56,9 +56,10 @@ göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
 
 ## Beş dakikalık gösterim
 
-1. Müşteri ekranında giriş yapın, Moda Halı Bakım → **Sipariş oluştur**.
+1. Müşteri ekranında giriş yapın, Moda Halı Bakım → **Siparis Ver**.
 2. Halıyı, uygun alım saatini ve kurgusal açık adresi seçip talebi gönderin.
-   Sipariş detayında **Firma onayı bekleniyor** görünür. Saat kaydı başarısız olursa
+   Firma detayından geri dönüp **Siparislerim** sekmesinde yeni siparişi açın;
+   detayda **Firma onayi bekleniyor** görünür. Saat kaydı başarısız olursa
    aynı sipariş detayından tekrar saat seçilir; ikinci sipariş açılması gerekmez.
 3. Ayrı sekmede firma sahibiyle giriş yapın. **Randevular → Onayla**. Randevu
    onaylanır, sipariş alıma planlanır. İkinci işlem hata verirse Sipariş Yönetimi'ndeki
@@ -67,8 +68,10 @@ göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
    gerçek kayıtlardır; pasifleştirme ve yeni kayıt ekleme de API'ye gider.
 5. Yeni bir sekmede firma adresine kurye hesabıyla giriş yapın. **Alım Görevlerim →
    Alımı başlat → Halıları teslim aldım**. Kurye yalnızca kendi görevlerini görür.
-6. Müşteri sipariş detayında **Halılarınız teslim alındı** görünür. Ekranlar sekiz
-   saniyede bir yenilenir; Yenile düğmesiyle hemen kontrol edilebilir.
+6. Müşteri sipariş listesine dönüp siparişi yeniden açın; **Halilar teslim alindi**
+   görünür. Müşteri liste/detay ekranları aşağı çekilerek de yenilenebilir.
+   Firma/kurye ekranları sekiz saniyede bir yenilenir; **Yenile** ile hemen
+   kontrol edilebilir.
 
 Firma oturumları sekme bazlıdır; firma ve kurye aynı anda açık kalabilir.
 Yeni görev verilen personel tekrar giriş yapmalıdır.
@@ -92,8 +95,13 @@ korunur. Ayrı ve yetkili `POST /api/transport-tasks/{id}/complete-pickup` bu ik
 tek transaction'da günceller. `GET /api/transport-tasks/{id}/context`, yetkili firma
 personeline veya atanmış kuryeye görev adresi ve randevu bağlamını sağlar.
 
-Bu sürümün gösterimi alımda biter. Gerçek ödeme, AI/fotoğraf analizi, FCM, tüm admin
-ekranları, tesis/yıkama/son teslimat arayüzleri sonraki iş paketleridir. Önceki React
+Bu sürümün gösterimi alımda biter. Müşteri uygulaması Selma'nın kayıt, randevu
+geçmişi/iptali, firma önerisini onaylama/reddetme, kesin teklif kararı ve
+geri teslimat/teslimat saati seçme ekranlarını da içerir. Kesin teklif ekranı
+backend'de gönderilmiş kesin teklif bulunduğunda açılır; firma demo menüsünde
+fiziksel kontrol/teklif hazırlama ekranı henüz yoktur. Gerçek ödeme, AI/fotoğraf
+analizi, FCM, tüm admin ekranları ve firma tesis/yıkama/son teslimat arayüzleri
+sonraki iş paketleridir. Önceki React
 prototip bileşenleri kaynakta korunur; canlı demo menüsü gerçek API akışını açar.
 Firma listeleri küçük demo verisi içindir; çok sayfalı operasyon arayüzü sonraki sürüme aittir.
 
@@ -122,6 +130,20 @@ Firma paneli: `cd firma-panel` ardından `npm run lint`, `npm run build`.
 Admin prototipi: `cd admin-panel` ardından `npm ci`, `npm run build`.
 Tarayıcıda yukarıdaki altı adım ayrıca elle doğrulanmalıdır.
 
+15 Kasım 2026 Selma entegrasyonu doğrulaması:
+
+- Flutter analizi temiz; demo API adresiyle **18 test** ve yerel kaynaklarla
+  release web build başarılı.
+- Selma'nın 12 ekran/model testi korundu; 6 HTTP sözleşme testi sipariş/not/adres,
+  aynı siparişe yeniden saat talebi, alım/teslimat/geri teslimat saatleri,
+  randevu kararı/iptali, teklif kararı ve kayıt/girişi kontrol eder.
+- Chrome'da müşteri formundan sipariş **#3** açıldı; firma onayı/kurye/araç ataması,
+  ayrı kurye oturumunda alım ve müşterinin sipariş detayında `picked_up`
+  karşılığı **Halilar teslim alindi** gözlemlendi.
+- `python3 scripts/demo_smoke.py`, ayrı kurgusal sipariş **#4** ile başarılı.
+  Kayıtlar demo veritabanında korundu. Teklif kararı için bu doğrulamada
+  gerçek tarayıcı/ödeme akışı çalıştırılmadı; istemci HTTP sözleşmesi test edildi.
+
 ## Ekip incelemesi
 
 Takip: [Issue #29](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/29).
@@ -129,3 +151,10 @@ Takip: [Issue #29](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/iss
 #28, firma/admin #22 ve müşteri #23 çalışmalarını merge commit'leriyle alır; kaynak
 dalların commit geçmişleri korunur. `develop` hedefli demo PR'ı ekip incelemesine
 açılır. Bu demo hazırlığında diğer PR ve Issue durumları değiştirilmez.
+
+Selma'nın [PR #30 incelemesi](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/30#pullrequestreview-5907155609)
+doğrultusunda `selma/85d844a` demo dalına birleştirildi. Müşteri modelleri,
+ekranları, widget'ları ve mevcut ekran testlerinde Selma'nın sürümü esas alındı.
+Eski demo `CustomerOrder`/sipariş ekranları kaldırıldı. API servisinde demo için
+`--dart-define=API_BASE_URL=...` ve HTTP test desteği korundu; web başlığı/dili
+uyarlandı. Kaynak `selma` dalında değişiklik yapılmadı.

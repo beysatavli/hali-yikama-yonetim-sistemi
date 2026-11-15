@@ -1,0 +1,413 @@
+import 'package:flutter/material.dart';
+
+import '../models/appointment.dart';
+import '../models/order.dart';
+import '../models/quote.dart';
+import '../services/api_service.dart';
+import '../theme.dart';
+import '../widgets/quote_card.dart';
+import '../widgets/slot_picker.dart';
+
+class OrderDetailScreen extends StatefulWidget {
+  final Order order;
+
+  const OrderDetailScreen({super.key, required this.order});
+
+  @override
+  State<OrderDetailScreen> createState() => _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  late Order _order;
+  List<Appointment> _appointments = [];
+  List<TimeSlot> _slots = [];
+  List<Quote> _quotes = [];
+  int? _selectedSlotId;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = widget.order;
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final order = await api.getOrder(_order.id);
+      final appointments = await api.getAppointments(_order.id);
+      final slots = await api.getTimeSlots(_order.vendorId);
+      final quotes = await api.getQuotes(_order.id);
+      if (mounted) {
+        setState(() {
+          _order = order;
+          _appointments = appointments;
+          _slots = slots;
+          _quotes = quotes;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Bilgiler yuklenemedi.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Appointment? get _activeAppointment {
+    for (final appointment in _appointments) {
+      if (appointment.isActive && appointment.appointmentType == _bookingType) {
+        return appointment;
+      }
+    }
+    return null;
+  }
+
+  Quote? get _quote {
+    for (final quote in _quotes) {
+      if (quote.isSentFinal) return quote;
+    }
+    return null;
+  }
+
+  List<Appointment> get _pastAppointments =>
+      _appointments.where((a) => a != _activeAppointment).toList();
+
+  String? get _bookingType => bookingTypeFor(_order.status);
+
+  String _slotText(int slotId) {
+    for (final slot in _slots) {
+      if (slot.id == slotId) return '${slot.dayText}  ${slot.hourText}';
+    }
+    return 'Secilen saat';
+  }
+
+  Future<void> _doAction(Future<void> Function() action, String message) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      await action();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      _selectedSlotId = null;
+      await _load();
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = 'Sunucuya baglanilamadi.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirmCancel(Appointment appointment) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Randevu iptal edilsin mi?'),
+        content: Text(_slotText(appointment.timeSlotId)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgec'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Iptal Et'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) {
+      await _doAction(
+        () => api.cancelAppointment(appointment.id),
+        'Randevunuz iptal edildi.',
+      );
+    }
+  }
+
+  Future<void> _acceptQuote(Quote quote) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Fiyati onayliyor musunuz?'),
+        content: Text(
+          'Toplam: ${formatPrice(quote.totalAmount)}\n'
+          'Onaydan sonra odeme adimina gecilir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgec'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Onayla'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) {
+      await _doAction(
+        () => api.decideQuote(quote.id, true),
+        'Fiyat onaylandi.',
+      );
+    }
+  }
+
+  Future<void> _rejectQuote(Quote quote) async {
+    var reason = '';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Fiyati reddet'),
+        content: TextField(
+          decoration: const InputDecoration(labelText: 'Neden? (istege bagli)'),
+          maxLines: 2,
+          onChanged: (value) => reason = value,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgec'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Reddet'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) {
+      final text = reason.trim();
+      await _doAction(
+        () => api.decideQuote(
+          quote.id,
+          false,
+          reason: text.isEmpty ? null : text,
+        ),
+        'Fiyat reddedildi. Firma size donus yapacak.',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Siparis #${_order.id}')),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            _buildHeader(),
+            if (_quote != null) ...[
+              const SizedBox(height: 16),
+              QuoteCard(
+                quote: _quote!,
+                canDecide: _order.status == 'awaiting_price_approval',
+                busy: _busy,
+                onAccept: () => _acceptQuote(_quote!),
+                onReject: () => _rejectQuote(_quote!),
+              ),
+            ],
+            const SizedBox(height: 24),
+            Text(
+              _bookingType == null
+                  ? 'Randevu'
+                  : '${appointmentTypeNames[_bookingType]} Randevusu',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: AppColors.green,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else
+              _buildAppointmentSection(),
+
+            if (!_loading && _pastAppointments.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              const Text(
+                'Onceki Randevular',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              for (final old in _pastAppointments)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.history),
+                  title: Text(_slotText(old.timeSlotId)),
+                  subtitle: Text(
+                    '${old.typeText}  •  ${old.statusText}  •  ${old.sourceText}',
+                  ),
+                ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: const TextStyle(color: Colors.red)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.green,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Durum', style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 4),
+          Text(
+            _order.statusText,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '${_order.itemCount} hali  •  ${_order.dateText}',
+            style: const TextStyle(color: Colors.white70),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppointmentSection() {
+    final type = _bookingType;
+    if (type == null) {
+      return const Text('Bu asamada randevu gerekmiyor.');
+    }
+
+    final appointment = _activeAppointment;
+
+    if (appointment == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Henuz onayli bir randevu yok. Bir saat secin:'),
+          const SizedBox(height: 12),
+          SlotPicker(
+            slots: _slots.where((slot) => slot.slotType == type).toList(),
+            selectedId: _selectedSlotId,
+            onSelected: (id) => setState(() => _selectedSlotId = id),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _busy || _selectedSlotId == null
+                ? null
+                : () => _doAction(
+                    () =>
+                        api.bookAppointment(_order.id, _selectedSlotId!, type),
+                    'Saat talebiniz firmaya iletildi.',
+                  ),
+            child: const Text('Randevu Talep Et'),
+          ),
+        ],
+      );
+    }
+
+    if (appointment.isVendorProposal) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Firma yeni bir saat onerdi',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 4),
+              Text(_slotText(appointment.timeSlotId)),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _doAction(
+                              () =>
+                                  api.answerAppointment(appointment.id, false),
+                              'Oneriyi reddettiniz.',
+                            ),
+                      child: const Text('Reddet'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _doAction(
+                              () => api.answerAppointment(appointment.id, true),
+                              'Randevu onaylandi.',
+                            ),
+                      child: const Text('Onayla'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final confirmed = appointment.status == 'confirmed';
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            leading: Icon(
+              confirmed ? Icons.check_circle : Icons.hourglass_top,
+              color: AppColors.green,
+            ),
+            title: Text(
+              confirmed ? 'Randevunuz onaylandi' : 'Firma onayi bekleniyor',
+            ),
+            subtitle: Text(_slotText(appointment.timeSlotId)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8, bottom: 8),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _busy ? null : () => _confirmCancel(appointment),
+                icon: const Icon(Icons.close),
+                label: const Text('Randevuyu iptal et'),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
