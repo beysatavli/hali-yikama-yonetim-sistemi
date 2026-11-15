@@ -1,0 +1,111 @@
+# 2 Aralık 2026 teslim planı
+
+15 Kasım 2026 değerlendirmesi. Kaynak: `Akilli_Hali_Yikama_Hizmet_Platformu_Proje_Taslagi.docx`.
+Beyza'nın belirttiği teslim ölçütüne göre Word dosyasındaki bütün kapsam zorunludur.
+Bu plan özellikleri kapsam dışına çıkarmaz. Aşağıdaki tarihler önerilen ekip hedefleridir;
+günlük çalışma kapasitesi ve dış servis erişimleri bilinmediği için teslim garantisi değildir.
+
+## Mevcut durum
+
+- `demo/0.1` / `aedabe9`: Selma'nın müşteri uygulaması, firma/kurye paneli ve
+  SQL 01–40 ile gerçek alım akışı. Tarayıcıda müşteri → firma → kurye → müşteride
+  güncel durum gözlemlendi; smoke kontrolü başarılı.
+- Bu demoda Flutter analiz/build başarılı ve 18 Flutter testi geçti. Aynı
+  backend'in önceki PostgreSQL doğrulamasında 285 test geçti.
+- Yerel `beyza` / `6d5d912`: SQL 01–44 sözleşmesi, görev/randevu tamamlama ve
+  görev geçmişi dahil birleşik backend; 290 test geçti. Uzak `beyza` dalının
+  6 commit ilerisinde. Bu sayılar farklı dallara aittir; toplanamaz.
+- Demo hâlâ SQL 01–40 kullanıyor; Gamze'nin 41–44 değişiklikleri ve yerel
+  `beyza` uyarlaması ortak sunum sürümüne alınmalı.
+- Fiziksel kontrol/teklif API'leri ve müşterinin teklif ekranları bulunuyor;
+  firma demo menüsü fiziksel kontrol ve teklif hazırlamayı henüz sunmuyor.
+- Ödeme, fotoğraf/AI, genel bildirim, değerlendirme/şikâyet ve finans modülleri
+  uçtan uca hazır değil. Admin panelindeki örnek veriler gerçek entegrasyon değildir.
+- SQL tablosu, durum enum'u veya tasarım ekranının bulunması bir gereksinimin
+  tamamlandığı kabul edilmez. Çalışan işlem ve doğrulama kanıtı gerekir.
+
+## Word kapsamının çalışma paketleri
+
+Bu tablo ilk envanterdir. Her satırdaki alt maddeler ayrı kabul maddelerine
+ayrılmalı; özellikle 26, 27 ve 29 tek bir görev olarak kapatılmamalıdır.
+
+| Word maddeleri | Çalışma paketi | Gözlenen durum | Tamamlanması gerekenler |
+| --- | --- | --- | --- |
+| 1, 2, 30 | Üç kullanıcı yüzeyi, roller, güvenlik | Kısmi | Bütün rollerin gerçek işlemleri, admin oturumu, izin/veri koruma tasarımı ve kritik kayıt bütünlüğü |
+| 3 | Firma keşfi ve karşılaştırma | Temel liste/tarife var | İlçe/hizmet bölgesi, puan, süre, müsaitlik ve diğer karşılaştırma/filtre ölçütleri |
+| 4, 6, 25 | Dijital halı kartı ve pasaport | Manuel halı/m² ve müşteri halı listesi var | Fotoğraf, servis/ödeme/işlem geçmişi, tekrar sipariş ve bakım hatırlatmaları |
+| 5, 29 | AI ve akıllı sistemler | Uygulama entegrasyonu yok | Tür/leke/bölge/kondisyon ön analizi, ölçü tahmini, güven/kullanıcı düzeltmesi, akıllı firma önerisi, talep tahmini ve rota optimizasyonu |
+| 7, 8, 9, 10, 26.2 | Leke, ek hizmet, koşullar ve ön fiyat | Backend temeli var | Müşteri/firma ekranları, leke fotoğrafı/bölgesi, manuel tür, birimlere göre fiyat, servis ücretleri ve tarihli koşul kabulü |
+| 11, 12, 26.3 | Randevu, adresten alım, personel/araç | Alım senaryosu doğrulandı | Firma alternatif saat arayüzü, adet kontrolünün kaydı, tam kapasite/rota kapsamı ve sonraki lojistik adımları |
+| 13, 14, 15, 16 | Tesis kontrolü, revizyon, mutabakat ve kanıt | API ve müşteri teklif ekranı var | Firma kontrol/teklif ekranı, leke/hasar/fotoğraf bağları, tek kontrol sürümü, kabul edilmiş kanıtın korunması ve genel işlem geçmişi |
+| 17, 26.4, 31 | Ödeme, komisyon, hakediş ve gelir modeli | SQL ve örnek ekranlar var | Sağlayıcı entegrasyonu, doğrulanmış sonuç, tekrar bildirim/başarısız ödeme/iade, finans raporları; abonelik, öne çıkarma, SaaS ve kurumsal kapsamın kabul maddeleri |
+| 18, 19, 20, 21, 26.1 | QR, yıkama, kalite ve fotoğraf | Takip UUID'si/durum kodları var | QR üretme/okutma, halı bazlı operasyon kayıtları, kalite kontrol ve yeniden işlem, öncesi/sonrası fotoğraf |
+| 15.2, 22, 23 | Teslimat, geri teslimat ve bildirim | Randevu/görev temeli ve müşteri saat ekranı var | Firma/kurye teslimat akışı, teslim doğrulaması, ret sonrası işleme alınmadan geri teslimat ve olay bildirimleri |
+| 24, 27, 28 | Değerlendirme, admin ve uyuşmazlık | Admin prototip ekranları var | Tamamlanan siparişe bağlı yorum/puan, firma cevabı, moderasyon, şikâyet zaman çizelgesi, evrak, içerik, kampanya ve parametrelerin gerçek API bağlantıları |
+| 32 | İki tam sipariş yaşam döngüsü | Alıma kadar gerçek gösterim var | Kabul → ödeme → işlem → teslim ve ret → işlem uygulanmadan geri teslim senaryolarının tamamı |
+| 33, 34, 35 | Mimari, ayırt edici özellikler ve sunum | Taslak, ER ve bazı UML çıktıları var | Çalışan sürümle tutarlı mimari/UML, her iddia için kanıt, bireysel katkılar ve sunum anlatımı |
+
+## İlk teknik adım
+
+Ortak entegrasyon tabanını tamamlayıp firma tesis kontrolü ve kesin teklif
+akışını açmak. Yeni işlere bu tabandan ayrı feature dallarıyla devam etmek.
+
+1. Gamze'nin SQL 41–44 değişikliklerini ve yerel `beyza` uyarlamasını demo
+   entegrasyonuna almak; mevcut alım `context` / `complete-pickup` uçlarını korumak.
+2. SQL 01–44 üzerinde eski alım senaryosu, görev/randevu tamamlama, iptal ve
+   geçmiş regresyonlarını birlikte çalıştırmak. Mevcut veritabanını sıfırlamamak.
+3. İncelemeleri ve bağımlı PR'ların tabanlarını ekipçe netleştirip ortak
+   `develop` sürümünü oluşturmak. Kaynak katkı geçmişlerini korumak.
+4. Firma panelinde tesise kabul → fiziksel kontrol → kesin teklif hazırlama/
+   gönderme; müşteride kabul/ret akışını gerçek verilerle tamamlamak.
+5. Fotoğraf/kanıt, ödeme ve audit sözleşmelerini bu akışla birlikte tanımlamak;
+   kabul/ödeme olmadan yıkamaya geçişi açmamak.
+
+## Takvim
+
+Bugün ile sunum arasında 17 gün var. Son işlev hedefi 27 Kasım; 28 Kasım–1 Aralık
+test, düzeltme, kurulum ve prova için ayrılmalı. Bu takvim bütün ekibin eşzamanlı
+çalışmasını gerektirir ve mevcut açık kapsam nedeniyle yüksek risklidir.
+
+| Tarih | Ortak hedef ve kontrol noktası |
+| --- | --- |
+| 15–16 Kasım | Word'ün bütün alt maddelerini iş/sorumlu/kabul testi/kanıt/dal alanlarıyla listelemek. Ortak SQL/backend tabanını tamamlamak. Ödeme ve AI servis erişimlerini başlatmak. |
+| 17–20 Kasım | Tesis kontrolü, fotoğraf/kanıt, kesin teklif ve müşteri kararı çalışmalı; ödeme entegrasyonu ilerlemeli. AI, müşteri ek ekranları ve admin işleri aynı tarihlerde paralel yürümeli. |
+| 21–24 Kasım | Ödeme → yıkama → kalite → teslimat ve ret → geri teslimat akışlarını tamamlamak. QR, bildirim ve öncesi/sonrası fotoğraf bağlantılarını entegre etmek. |
+| 25–27 Kasım | AI/öneri/tahmin/rota, firma karşılaştırma, pasaport, yorum/şikâyet, admin/finans/kampanya ve kalan Word alt maddelerinin kabul kanıtlarını tamamlamak. Bu işler daha önce başlamış olmalı. |
+| 28–30 Kasım | Temiz kurulum, gerçek mobil hedef, yetki/ödeme/iptal/çakışma regresyonları, hata düzeltmeleri; UML/ER, katkı belgeleri ve sunum. |
+| 1 Aralık | Sunum bilgisayarında tam prova, sürüm etiketi, yedek kurulum ve demo videosu. Yeni özellik eklememek. |
+| 2 Aralık | Doğrulanan sürümle sunum. |
+
+## Sorumluluk önerisi
+
+Bu dağılım ekip değerlendirmesine sunulan öneridir; çalışma kapasitesi ve servis
+sorumlulukları ortak GitHub takip kaydında netleştirilmelidir.
+
+- Beyza: backend iş akışları, ödeme/entegrasyon, uçtan uca doğrulama ve ortak sürüm.
+- Gamze: SQL değişiklikleri, kanıt/audit/finans veri modeli, veri bütünlüğü ve
+  PostgreSQL regresyonları. Backend iş yükünün paylaşımı ayrıca belirlenmeli.
+- Melike: firma tesis/teklif/operasyon ekranları, gerçek admin bağlantıları,
+  finans/şikâyet/kampanya arayüzleri.
+- Selma: fotoğraf/AI müşteri akışı, ödeme/QR/bildirim, teslimat/yorum/pasaport,
+  mobil cihaz doğrulaması.
+- AI ve öneri/tahmin/rota servisleri için ayrıca açık bir uygulama sorumlusu
+  belirlemek gerekiyor; bunları otomatik olarak tamamlanmış veya tek kişinin
+  boş zamanında yapılacak iş saymamak gerekir.
+
+## Tamamlanma ölçütü ve erken risk kontrolü
+
+Bir madde; ekranı, yetkili API'si, kalıcı verisi, hata yolu ve kabul kanıtı
+birlikte mevcut olduğunda tamamlanır. İş modeli/mimari gibi açıklama maddeleri
+belge ve sunum kanıtıyla eşleştirilir; çalışan işlev gerektiren alt maddeler
+yalnızca anlatımla kapatılmaz.
+
+İki ana senaryo ve ödeme başarısızlığı/yeniden deneme, teklif reddi, yetkisiz
+erişim, randevu çakışması ve yeniden kurulum ayrıca gösterilebilir olmalı.
+Ödeme test ortamı gerçek para alındığı anlamına gelmez; test ortamının kabulü
+teslim ölçütünde netleştirilmelidir. AI çıktıları gerçek analizden gelmeli;
+çıktı uydurulmamalı ve nihai fiziksel kontrolün yerine geçirilmemelidir.
+
+20 Kasım kontrolünde çekirdek akış, dış servis erişimleri veya paralel modüller
+hedefin gerisindeyse ekip kapasitesi ve öğretim üyesiyle teslim beklentisi hemen
+değerlendirilmeli. Zorunlu maddeler sessizce kapsam dışına çıkarılmamalıdır.
