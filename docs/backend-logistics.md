@@ -4,8 +4,9 @@
 SQL 01–44 sözleşmesini esas alır. Backend'in mevcut kullanıcı, firma, sipariş,
 fiziksel kontrol ve teklif API'lerine taşıma görevi ve salt okunur durum geçmişi sağlar.
 
-Randevu ve saat aralığı API'leri sonraki #25 geliştirmesinde eklendi;
-güncel istemci sözleşmesi [randevu rehberindedir](appointments.md).
+Randevu/saat aralığı ve personel/araç API'leri `beyza` dalında birlikte çalışır.
+İstemci sözleşmeleri [randevu](appointments.md) ve [kaynak yönetimi](vendor-resources.md)
+rehberlerindedir.
 
 ## Gamze'nin ekledikleri
 
@@ -45,9 +46,9 @@ SMS/QR/imza doğrulaması ayrı bir geliştirmedir.
 
 `gamze` dalındaki 01–35 SQL adımları kurulmuş olmalıdır. Yeni ORM modelleri
 `vehicles`, `vendor_time_slots`, `appointments` ve `transport_tasks` alanlarını
-SQL ile eşler. Taşıma modülü mevcut kaynakları kullanır; randevu ve saat aralığı
-yönetimi #25'teki [randevu API'siyle](appointments.md) sağlanır. Araç ve personelin
-tam oluşturma/güncelleme API'leri ayrı geliştirmelerdir.
+SQL ile eşler. Randevu ve saat aralığı yönetimi [randevu API'siyle](appointments.md),
+personel ve araç yönetimi [kaynak API'siyle](vendor-resources.md) sağlanır.
+Bu beyza dalı iki modülü de içerir.
 
 Mevcut veritabanının yedeği alındıktan sonra eksik adımları kontrol edin:
 
@@ -176,7 +177,7 @@ olan bağlantıyı ayrı bir ortam değişkeniyle verin:
 git fetch origin
 cd backend
 TEST_POSTGRES_ADMIN_URL=postgresql://TEST_USER@localhost:TEST_PORT/postgres \
-  ../.venv/bin/python -m pytest tests/test_transport_postgresql.py -q
+  ../.venv/bin/python -m pytest -q --tb=short
 ```
 
 Bu testler `DATABASE_URL` kullanmaz. Her çalışmada benzersiz bir test veritabanı
@@ -191,10 +192,18 @@ SQLite testleri geçmiş okuma/yetki/paginasyonunu kontrol eder; SQL tetikleyici
 kanıtı PostgreSQL testlerinden gelir.
 Ortam değişkeni yoksa bu testler atlanır.
 
-15 Kasım 2026 doğrulaması: ayrı PostgreSQL 16 kümesi ve SQL 01–44 ile
-tam backend paketi **147 passed, 1 warning**. Uyarı mevcut Starlette/httpx
+15 Kasım 2026 birleşik doğrulaması: ayrı PostgreSQL 16 kümesi ve SQL 01–44 ile
+tam backend paketi **271 passed, 1 warning**. Uyarı mevcut Starlette/httpx
 deprecation uyarısıdır. Uygulamanın `.env` dosyası ve mevcut veritabanı
 değiştirilmedi; geçici test sunucusu koşu sonunda durduruldu.
+
+`test_backend_workflow_postgresql.py`, gerçek HTTP çağrılarıyla kullanıcı kaydı,
+kurye üyeliği/girişi, araç oluşturma, müşteri talebi, karşı taraf onayı, görev
+atama/başlatma/tamamlama ve randevunun müşteriye `completed` görünmesini doğrular.
+Geçmişte her geçişin bir kez kaydedilmesi, açık görev varken kurye rolünün
+kaldırılamaması ve rol kaldırıldıktan sonra eski token'ın geçmişe erişememesi de
+aynı senaryodadır. Sipariş/ödeme durumu değişmez. Randevu iptali testinde servis
+ve SQL 42'nin geçmiş kaydını çoğaltmadığı ayrıca kontrol edilir.
 
 ## GitHub takibi
 
@@ -203,10 +212,9 @@ değiştirilmedi; geçici test sunucusu koşu sonunda durduruldu.
 - [Backend PR #1](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/1):
   `beyza → develop` backend değişiklikleri.
 - [#25 — Randevu oluşturma ve karşılıklı onay akışı](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/25):
-  `feat/appointments-approval` dalında PR #26 ile uygulanmış, inceleme bekliyor;
-  henüz bu `beyza` dalına birleştirilmedi.
+  PR #26 kaynağı `f998705`, commit geçmişi korunarak yerel `beyza` dalına birleştirildi.
 - [#27 / PR #28 — Personel ve araç yönetimi](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/28):
-  ayrı iş dalında hazır; henüz bu `beyza` dalına birleştirilmedi.
+  kaynak `570efa0`, commit geçmişi korunarak yerel `beyza` dalına birleştirildi.
 - [#17 — SQL–backend sözleşmesi](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/17)
   ve [#18 — SQL lojistik tasarımı](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/18):
   daha geniş koordinasyon ve veri bütünlüğü kapsamı.
@@ -218,7 +226,9 @@ açıktır; `develop` hâlâ `ecc7293` seviyesindedir. Selma'nın
 müşteri uygulaması için `selma` dalının esas alınması kararı kayıtlıdır.
 Demo Flutter dosyaları entegrasyon sırasında bu sürümün üzerine geçirilmemelidir.
 
-Sonraki backend entegrasyonu PR #26/#28'in bu SQL sözleşmesiyle birlikte
-doğrulanmasını ve inceleme bulgularının giderilmesini gerektirir. Fotoğraf/kanıt
-bütünlüğü ve gerçek ödeme/teslimat doğrulaması #16/#17/#9 altında ayrıca devam eder.
-Bu yerel doğrulama ekip incelemesinin veya PR merge kararının yerine geçmez.
+Yerel `beyza` entegrasyonu PR #26/#28'i SQL 01–44 ile birlikte doğrular.
+Kaynak feature dalları, uzak `beyza`, GitHub PR/Issue durumları ve `develop`
+bu işlemle değiştirilmedi. Sonraki istemci entegrasyonunda Selma'nın güncel
+sürümüyle müşteri/firma akışı birlikte doğrulanmalı; ekip incelemeleri takip
+edilmelidir. Fotoğraf/kanıt bütünlüğü ve gerçek ödeme/teslimat doğrulaması
+#16/#17/#9 altında ayrıca devam eder.

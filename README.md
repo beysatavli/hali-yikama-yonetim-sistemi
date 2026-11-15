@@ -93,6 +93,22 @@ bu API tarafından değiştirilmez.
 
 Yetki tablosu ve JSON örnekleri: [Randevu API rehberi](docs/appointments.md).
 
+## Firma personeli ve araçlar
+
+- Personel ekleme/listeleme: `POST/GET /api/vendor-staff/vendor/{vendor_id}`
+- Kendi firma üyelikleri: `GET /api/vendor-staff/me`
+- Personel detayı/durumu: `GET /api/vendor-staff/{staff_id}`, `PATCH /api/vendor-staff/{staff_id}/status`
+- Görev atama: `POST /api/vendor-staff/{staff_id}/roles`
+- Görev kaldırma: `PATCH /api/vendor-staff/{staff_id}/roles/{role_id}/revoke`
+- Araç ekleme/listeleme: `POST/GET /api/vehicles/vendor/{vendor_id}`
+- Araç detayı/güncelleme/arşivleme: `GET/PATCH/DELETE /api/vehicles/{vehicle_id}`
+
+Firma görevleri genel kullanıcı rol kayıtlarından ayrı tutulur; aktif görevler
+giriş token'ına ve `/api/users/me` yanıtına yansır. Yeni görev sonrası yeniden
+giriş gerekir. Açık taşıma varken kaynakları bozacak değişiklikler reddedilir.
+
+Yetkiler ve JSON örnekleri: [Personel/araç API rehberi](docs/vendor-resources.md).
+
 ## CORS
 
 `localhost` / `127.0.0.1` üzerindeki tüm portlar geliştirme için izinlidir.

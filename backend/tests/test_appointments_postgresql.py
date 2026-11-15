@@ -125,6 +125,9 @@ def test_real_api_slot_request_confirmation_and_sql38_transport(pg_sessions, pg_
     with pg_sessions() as session:
         assert session.get(TransportTask, task_id).status == "cancelled"
         assert session.get(Appointment, appointment_id).confirmed_by == data["owner"]
+        assert [row.new_status for row in TransportTaskService.task_history(session, data["owner"], task_id)] == [
+            "assigned", "cancelled",
+        ]  # Servis iptali ve SQL 42 aynı olayı iki kez yazmamalı.
     assert client.post("/api/appointments/", headers=customer, json=booking_data(data, time_slot_id=slot_id)).status_code == 201
 
 
