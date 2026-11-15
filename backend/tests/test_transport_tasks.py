@@ -2,12 +2,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 
 from app.auth.jwt import create_access_token
 from app.models.appointment import Appointment
 from app.models.order import Order
 from app.models.order_address import OrderAddress
-from app.models.transport_task import TransportTask
+from app.models.transport_task import TransportTask, TransportTaskStatusHistory
+from app.services.transport_task_service import TransportTaskService
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.vendor import Vendor
@@ -83,7 +85,7 @@ def create(client, **changes):
     return client.post("/api/transport-tasks/", headers=headers(1, "vendor_owner"), json=body(**changes))
 
 
-def test_assignment_and_courier_lifecycle_preserve_order_and_appointment(logistics):
+def test_courier_completion_finishes_appointment_and_preserves_order(logistics):
     client, sessions = logistics
     response = create(client, notes="Kapıdan alım")
     assert response.status_code == 201, response.text
@@ -100,7 +102,7 @@ def test_assignment_and_courier_lifecycle_preserve_order_and_appointment(logisti
         assert response.json()["status"] == status
     with sessions() as session:
         assert session.get(Order, 1).status == "pickup_scheduled"
-        assert session.get(Appointment, 1).status == "confirmed"
+        assert session.get(Appointment, 1).status == "completed"
     assert create(client).status_code == 409  # Tamamlanan görevin geçmişi korunur.
 
 
@@ -295,3 +297,74 @@ def test_stale_operations_token_cannot_dispatch_after_membership_is_removed(logi
         session.get(VendorStaff, 104).is_active = False
         session.commit()
     assert client.post("/api/transport-tasks/", headers=headers(6, "operations_staff"), json=body()).status_code == 403
+
+
+def test_history_is_ordered_paginated_and_read_only(logistics):
+    client, sessions = logistics
+    task_id = create(client).json()["id"]
+    other_task_id = create(client, appointment_id=2, staff_id=103, vehicle_id=3).json()["id"]
+    # SQLite SQL 43 tetikleyicisini çalıştırmaz; okuma/yetki testi için kayıt ekle.
+    with sessions() as session:
+        session.add_all([
+            TransportTaskStatusHistory(task_id=task_id, old_status=None, new_status="assigned"),
+            TransportTaskStatusHistory(task_id=other_task_id, old_status=None, new_status="assigned"),
+            TransportTaskStatusHistory(task_id=task_id, old_status="assigned", new_status="in_progress"),
+        ])
+        session.commit()
+    path = f"/api/transport-tasks/{task_id}/history"
+    token = headers(3, "courier")
+    response = client.get(path, headers=token)
+    assert response.status_code == 200
+    rows = response.json()
+    assert [row["new_status"] for row in rows] == ["assigned", "in_progress"]
+    assert all(row["task_id"] == task_id and row["changed_at"] for row in rows)
+    assert client.get(path + "?offset=1&limit=1", headers=token).json() == rows[1:]
+    assert client.get(path + "?offset=20", headers=token).json() == []
+    for query in ("offset=-1", "limit=0", "limit=201"):
+        assert client.get(path + "?" + query, headers=token).status_code == 422
+    for method in (client.post, client.patch, client.delete):
+        assert method(path, headers=token).status_code == 405
+
+
+def test_history_uses_current_task_access_and_hides_unrelated_tasks(logistics):
+    client, sessions = logistics
+    task_id = create(client).json()["id"]
+    path = f"/api/transport-tasks/{task_id}/history"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=headers(7, "customer")).status_code == 403
+    for user_id, role in [(2, "vendor_owner"), (4, "courier"), (5, "courier")]:
+        assert client.get(path, headers=headers(user_id, role)).status_code == 404
+    assert client.get(path, headers=headers(1, "vendor_owner")).json() == []
+    assert client.get("/api/transport-tasks/99999/history", headers=headers(1, "vendor_owner")).status_code == 404
+    with sessions() as session:
+        session.get(VendorStaff, 101).is_active = False
+        session.commit()
+    assert client.get(path, headers=headers(3, "courier")).status_code == 404
+
+
+@pytest.mark.parametrize("sqlstate", ["P0001", "40001", "40P01", "08006"])
+def test_known_database_conflicts_return_409_and_unknown_errors_propagate(logistics, monkeypatch, sqlstate):
+    client, _ = logistics
+    task_id = create(client).json()["id"]
+
+    class DatabaseFailure(Exception):
+        pass
+
+    failure = DatabaseFailure("internal database detail")
+    failure.sqlstate = sqlstate
+
+    def fail(*args, **kwargs):
+        raise DBAPIError("UPDATE", {}, failure)
+
+    monkeypatch.setattr(TransportTaskService, "update_status", fail)
+    call = lambda: client.patch(
+        f"/api/transport-tasks/{task_id}/status", headers=headers(3, "courier"),
+        json={"status": "in_progress"},
+    )
+    if sqlstate == "08006":
+        with pytest.raises(DBAPIError):
+            call()
+    else:
+        response = call()
+        assert response.status_code == 409
+        assert "internal database detail" not in response.text

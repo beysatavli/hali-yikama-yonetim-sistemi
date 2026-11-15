@@ -18,7 +18,7 @@ from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_extra_service_price import VendorExtraServicePrice
 from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_stain_price import VendorStainPrice
-from app.models.transport_task import TransportTask
+from app.models.transport_task import TransportTask, TransportTaskStatusHistory
 from app.models.vehicle import Vehicle
 from app.models.vendor_time_slot import VendorTimeSlot
 
@@ -45,6 +45,7 @@ __all__ = [
     "VendorServiceModel",
     "VendorStainPrice",
     "TransportTask",
+    "TransportTaskStatusHistory",
     "Vehicle",
     "VendorTimeSlot",
 ]

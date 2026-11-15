@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.auth.vendor_access import has_vendor_role, require_vendor_role
 from app.models.appointment import Appointment
 from app.models.order import Order
-from app.models.transport_task import TransportTask
+from app.models.transport_task import TransportTask, TransportTaskStatusHistory
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
@@ -110,7 +110,7 @@ class TransportTaskService:
     @staticmethod
     def get_task(session: Session, user_id: int, task_id: int, *, lock=False) -> TransportTask:
         query = select(TransportTask).where(TransportTask.id == task_id)
-        task = session.scalar(query.with_for_update() if lock else query)
+        task = session.scalar(query.execution_options(populate_existing=True).with_for_update() if lock else query)
         if task is None:
             raise LookupError("Taşıma görevi bulunamadı.")
         if has_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES):
@@ -135,24 +135,44 @@ class TransportTaskService:
 
     @staticmethod
     def update_status(session: Session, user_id: int, task_id: int, status: str) -> TransportTask:
+        task = TransportTaskService.get_task(session, user_id, task_id)
+        # SQL 42 randevudan göreve kilit alır. Aynı sırayı izleyip beklerken
+        # değişmiş olabilecek satırları tekrar oku.
+        appointment = session.scalar(
+            select(Appointment).where(Appointment.id == task.appointment_id)
+            .execution_options(populate_existing=True).with_for_update()
+        )
+        if appointment is None:
+            raise LookupError("Randevu bulunamadı.")
         task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
         if status not in TASK_TRANSITIONS[task.status]:
             raise ValueError(f"{task.status} durumundan {status} durumuna geçiş yapılamaz.")
         if status == "cancelled":
             require_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES)
         else:
-            appointment = session.scalar(
-                select(Appointment).where(Appointment.id == task.appointment_id).with_for_update()
-            )
-            if appointment is None:
-                raise LookupError("Randevu bulunamadı.")
             TransportTaskService._validate_appointment(session, appointment, completing=status == "completed")
             TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
             TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)
         task.status = status
+        if status == "completed":
+            # Önce görevi yaz: PostgreSQL SQL 41 randevuyu aynı transaction'da
+            # tamamlar. Yenileme, ORM'nin eski confirmed değerini taşımasını önler.
+            session.flush()
+            session.refresh(appointment)
+            appointment.status = "completed"
         session.commit()
         session.refresh(task)
         return task
+
+    @staticmethod
+    def task_history(session: Session, user_id: int, task_id: int, *, offset=0, limit=100):
+        TransportTaskService.get_task(session, user_id, task_id)
+        return session.scalars(
+            select(TransportTaskStatusHistory)
+            .where(TransportTaskStatusHistory.task_id == task_id)
+            .order_by(TransportTaskStatusHistory.id)
+            .offset(offset).limit(limit)
+        ).all()
 
     @staticmethod
     def assignment_options(session: Session, user_id: int, vendor_id: int):

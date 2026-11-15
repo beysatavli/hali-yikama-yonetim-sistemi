@@ -32,3 +32,13 @@ class TransportTaskRead(BaseModel):
     status: Literal["assigned", "in_progress", "completed", "cancelled"]
     assigned_at: datetime
     notes: str | None
+
+
+class TransportTaskHistoryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    task_id: int
+    old_status: Literal["assigned", "in_progress", "completed", "cancelled"] | None
+    new_status: Literal["assigned", "in_progress", "completed", "cancelled"]
+    changed_at: datetime
