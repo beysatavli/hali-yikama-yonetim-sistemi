@@ -233,6 +233,22 @@ def test_vehicle_patch_and_plate_normalization_before_assignment(resources):
     assert client.post("/api/vehicles/vendor/1", headers=token, json={"license_plate": "34def222"}).status_code == 409
 
 
+@pytest.mark.parametrize("field,value,expected", [
+    ("license_plate", "34 new 123", "34NEW123"),
+    ("brand", "  Yeni Marka  ", "Yeni Marka"),
+    ("model", "  Yeni Model  ", "Yeni Model"),
+    ("brand", None, None),
+    ("model", None, None),
+])
+def test_vehicle_patch_normalizes_and_persists_each_field(resources, field, value, expected):
+    client, _ = resources
+    owner = headers(1, "vendor_owner")
+    response = client.patch("/api/vehicles/1", headers=owner, json={field: value})
+    assert response.status_code == 200, response.text
+    assert response.json()[field] == expected
+    assert client.get("/api/vehicles/1", headers=owner).json()[field] == expected
+
+
 @pytest.mark.parametrize("data", [
     {"license_plate": "x"}, {"license_plate": "34-ABC-123"},
     {"license_plate": "34ABC123", "capacity_sqm": "NaN"},

@@ -187,3 +187,26 @@ bu dalın bağımlılığı değildir; iki iş aynı backend tabanından ayrı i
 Ana backend PR #1 henüz `develop` dalına alınmadığından bu PR da `beyza` dalını
 hedefler. İnceleme ve entegrasyon sonrası dal hedefi ekipçe değerlendirilir.
 #27, SQL incelemesi #17/#19 ve istemci entegrasyonu #9 tamamlanana kadar açık kalır.
+
+## Araç güncellemesi inceleme takibi — 15 Kasım 2026
+
+Gamze'nin [PR #28 yorumunda](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/28#issuecomment-6894364294)
+ve [demo PR #30 yorumunda](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/30#issuecomment-6894393821)
+bildirdiği plaka/marka güncellemesi için `VehicleUpdate` doğrulayıcıları kendi
+sınıfında tanımlandı. `VehicleCreate` modeline bağlı classmethod'lar yeniden
+dekore edilmez; iki model ortak sade normalizasyon fonksiyonlarını çağırır.
+
+Plaka normalizasyonu, marka/model kırpma, izin verilen `null` değerleri,
+geçersiz tip/boş metin ve PATCH sonucunun tekrar okunması regresyonlarla
+kontrol edilir. Odaklı komut:
+
+```bash
+cd backend
+../.venv/bin/python -m pytest tests/test_vehicle_schemas.py tests/test_vendor_resources.py -q
+```
+
+Pydantic 2.10.6, 2.11.10, 2.12.5 ve projede sabitlenen 2.13.5 ile bu kapsam
+**63 test** olarak doğrulandı. Eski kodla bildirilen hata bu dört yerel sürümde
+tekrarlanmadı; Gamze'nin tam traceback ve ortam bilgisi yorumlarda bulunmuyor.
+Bu düzenleme, bildirilen doğrulayıcı kullanımını giderir; Gamze'nin ortamındaki
+altı başarısız testin yeniden çalıştırılması ayrıca doğrulanmalıdır.
