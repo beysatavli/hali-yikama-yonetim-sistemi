@@ -10,6 +10,7 @@ import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/appointment.dart';
 import '../models/quote.dart';
+import '../models/stain.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -359,4 +360,47 @@ class ApiService {
       throw ApiException(data['detail'].toString());
     }
   }
+
+
+  Future<List<Stain>> getStains(int orderItemId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Leke bilgileri yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Stain.fromJson(item)).toList();
+  }
+
+  Future<void> addStain(
+    int orderItemId, {
+    required int stainTypeId,
+    String? customTypeName,
+    required int quantity,
+    String? severity,
+    String? position,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'stain_type_id': stainTypeId,
+        'custom_type_name': ?customTypeName,
+        'quantity': quantity,
+        'severity': ?severity,
+        'position_description': ?position,
+      }),
+    );
+
+    if (response.statusCode != 201) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Leke kaydedilemedi.');
+    }
+  }
+
 }

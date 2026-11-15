@@ -1,16 +1,30 @@
+class OrderItem { //stains belong to an order item, not to the order
+  final int id;
+  final String name;
+
+  OrderItem({required this.id, required this.name});
+
+  factory OrderItem.fromJson(Map<String, dynamic> json) { //stain URLs need item IDs
+    return OrderItem(
+      id: json['id'] as int,
+      name: json['declared_name'] as String,
+    );
+  }
+}
+
 class Order {
   final int id;
   final int vendorId;
   final String status;
   final String createdAt;
-  final int itemCount;
+  final List<OrderItem> items;
 
   Order({
     required this.id,
     required this.vendorId,
     required this.status,
     required this.createdAt,
-    required this.itemCount,
+    required this.items,
   });
 
   factory Order.fromJson(Map<String, dynamic> json) {
@@ -19,10 +33,14 @@ class Order {
       vendorId: json['vendor_id'] as int,
       status: json['status'] as String,
       createdAt: json['created_at'] as String,
-      itemCount: (json['items'] as List)
-          .length, //we don't keep the items themselves, only how many there are
+      items: (json['items'] as List)
+          .map((item) => OrderItem.fromJson(item))
+          .toList(),
     );
   }
+
+
+  int get itemCount => items.length;
 
   String get statusText {
     //turns backend's English code into Turkish text

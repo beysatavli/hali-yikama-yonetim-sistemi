@@ -11,6 +11,7 @@ import 'package:frontend/models/appointment.dart';
 import 'package:frontend/widgets/slot_picker.dart';
 import 'package:frontend/models/quote.dart';
 import 'package:frontend/screens/register_screen.dart';
+import 'package:frontend/models/stain.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -94,8 +95,8 @@ void main() {
       'status': 'pending',
       'created_at': '2026-11-10T14:30:00',
       'items': [
-        {'id': 1},
-        {'id': 2},
+        {'id': 1, 'declared_name': 'Salon'},
+        {'id': 2, 'declared_name': 'Yatak odasi'},
       ],
     });
 
@@ -209,5 +210,19 @@ void main() {
     expect(bookingTypeFor('price_rejected'), 'return');
     expect(bookingTypeFor('ready_for_delivery'), 'delivery');
     expect(bookingTypeFor('washing'), null);
+  });
+
+  test('stain shows its type and details', () {
+    final stain = Stain.fromJson({
+      'id': 1,
+      'stain_type_id': 2,
+      'custom_type_name': null,
+      'quantity': 2,
+      'severity': 'heavy',
+      'position_description': 'sol kose',
+    });
+
+    expect(stain.typeName, 'Kahve');
+    expect(stain.detailText, '2 adet  •  Yogun  •  sol kose');
   });
 }
