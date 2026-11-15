@@ -9,6 +9,14 @@ StaffRoleCode = Literal["vendor_manager", "operations_staff", "courier", "qualit
 VehicleStatus = Literal["active", "maintenance", "inactive"]
 
 
+def normalize_vehicle_plate(value):
+    return "".join(value.split()).upper() if isinstance(value, str) else value
+
+
+def trim_vehicle_description(value):
+    return value.strip() if isinstance(value, str) else value
+
+
 class StaffCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -71,12 +79,12 @@ class VehicleCreate(BaseModel):
     @field_validator("license_plate", mode="before")
     @classmethod
     def normalize_plate(cls, value):
-        return "".join(value.split()).upper() if isinstance(value, str) else value
+        return normalize_vehicle_plate(value)
 
     @field_validator("brand", "model", mode="before")
     @classmethod
     def trim_description(cls, value):
-        return value.strip() if isinstance(value, str) else value
+        return trim_vehicle_description(value)
 
 
 class VehicleUpdate(BaseModel):
@@ -89,8 +97,17 @@ class VehicleUpdate(BaseModel):
     status: VehicleStatus | None = None
     notes: str | None = None
 
-    _normalize_plate = field_validator("license_plate", mode="before")(VehicleCreate.normalize_plate)
-    _trim_description = field_validator("brand", "model", mode="before")(VehicleCreate.trim_description)
+    # Başka modele bağlanmış classmethod'u tekrar dekore etmeyin. Her modelin
+    # doğrulayıcısı kendi sınıfına bağlanır; ortak dönüşüm sade fonksiyonlardadır.
+    @field_validator("license_plate", mode="before")
+    @classmethod
+    def normalize_plate(cls, value):
+        return normalize_vehicle_plate(value)
+
+    @field_validator("brand", "model", mode="before")
+    @classmethod
+    def trim_description(cls, value):
+        return trim_vehicle_description(value)
 
     @model_validator(mode="after")
     def valid_patch(self):
