@@ -74,6 +74,25 @@ ve atanmış aktif kuryeye okuma erişimi verir. Sipariş/ödeme durumu bu işle
 İstek örnekleri, veritabanı ön koşulları ve test komutları:
 [Backend lojistik uyarlaması](docs/backend-logistics.md).
 
+## Randevu ve saat aralıkları
+
+- Müsaitlik: `GET /api/vendor-time-slots/vendor/{vendor_id}?slot_type=pickup`
+- Firma saat aralığı oluşturma: `POST /api/vendor-time-slots/vendor/{vendor_id}`
+- Kapasite/aktiflik: `PATCH /api/vendor-time-slots/{slot_id}`
+- Müşteri veya firma talebi: `POST /api/appointments/`
+- Sipariş geçmişi: `GET /api/appointments/order/{order_id}`
+- Firma listesi: `GET /api/appointments/vendor/{vendor_id}`
+- Detay: `GET /api/appointments/{appointment_id}`
+- Onay/ret/iptal: `PATCH /api/appointments/{appointment_id}/status`
+- Alternatif saat: `POST /api/appointments/{appointment_id}/reschedule`
+
+Talebi yalnızca karşı taraf onaylar/reddeder. Alternatif saat, eski randevu ve
+başlamamış taşıma görevinin iptaliyle yeni talebi tek transaction içinde oluşturur.
+Başlamış/tamamlanmış taşımanın randevusu taşınamaz. Mevcut sipariş/ödeme durumları
+bu API tarafından değiştirilmez.
+
+Yetki tablosu ve JSON örnekleri: [Randevu API rehberi](docs/appointments.md).
+
 ## CORS
 
 `localhost` / `127.0.0.1` üzerindeki tüm portlar geliştirme için izinlidir.

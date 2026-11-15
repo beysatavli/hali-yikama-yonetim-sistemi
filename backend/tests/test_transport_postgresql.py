@@ -164,7 +164,7 @@ def test_real_sql_partial_unique_index_and_vendor_foreign_keys(pg_sessions, pg_l
         TransportTaskService.update_status(session, data["owner"], first_id, "cancelled")
         new_task = TransportTaskService.create_task(session, data["owner"], task_data(data))
         assert new_task.id != first_id
-        with pytest.raises(DBAPIError):
+        with pytest.raises(DBAPIError, match="onaylanmış bir randevu"):
             session.add(TransportTask(vendor_id=data["vendor"] + 999999, assigned_by=data["owner"], **task_data(data, 1)))
             session.commit()
         session.rollback()

@@ -4,6 +4,9 @@
 SQL 01–44 sözleşmesini esas alır. Backend'in mevcut kullanıcı, firma, sipariş,
 fiziksel kontrol ve teklif API'lerine taşıma görevi ve salt okunur durum geçmişi sağlar.
 
+Randevu ve saat aralığı API'leri sonraki #25 geliştirmesinde eklendi;
+güncel istemci sözleşmesi [randevu rehberindedir](appointments.md).
+
 ## Gamze'nin ekledikleri
 
 - [6e89948](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/commit/6e89948):
@@ -42,8 +45,9 @@ SMS/QR/imza doğrulaması ayrı bir geliştirmedir.
 
 `gamze` dalındaki 01–35 SQL adımları kurulmuş olmalıdır. Yeni ORM modelleri
 `vehicles`, `vendor_time_slots`, `appointments` ve `transport_tasks` alanlarını
-SQL ile eşler. Bu değişiklik ilk üç tablo için yeni oluşturma/güncelleme
-endpointleri eklemez; veritabanında önceden oluşturulmuş kaynakları kullanır.
+SQL ile eşler. Taşıma modülü mevcut kaynakları kullanır; randevu ve saat aralığı
+yönetimi #25'teki [randevu API'siyle](appointments.md) sağlanır. Araç ve personelin
+tam oluşturma/güncelleme API'leri ayrı geliştirmelerdir.
 
 Mevcut veritabanının yedeği alındıktan sonra eksik adımları kontrol edin:
 
