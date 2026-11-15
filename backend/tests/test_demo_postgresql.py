@@ -4,6 +4,7 @@ from threading import Barrier
 from sqlalchemy import text
 
 from app.models.order import Order
+from app.models.appointment import Appointment
 from app.models.transport_task import TransportTask
 from app.services.transport_task_service import TransportTaskService
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
@@ -35,3 +36,7 @@ def test_real_sql_pickup_completion_is_atomic_and_concurrent_safe(pg_sessions, p
         context = TransportTaskService.task_context(session, data['courier'], task_id)
         assert session.get(TransportTask, task_id).status == 'completed'
         assert session.get(Order, context['order_id']).status == 'picked_up'
+        assert session.get(Appointment, data['appointments'][0]).status == 'completed'
+        assert [row.new_status for row in TransportTaskService.task_history(session, data['courier'], task_id)] == [
+            'assigned', 'in_progress', 'completed',
+        ]

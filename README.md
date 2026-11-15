@@ -26,14 +26,15 @@ uvicorn app.main:app --reload
 - Sağlık kontrolü: `GET /api/health`
 
 Yerel API ayarları `backend/.env` dosyasından okunur. Şema, bu daldaki
-`database/01_*.sql`–`database/40_*.sql` dosyalarıyla boş bir PostgreSQL veritabanına
+`database/01_*.sql`–`database/44_*.sql` dosyalarıyla boş bir PostgreSQL veritabanına
 kurulur. Bu ilk kurulum SQL dosyalarını mevcut/üretim veritabanında yeniden çalıştırmayın.
 
-Güncel lojistik API'si için `gamze` dalındaki `37_transport_tasks.sql` dosyası da
-gereklidir. `36_seed_carpet_types.sql` halı türleri kataloğunu mevcut kayıtları
-değiştirmeden doldurur. Uygulama bu SQL dosyalarını açılışta otomatik çalıştırmaz.
-Personel/araç entegrasyon testleri güncel `gamze/594c6bd` SQL 01–40 şemasını
-kullanır. 38–40 dosyaları taşıma ekleme, geçmiş/durum ve başlatma korumalarını kurar.
+Güncel lojistik API'si `gamze/60839d3` SQL 01–44 sözleşmesini kullanır.
+`36_seed_carpet_types.sql` halı türleri kataloğunu mevcut kayıtları değiştirmeden
+doldurur; 37 taşıma tablosunu, 38–42 görev/randevu korumalarını, 43 durum
+geçmişini, 44 Türkçe geçmiş görünümünü kurar. Uygulama bu SQL dosyalarını
+açılışta otomatik çalıştırmaz. Mevcut veritabanında yalnızca eksik adımlar,
+yedek ve şema kontrolünden sonra sırasıyla uygulanmalıdır.
 
 ## Testler
 
@@ -72,7 +73,16 @@ kurye yalnızca kendisine atanmış görevleri görür ve ilerletir.
 - Atama: `POST /api/transport-tasks/`
 - Firma görevleri: `GET /api/transport-tasks/vendor/{vendor_id}` (`offset`, `limit`)
 - Görev detayı: `GET /api/transport-tasks/{task_id}`
+- Alım adresi ve bağlamı: `GET /api/transport-tasks/{task_id}/context`
 - Durum: `PATCH /api/transport-tasks/{task_id}/status`
+- Durum geçmişi: `GET /api/transport-tasks/{task_id}/history` (`offset`, `limit`)
+- Fiziksel alım: `POST /api/transport-tasks/{task_id}/complete-pickup`
+
+Görev tamamlandığında bağlı randevu da aynı transaction'da tamamlanır.
+Geçmişi SQL 43 tetikleyicisi kaydeder; API yalnızca yetkili firma personeline
+ve atanmış aktif kuryeye okuma erişimi verir. Genel durum API'si sipariş/ödeme
+durumunu değiştirmez; fiziksel alım ucu görev ve randevuyu tamamlarken siparişi
+aynı transaction'da `picked_up` yapar. Ödeme/yıkama onayı oluşturmaz.
 
 İstek örnekleri, veritabanı ön koşulları ve test komutları:
 [Backend lojistik uyarlaması](docs/backend-logistics.md).
@@ -95,6 +105,7 @@ Başlamış/tamamlanmış taşımanın randevusu taşınamaz. Mevcut sipariş/ö
 bu API tarafından değiştirilmez.
 
 Yetki tablosu ve JSON örnekleri: [Randevu API rehberi](docs/appointments.md).
+
 ## Firma personeli ve araçlar
 
 - Personel ekleme/listeleme: `POST/GET /api/vendor-staff/vendor/{vendor_id}`

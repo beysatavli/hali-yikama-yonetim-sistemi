@@ -3,7 +3,8 @@
 [#27](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/27), mevcut
 kullanıcıları firma personeline bağlar, firma içi görevlerini ve araçlarını
 yönetir. Firma bu kaynakları SQL'e elle kayıt girmeden taşıma API'sinde
-kullanabilir. SQL dayanağı `gamze/594c6bd` commitindeki 31–33 ve 37–40 adımlarıdır.
+kullanabilir. Güncel SQL dayanağı `gamze/60839d3` SQL 01–44'tür; personel/araç
+tabloları 31–33, taşıma korumaları ve geçmişi 37–44 adımlarındadır.
 Şema veya mevcut veritabanı bu geliştirmede değiştirilmez.
 
 ## Yetki matrisi
@@ -161,7 +162,7 @@ TEST_POSTGRES_ADMIN_URL=postgresql://TEST_USER@localhost:TEST_PORT/postgres \
 ```
 
 Testler uygulamanın veritabanını kullanmaz; ayrı test sunucusunda benzersiz geçici
-veritabanları oluşturur, SQL 01–40 kurar ve sonunda kendi veritabanlarını
+veritabanları oluşturur, `gamze/60839d3` SQL 01–44 kurar ve sonunda kendi veritabanlarını
 kaldırır. Ortam değişkeni yoksa PostgreSQL testleri atlanır. Senaryolar gerçek
 girişten taşıma tamamlamaya, yetki yükseltme/başka firma erişimi engellemeye,
 eski token sonrası yetki kaldırmaya, görev geçmişine ve eşzamanlı kaynak
@@ -172,6 +173,12 @@ değişikliği/atamaya uzanır.
 mevcut backend/lojistik regresyonları toplamın içindedir. Uyarı mevcut
 Starlette/httpx deprecation uyarısıdır. Mobil/firma panelinin uçtan uca
 entegrasyonu ve gerçek ödeme sağlayıcısı bu sonuçla tamamlanmış sayılmaz.
+
+15 Kasım 2026'da `beyza` üzerinde randevu ve görev geçmişiyle birlikte
+SQL 01–44 doğrulaması: **271 passed, 1 warning**. Kaynak `570efa0` commitinin
+geçmişi yerel birleştirmede korundu. Personel ekleme/girişten müşteri randevusunun
+tamamlanmasına kadar birleşik HTTP senaryosu [lojistik rehberinde](backend-logistics.md)
+açıklanır.
 
 ## Dal ve inceleme
 

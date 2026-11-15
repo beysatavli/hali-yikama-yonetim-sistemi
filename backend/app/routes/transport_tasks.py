@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
 from app.database import get_db
-from app.schemas.transport_task import TransportTaskCreate, TransportTaskRead, TransportTaskStatusUpdate
+from app.schemas.transport_task import TransportTaskCreate, TransportTaskHistoryRead, TransportTaskRead, TransportTaskStatusUpdate
 from app.services.transport_task_service import TransportTaskService
 
 
@@ -99,3 +99,15 @@ def update_status(
 ):
     with transport_errors(session):
         return TransportTaskService.update_status(session, user["user_id"], task_id, data.status)
+
+
+@router.get("/{task_id}/history", response_model=list[TransportTaskHistoryRead])
+def task_history(
+    task_id: int,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    with transport_errors(session):
+        return TransportTaskService.task_history(session, user["user_id"], task_id, offset=offset, limit=limit)

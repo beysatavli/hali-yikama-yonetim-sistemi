@@ -62,9 +62,13 @@ def main():
     request(f"/api/transport-tasks/{task_id}/status", dt, "PATCH", {"status": "in_progress"})
     result = request(f"/api/transport-tasks/{task_id}/complete-pickup", dt, "POST")
     final = request(f"/api/orders/{order_id}", ct)
-    if result["status"] != "completed" or final["status"] != "picked_up":
-        raise RuntimeError("Görev ve müşteri sipariş durumu eşleşmedi.")
-    print(f"BAŞARILI: Sipariş #{order_id} → picked_up; kurye görevi #{task_id} → completed. Kayıt demoda korundu.")
+    final_appointment = request(f'/api/appointments/{appointment["id"]}', ct)
+    history = request(f"/api/transport-tasks/{task_id}/history", dt)
+    if result["status"] != "completed" or final["status"] != "picked_up" or final_appointment["status"] != "completed":
+        raise RuntimeError("Görev, randevu ve müşteri sipariş durumu eşleşmedi.")
+    if [row["new_status"] for row in history] != ["assigned", "in_progress", "completed"]:
+        raise RuntimeError("Görev durum geçmişi beklenen üç geçişi içermiyor.")
+    print(f"BAŞARILI: Sipariş #{order_id} → picked_up; görev #{task_id} ve randevu → completed; geçmiş 3 kayıt. Kayıt demoda korundu.")
 
 
 if __name__ == "__main__":

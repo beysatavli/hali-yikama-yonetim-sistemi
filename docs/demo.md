@@ -81,7 +81,7 @@ Yeni görev verilen personel tekrar giriş yapmalıdır.
 Başlatıcı yalnızca loopback üzerinden `55440` portunda ayrı PostgreSQL kümesi ve
 `hali_yikama_demo` veritabanını kullanır. Mevcut `.env` dosyalarına yazmaz.
 Veriler, günlükler, süreç numaraları ve yerel rastgele JWT anahtarı Git dışında
-`.demo/` altında tutulur. SQL 01–40 bir kurulum günlüğü ve dosya özetleriyle izlenir;
+`.demo/` altında tutulur. SQL 01–44 bir kurulum günlüğü ve dosya özetleriyle izlenir;
 kurulu ilk kurulum SQL'i değişirse kayıtları koruyarak durur. Örnek hesap, halı,
 araç ve aynı gün/saat kayıtları tekrar eklenmez; tarihler ilerledikçe yeni günler açılır.
 
@@ -89,10 +89,13 @@ Bu başlatıcı aynı bilgisayardaki yerel demo içindir. Örnek parola ve yerel
 kurulumu canlı ortama taşınmaz. `stop` veri silmez; otomatik sıfırlama komutu yoktur.
 
 Taslağa göre kesin fiyat tesiste fiziksel kontrol sonrasında müşterinin onayına
-sunulmalıdır. Alım bildirimi sadece görevi `completed`, siparişi `picked_up` yapar;
-ödeme veya yıkama onayı oluşturmaz. Genel taşıma `/status` API'sinin mevcut davranışı
-korunur. Ayrı ve yetkili `POST /api/transport-tasks/{id}/complete-pickup` bu iki kaydı
-tek transaction'da günceller. `GET /api/transport-tasks/{id}/context`, yetkili firma
+sunulmalıdır. Alım bildirimi görev ve randevuyu `completed`, siparişi `picked_up` yapar;
+ödeme veya yıkama onayı oluşturmaz. Genel taşıma `/status` API'si sipariş durumunu
+değiştirmez; görevi tamamlarken bağlı randevuyu da tamamlar. Ayrı ve yetkili
+`POST /api/transport-tasks/{id}/complete-pickup` bu üç kaydı
+tek transaction'da günceller. SQL 43 durum geçmişini kaydeder;
+`GET /api/transport-tasks/{id}/history` yetkili kullanıcıya bu geçmişi sunar.
+`GET /api/transport-tasks/{id}/context`, yetkili firma
 personeline veya atanmış kuryeye görev adresi ve randevu bağlamını sağlar.
 
 Bu sürümün gösterimi alımda biter. Müşteri uygulaması Selma'nın kayıt, randevu
@@ -130,7 +133,7 @@ Firma paneli: `cd firma-panel` ardından `npm run lint`, `npm run build`.
 Admin prototipi: `cd admin-panel` ardından `npm ci`, `npm run build`.
 Tarayıcıda yukarıdaki altı adım ayrıca elle doğrulanmalıdır.
 
-15 Kasım 2026 Selma entegrasyonu doğrulaması:
+15 Kasım 2026 Selma entegrasyonu doğrulaması (SQL 01–40):
 
 - Flutter analizi temiz; demo API adresiyle **18 test** ve yerel kaynaklarla
   release web build başarılı.
@@ -143,6 +146,21 @@ Tarayıcıda yukarıdaki altı adım ayrıca elle doğrulanmalıdır.
 - `python3 scripts/demo_smoke.py`, ayrı kurgusal sipariş **#4** ile başarılı.
   Kayıtlar demo veritabanında korundu. Teklif kararı için bu doğrulamada
   gerçek tarayıcı/ödeme akışı çalıştırılmadı; istemci HTTP sözleşmesi test edildi.
+
+15 Kasım 2026 SQL 01–44 ortak backend entegrasyonu:
+
+- Tam backend paketi ayrı PostgreSQL ortamında **301 passed, 1 warning**.
+- Başlatıcı 44 sıralı SQL dosyasını denetler. Mevcut SQL 01–40 demo veritabanının
+  yedeği `.demo/backups/` altında alındı; yalnızca 41–44 eklendi. Eski tablo
+  kayıt sayıları ve sipariş/randevu/görev durumları değişmedi.
+- Yükseltme, tekrar çalıştırma ve kurulum hash uyuşmazlığı ayrı geçici
+  veritabanıyla regresyona alındı. Önceden oluşmuş görevlere geçmiş uydurulmaz;
+  SQL 43 sonrası gerçekleşen geçişler kaydedilir.
+- Güncel `scripts/demo_smoke.py`, sipariş **#5** ile sipariş `picked_up`, görev
+  ve randevu `completed`, geçmiş `assigned → in_progress → completed` sonucunu
+  doğruladı. Demo kayıtları korundu.
+- Bu entegrasyonda Flutter/firma/admin kaynakları değiştirilmedi; Selma'nın
+  müşteri akışı ve mevcut alım bağlamı uçları korundu.
 
 ## Ekip incelemesi
 
@@ -158,3 +176,7 @@ ekranları, widget'ları ve mevcut ekran testlerinde Selma'nın sürümü esas a
 Eski demo `CustomerOrder`/sipariş ekranları kaldırıldı. API servisinde demo için
 `--dart-define=API_BASE_URL=...` ve HTTP test desteği korundu; web başlığı/dili
 uyarlandı. Kaynak `selma` dalında değişiklik yapılmadı.
+
+SQL/backend ortak tabanı `gamze/60839d3` ve yerel `beyza/6d5d912` geçmişleriyle
+birleştirildi. Ekip teslim planı ve ilerleme [Issue #35](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/35)
+üzerinde takip edilir.

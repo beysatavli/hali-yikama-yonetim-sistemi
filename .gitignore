@@ -14,6 +14,16 @@ __pycache__/
 # Local PDF deliverables; keep them out of GitHub.
 /output/pdf/
 
-# Yerel demo verileri, günlükleri ve süreç bilgileri
+# Yerel demo ve diğer dallardan kalan derleme çıktıları.
 .demo/
 .venv/
+node_modules/
+dist/
+/frontend/build/
+/frontend/.dart_tool/
+**/ephemeral/
+/frontend/android/local.properties
+/frontend/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+/frontend/ios/Flutter/Generated.xcconfig
+/frontend/ios/Flutter/flutter_export_environment.sh
+/frontend/ios/Runner/GeneratedPluginRegistrant.*

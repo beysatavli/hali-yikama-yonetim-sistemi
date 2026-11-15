@@ -5,18 +5,24 @@ Beyza'nın belirttiği teslim ölçütüne göre Word dosyasındaki bütün kaps
 Bu plan özellikleri kapsam dışına çıkarmaz. Aşağıdaki tarihler önerilen ekip hedefleridir;
 günlük çalışma kapasitesi ve dış servis erişimleri bilinmediği için teslim garantisi değildir.
 
+Ortak ekip takibi ve bildirim: [GitHub Issue #35](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/35).
+Gamze, Melike ve Selma bu kayıtta etiketlendi; önerilen iş bölümü ve engeller
+aynı kayıt üzerinden netleştiriliyor.
+
 ## Mevcut durum
 
-- `demo/0.1` / `aedabe9`: Selma'nın müşteri uygulaması, firma/kurye paneli ve
-  SQL 01–40 ile gerçek alım akışı. Tarayıcıda müşteri → firma → kurye → müşteride
-  güncel durum gözlemlendi; smoke kontrolü başarılı.
+- `demo/0.1`: Selma'nın müşteri uygulaması ve firma/kurye paneli korunarak
+  Gamze'nin SQL 01–44'ü ile yerel `beyza` backend uyarlaması birleştirildi.
+  Güncel birleşik backend paketi **301 test** ile geçti. Smoke sipariş #5,
+  görev/randevu tamamlama, sipariş güncellemesi ve üç geçmiş kaydını doğruladı.
 - Bu demoda Flutter analiz/build başarılı ve 18 Flutter testi geçti. Aynı
   backend'in önceki PostgreSQL doğrulamasında 285 test geçti.
 - Yerel `beyza` / `6d5d912`: SQL 01–44 sözleşmesi, görev/randevu tamamlama ve
   görev geçmişi dahil birleşik backend; 290 test geçti. Uzak `beyza` dalının
   6 commit ilerisinde. Bu sayılar farklı dallara aittir; toplanamaz.
-- Demo hâlâ SQL 01–40 kullanıyor; Gamze'nin 41–44 değişiklikleri ve yerel
-  `beyza` uyarlaması ortak sunum sürümüne alınmalı.
+- Mevcut demo SQL 01–40'tan yedek alınarak 01–44'e yükseltildi; önceki kayıt
+  sayıları ve sipariş/randevu/görev durumları korundu. Kaynak dallar ve `develop`
+  değiştirilmedi. Ortak tabanın ekip incelemesi devam ediyor.
 - Fiziksel kontrol/teklif API'leri ve müşterinin teklif ekranları bulunuyor;
   firma demo menüsü fiziksel kontrol ve teklif hazırlamayı henüz sunmuyor.
 - Ödeme, fotoğraf/AI, genel bildirim, değerlendirme/şikâyet ve finans modülleri
@@ -50,10 +56,10 @@ ayrılmalı; özellikle 26, 27 ve 29 tek bir görev olarak kapatılmamalıdır.
 Ortak entegrasyon tabanını tamamlayıp firma tesis kontrolü ve kesin teklif
 akışını açmak. Yeni işlere bu tabandan ayrı feature dallarıyla devam etmek.
 
-1. Gamze'nin SQL 41–44 değişikliklerini ve yerel `beyza` uyarlamasını demo
-   entegrasyonuna almak; mevcut alım `context` / `complete-pickup` uçlarını korumak.
-2. SQL 01–44 üzerinde eski alım senaryosu, görev/randevu tamamlama, iptal ve
-   geçmiş regresyonlarını birlikte çalıştırmak. Mevcut veritabanını sıfırlamamak.
+1. **Tamamlandı:** Gamze'nin SQL 41–44 değişiklikleri ve yerel `beyza` uyarlaması
+   demo entegrasyonuna alındı; alım `context` / `complete-pickup` uçları korundu.
+2. **Tamamlandı:** SQL 01–44 üzerinde alım, görev/randevu tamamlama, iptal ve
+   geçmiş regresyonları birlikte doğrulandı. Demo verileri sıfırlanmadı.
 3. İncelemeleri ve bağımlı PR'ların tabanlarını ekipçe netleştirip ortak
    `develop` sürümünü oluşturmak. Kaynak katkı geçmişlerini korumak.
 4. Firma panelinde tesise kabul → fiziksel kontrol → kesin teklif hazırlama/

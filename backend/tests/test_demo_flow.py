@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.order import Order
+from app.models.appointment import Appointment
 from app.models.transport_task import TransportTask
 from app.scripts import seed_demo
 from test_security_integration import env  # noqa: F401
@@ -36,6 +37,7 @@ def test_driver_context_and_atomic_pickup_updates_customer_order(logistics):
     with sessions() as session:
         assert session.get(Order, 1).status == 'picked_up'
         assert session.get(TransportTask, task_id).status == 'completed'
+        assert session.get(Appointment, 1).status == 'completed'
     assert client.post(f'/api/transport-tasks/{task_id}/complete-pickup', headers=courier).status_code == 409
 
 

@@ -3,8 +3,9 @@
 [#25](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/25) kapsamında
 müşteri veya firma randevu talep eder; karşı taraf onaylar/reddeder. Onaylı
 randevu [taşıma API'sine](backend-logistics.md) bağlanır. Taslağın 11, 15.2, 22,
-26.3 ve 30. maddeleri esas alınır. SQL sözleşmesi `gamze/8d9be94` commitindeki
-34–35 ve 37–38 adımlarıdır. Şema bu geliştirmede değiştirilmez; uygulama SQL
+26.3 ve 30. maddeleri esas alınır. Güncel SQL sözleşmesi `gamze/60839d3`
+SQL 01–44'tür; randevu tabloları 34–35, görev/randevu korumaları 37–42
+adımlarındadır. Şema bu geliştirmede değiştirilmez; uygulama SQL
 dosyalarını mevcut veritabanında otomatik çalıştırmaz.
 
 ## Taraf ve yetki tablosu
@@ -116,8 +117,11 @@ Onaylı randevuya firma `POST /api/transport-tasks/` ile görev atar:
 {"appointment_id": 12, "staff_id": 5, "vehicle_id": 2}
 ```
 
-Bu randevu API'si `completed` durumuna geçiş sunmaz. Randevuyu tamamlama ve
-teslimatı SMS/QR/imza ile doğrulama ayrı operasyon kapsamıdır.
+Bu randevu API'si doğrudan `completed` durumuna geçiş sunmaz. Taşıma görevinin
+`completed` olması, SQL 41 ile bağlı randevuyu aynı transaction'da tamamlar.
+Görev geçmişi SQL 43 tarafından kaydedilir ve yetkili kullanıcılarca
+`GET /api/transport-tasks/{task_id}/history` üzerinden okunur.
+Teslimatı SMS/QR/imza ile doğrulama ayrı operasyon kapsamıdır.
 
 ## İptal ve atomik alternatif
 
@@ -173,8 +177,8 @@ TEST_POSTGRES_ADMIN_URL=postgresql://TEST_USER@localhost:TEST_PORT/postgres \
 ```
 
 Testler uygulamanın `DATABASE_URL` veritabanını kullanmaz; kendi oluşturdukları
-benzersiz geçici veritabanlarını sonunda kaldırır. `8d9be94` commitinin SQL
-01–38 kaynakları yerel Git'ten okunur. Token/sahiplik, taraf onayı, adres/aşama,
+benzersiz geçici veritabanlarını sonunda kaldırır. `60839d3` commitinin SQL
+01–44 kaynakları yerel Git'ten okunur. Token/sahiplik, taraf onayı, adres/aşama,
 iptal ve geri alma testlerine ek olarak PostgreSQL'de son kapasite, mükerrer
 sipariş talebi, karşılıklı saat değiştirme, kapasite azaltma ve taşıma
 başlatma/iptal yarışları doğrulanır.
@@ -184,6 +188,11 @@ Yeni randevu kapsamı 61 API testi ve 10 gerçek PostgreSQL testidir; mevcut
 regresyonlar bu toplamın içindedir. Uyarı mevcut Starlette/httpx deprecation
 uyarısıdır. Bu sonuçlar mobil/firma panelinin uçtan uca entegrasyonunun veya
 gerçek ödeme sağlayıcısının tamamlandığı anlamına gelmez.
+
+15 Kasım 2026'da `beyza` üzerinde personel/araç ve görev geçmişiyle birlikte
+SQL 01–44 doğrulaması: **271 passed, 1 warning**. Kaynak `f998705` commitinin
+geçmişi yerel birleştirmede korundu. Birleşik HTTP akışı ve doğrulama kapsamı
+[lojistik rehberinde](backend-logistics.md) açıklanır.
 
 İş dalı `feat/appointments-approval`, bağımlılık tabanı `beyza/fbcf7f2`'dir.
 `develop` bu tabanı henüz içermediği için yeni PR başlangıçta `beyza` dalını

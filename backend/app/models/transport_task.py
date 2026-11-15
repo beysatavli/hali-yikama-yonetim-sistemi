@@ -29,3 +29,15 @@ class TransportTask(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="assigned")
     assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+class TransportTaskStatusHistory(Base):
+    """SQL 43 tetikleyicisinin yazdığı geçmiş; API yalnızca okur."""
+
+    __tablename__ = "transport_task_status_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("transport_tasks.id", ondelete="RESTRICT"), nullable=False)
+    old_status: Mapped[str | None] = mapped_column(String(20))
+    new_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

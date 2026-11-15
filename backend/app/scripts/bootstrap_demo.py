@@ -23,8 +23,8 @@ def bootstrap():
             raise RuntimeError("Bu veritabanı demo kurulum günlüğü içermiyor; mevcut şemaya otomatik kurulum yapılmadı.")
         connection.execute("CREATE TABLE IF NOT EXISTS demo_schema_state (filename TEXT PRIMARY KEY, sha256 TEXT NOT NULL)")
         files = sorted((Path(__file__).resolve().parents[3] / "database").glob("[0-9][0-9]_*.sql"))
-        if len(files) != 40:
-            raise RuntimeError("Demo 0.1 için gözden geçirilmiş 01–40 SQL dosyaları gerekiyor.")
+        if len(files) != 44 or [int(path.name[:2]) for path in files] != list(range(1, 45)):
+            raise RuntimeError("Demo için gözden geçirilmiş, sıralı 01–44 SQL dosyaları gerekiyor.")
         for path in files:
             source = path.read_text()
             digest = hashlib.sha256(source.encode()).hexdigest()
@@ -35,7 +35,7 @@ def bootstrap():
                 continue
             connection.execute(source)
             connection.execute("INSERT INTO demo_schema_state (filename, sha256) VALUES (%s, %s)", (path.name, digest))
-        print("Demo SQL 01–40 hazır; kurulu adımlar yeniden çalıştırılmadı.")
+        print("Demo SQL 01–44 hazır; kurulu adımlar yeniden çalıştırılmadı.")
     seed_demo()
 
 
