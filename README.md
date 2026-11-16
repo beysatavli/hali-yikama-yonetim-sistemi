@@ -64,6 +64,16 @@ kabulünde toplam tutarı veritabanı hesaplar ve sipariş `awaiting_payment` du
 ret durumunda `price_rejected` olur. Fiziksel kontrolü firma sahibi veya yetkili personel
 kaydetmelidir.
 
+## Firma keşfi ve hizmet bölgeleri
+
+`GET /api/vendors/search` il/ilçe, halı türü/m² tarifesi, asgari sipariş tutarı,
+hizmet süresi ve müsait alım saatiyle arama/sıralama sağlar. Firma sahibi/yöneticisi
+mevcut SQL hizmet bölgelerini ve alım/teslim/geri teslim ücretlerini yönetebilir.
+İl/ilçe uçları veritabanındaki kataloğu sunar; tam coğrafi veri ayrıca doldurulmalıdır.
+
+SQL eşleştirmeleri, yetkiler ve istek örnekleri
+[Firma keşfi rehberinde](docs/vendor-discovery.md).
+
 ## Halı QR ve hizmet geçmişi
 
 `/api/order-items` uçları sipariş halısının `tracking_code` alanıyla yetkili QR

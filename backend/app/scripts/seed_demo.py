@@ -4,11 +4,12 @@ from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 
 from app.database import DATABASE_URL, SessionLocal
 from app.models import Carpet, CarpetType, Role, User, Vendor, VendorServiceModel, VendorStaff, VendorStaffRole, VendorTimeSlot, Vehicle
+from app.models import City, District, VendorServiceArea
 from app.services.user_service import password_hash
 
 
@@ -50,6 +51,20 @@ def seed_demo():
                             reviewed_at=datetime.now(timezone.utc), estimated_service_days=3, minimum_order_amount=0)
             session.add(vendor)
             session.flush()
+        city = session.scalar(select(City).where(City.plate_code == "34"))
+        if city is None:
+            city = City(plate_code="34", name="İstanbul")
+            session.add(city)
+            session.flush()
+        district = session.scalar(select(District).where(District.city_id == city.id, func.lower(District.name) == func.lower("Kadıköy")))
+        if district is None:
+            district = District(city_id=city.id, name="Kadıköy")
+            session.add(district)
+            session.flush()
+        if session.scalar(select(VendorServiceArea.id).where(
+            VendorServiceArea.vendor_id == vendor.id, VendorServiceArea.district_id == district.id,
+        )) is None:
+            session.add(VendorServiceArea(vendor_id=vendor.id, district_id=district.id))
         types = session.scalars(select(CarpetType).where(CarpetType.is_active.is_(True))).all()
         for carpet_type in types:
             if session.scalar(select(VendorServiceModel.id).where(

@@ -40,7 +40,7 @@ ayrılmalı; özellikle 26, 27 ve 29 tek bir görev olarak kapatılmamalıdır.
 | Word maddeleri | Çalışma paketi | Gözlenen durum | Tamamlanması gerekenler |
 | --- | --- | --- | --- |
 | 1, 2, 30 | Üç kullanıcı yüzeyi, roller, güvenlik | Kısmi | Bütün rollerin gerçek işlemleri, admin oturumu, izin/veri koruma tasarımı ve kritik kayıt bütünlüğü |
-| 3 | Firma keşfi ve karşılaştırma | Temel liste/tarife var | İlçe/hizmet bölgesi, puan, süre, müsaitlik ve diğer karşılaştırma/filtre ölçütleri |
+| 3 | Firma keşfi ve karşılaştırma | Liste/tarife; feature dalında ilçe, süre, fiyat ve müsaitlik API'si var | Müşteri/firma ekranları, tam il/ilçe verisi, puan/yorum ve diğer karşılaştırma ölçütleri |
 | 4, 6, 25 | Dijital halı kartı ve pasaport | Manuel halı/m² ve müşteri halı listesi var | Fotoğraf, servis/ödeme/işlem geçmişi, tekrar sipariş ve bakım hatırlatmaları |
 | 5, 29 | AI ve akıllı sistemler | Uygulama entegrasyonu yok | Tür/leke/bölge/kondisyon ön analizi, ölçü tahmini, güven/kullanıcı düzeltmesi, akıllı firma önerisi, talep tahmini ve rota optimizasyonu |
 | 7, 8, 9, 10, 26.2 | Leke, ek hizmet, koşullar ve ön fiyat | Backend temeli var | Müşteri/firma ekranları, leke fotoğrafı/bölgesi, manuel tür, birimlere göre fiyat, servis ücretleri ve tarihli koşul kabulü |
@@ -83,6 +83,13 @@ Yeni kalıcı kayıt gerektiren operasyon ve geri teslim doğrulama işleri bu s
 müşteri hizmet geçmişi ve `carpets.is_active` arşivleme API'leri hazırlandı.
 Tam backend paketi 356 testle geçti. Kullanım ve tablo eşleştirmeleri
 [Halı takip rehberinde](carpet-tracking.md).
+
+`feat/vendor-discovery-service-areas` dalında SQL 04/06 adlarıyla il/ilçe kataloğu,
+firma hizmet bölgesi/ücret yönetimi ve ilçe/tarife/süre/müsaitlik filtreli firma
+keşfi API'leri hazırlandı. SQL kaynakları değiştirilmedi. Arayüz bağlantıları,
+tam coğrafi katalog ve puan/yorum entegrasyonu bekliyor.
+Bu dalın tam backend paketi 392 testle geçti.
+[API sözleşmesi ve doğrulama](vendor-discovery.md).
 
 | Sıra | Beyza'nın teslim edeceği çıktı | Durum ve bağımlılık |
 | --- | --- | --- |

@@ -1,11 +1,16 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user_id, require_role
 from app.auth.ownership import get_active_vendor_id_for_user
 from app.database import engine, get_db
 from app.schemas.vendor import VendorCreate, VendorReview
+from app.schemas.vendor_discovery import VendorSearch
+from app.routes.vendor_resource_errors import vendor_resource_errors
+from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService
 from app.services.vendor_service import VendorService
 
 
@@ -61,6 +66,27 @@ def get_my_vendor(
     vendor = VendorService.get_vendor_by_id(session, vendor_id)
 
     return serialize_vendor(vendor)
+
+
+@router.get("/search")
+def search_vendors(filters: Annotated[VendorSearch, Query()], session: Session = Depends(get_db)):
+    rows, areas, has_more = VendorDiscoveryService.search(session, filters)
+    return {
+        "items": [{
+            **serialize_vendor(vendor),
+            "price_per_sqm": float(price) if price is not None else None,
+            "next_available_pickup": next_pickup,
+            "service_areas": areas[vendor.id],
+        } for vendor, price, next_pickup in rows],
+        "offset": filters.offset, "limit": filters.limit, "has_more": has_more,
+    }
+
+
+@router.get("/{vendor_id}/service-areas")
+def get_public_service_areas(vendor_id: int, offset: int = Query(0, ge=0),
+                             limit: int = Query(100, ge=1, le=200), session: Session = Depends(get_db)):
+    with vendor_resource_errors(session):
+        return ServiceAreaService.list_areas(session, vendor_id, offset=offset, limit=limit)
 
 
 @router.get("/{vendor_id}")
