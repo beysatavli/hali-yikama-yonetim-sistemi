@@ -95,8 +95,8 @@ void main() {
       'status': 'pending',
       'created_at': '2026-11-10T14:30:00',
       'items': [
-        {'id': 1, 'declared_name': 'Salon'},
-        {'id': 2, 'declared_name': 'Yatak odasi'},
+        {'id': 1, 'carpet_id': 5, 'declared_name': 'Salon'},
+        {'id': 2, 'carpet_id': 6, 'declared_name': 'Yatak odasi'},
       ],
     });
 

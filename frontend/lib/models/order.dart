@@ -1,12 +1,16 @@
-class OrderItem { //stains belong to an order item, not to the order
+class OrderItem {
+  //stains belong to an order item, not to the order
   final int id;
+  final int carpetId;
   final String name;
 
-  OrderItem({required this.id, required this.name});
+  OrderItem({required this.id, required this.carpetId, required this.name});
 
-  factory OrderItem.fromJson(Map<String, dynamic> json) { //stain URLs need item IDs
+  factory OrderItem.fromJson(Map<String, dynamic> json) {
+    //stain URLs need item IDs
     return OrderItem(
       id: json['id'] as int,
+      carpetId: json['carpet_id'] as int,
       name: json['declared_name'] as String,
     );
   }
@@ -38,7 +42,6 @@ class Order {
           .toList(),
     );
   }
-
 
   int get itemCount => items.length;
 

@@ -361,7 +361,6 @@ class ApiService {
     }
   }
 
-
   Future<List<Stain>> getStains(int orderItemId) async {
     final response = await http.get(
       Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
@@ -376,23 +375,16 @@ class ApiService {
     return data.map((item) => Stain.fromJson(item)).toList();
   }
 
-  Future<void> addStain(
-    int orderItemId, {
-    required int stainTypeId,
-    String? customTypeName,
-    required int quantity,
-    String? severity,
-    String? position,
-  }) async {
+  Future<void> addStain(int orderItemId, StainDraft stain) async {
     final response = await http.post(
       Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
       headers: _authHeaders,
       body: jsonEncode({
-        'stain_type_id': stainTypeId,
-        'custom_type_name': ?customTypeName,
-        'quantity': quantity,
-        'severity': ?severity,
-        'position_description': ?position,
+        'stain_type_id': stain.stainTypeId,
+        'custom_type_name': ?stain.customTypeName,
+        'quantity': stain.quantity,
+        'severity': ?stain.severity,
+        'position_description': ?stain.position,
       }),
     );
 
@@ -402,5 +394,4 @@ class ApiService {
       throw ApiException(detail is String ? detail : 'Leke kaydedilemedi.');
     }
   }
-
 }

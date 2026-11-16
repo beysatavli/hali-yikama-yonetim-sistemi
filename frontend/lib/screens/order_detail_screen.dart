@@ -88,7 +88,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool get _canReportStains =>
       _order.status == 'pending' || _order.status == 'pickup_scheduled';
 
-
   String _slotText(int slotId) {
     for (final slot in _slots) {
       if (slot.id == slotId) return '${slot.dayText}  ${slot.hourText}';
@@ -315,16 +314,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Future<void> _openStainForm(OrderItem item) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => StainFormScreen(item: item)),
+    final stain = await Navigator.of(context).push<StainDraft>(
+      MaterialPageRoute(builder: (_) => StainFormScreen(carpetName: item.name)),
     );
-    if (saved == true) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Leke bilgisi kaydedildi.')));
-      await _load();
-    }
+    if (stain == null) return;
+    await _doAction(
+      () => api.addStain(item.id, stain),
+      'Leke bilgisi kaydedildi.',
+    );
   }
 
   Widget _buildCarpetsSection() {
@@ -378,7 +375,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ],
     );
   }
-
 
   Widget _buildAppointmentSection() {
     final type = _bookingType;

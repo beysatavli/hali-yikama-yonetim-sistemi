@@ -29,21 +29,46 @@ const otherStainTypeId = 16; //named constant instead of a magic number
 
 const severityNames = {'light': 'Hafif', 'medium': 'Orta', 'heavy': 'Yogun'};
 
-class Stain {
-  final int id;
+class StainDraft {
   final int stainTypeId;
   final String? customTypeName;
   final int quantity;
   final String? severity;
   final String? position;
 
-  Stain({
-    required this.id,
+  StainDraft({
     required this.stainTypeId,
     required this.customTypeName,
     required this.quantity,
     required this.severity,
     required this.position,
+  });
+
+  String get typeName {
+    if (customTypeName != null) return customTypeName!;
+    for (final type in stainTypes) {
+      if (type.id == stainTypeId) return type.name;
+    }
+    return 'Leke';
+  }
+
+  String get detailText => [
+    '$quantity adet',
+    if (severity != null) severityNames[severity] ?? severity!,
+    ?position,
+  ].join('  •  ');
+}
+
+class Stain extends StainDraft {
+  final int id;
+
+  Stain({
+    required this.id,
+    required super.stainTypeId,
+    required super.customTypeName,
+    required super.quantity,
+    required super.severity,
+    required super.position,
   });
 
   factory Stain.fromJson(Map<String, dynamic> json) {
@@ -56,18 +81,4 @@ class Stain {
       position: json['position_description'] as String?,
     );
   }
-
-  String get typeName {
-    if (customTypeName != null) return customTypeName!;
-    for (final type in stainTypes) {
-      if (type.id == stainTypeId) return type.name;
-    }
-    return 'Leke';
-  }
-
-  String get detailText => [ //builds a list and joins it with dot
-    '$quantity adet',
-    if (severity != null) severityNames[severity] ?? severity!, //only adds the element if it isn't null
-    ?position, //adds position only if it isn't null
-  ].join('  •  ');
 }

@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/appointment.dart';
 import '../models/carpet.dart';
+import '../models/stain.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
 import '../widgets/slot_picker.dart';
+import 'stain_form_screen.dart';
 
 class OrderFormScreen extends StatefulWidget {
   final Vendor vendor;
@@ -25,6 +27,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   List<Carpet> _carpets = [];
   final Set<int> _selectedIds = {};
+  final Map<int, List<StainDraft>> _stainDrafts = {};
   List<TimeSlot> _slots = [];
   int? _selectedSlotId;
   bool _loading = true;
@@ -101,6 +104,20 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         message = 'Siparisiniz alindi ama saat kaydedilemedi. Siparis detayindan tekrar secin.';
       }
 
+      var stainsFailed = false;
+      for (final item in order.items) {
+        for (final stain in _stainDrafts[item.carpetId] ?? <StainDraft>[]) {
+          try {
+            await api.addStain(item.id, stain);
+          } catch (e) {
+            stainsFailed = true;
+          }
+        }
+      }
+      if (stainsFailed) {
+        message = '$message Bazi leke bilgileri kaydedilemedi.';
+      }
+
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
@@ -112,6 +129,48 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Future<void> _addStainDraft(Carpet carpet) async {
+    final stain = await Navigator.of(context).push<StainDraft>(
+      MaterialPageRoute(
+        builder: (_) => StainFormScreen(carpetName: carpet.name),
+      ),
+    );
+    if (stain == null) return;
+    setState(() => _stainDrafts.putIfAbsent(carpet.id, () => []).add(stain));
+  }
+
+  Widget _buildStainDrafts(Carpet carpet) {
+    final drafts = _stainDrafts[carpet.id] ?? [];
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final stain in drafts)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${stain.typeName}  •  ${stain.detailText}',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => setState(() => drafts.remove(stain)),
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+              ],
+            ),
+          TextButton.icon(
+            onPressed: _sending ? null : () => _addStainDraft(carpet),
+            icon: const Icon(Icons.add),
+            label: const Text('Leke ekle'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -159,7 +218,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     child: Text('Once Halilarim sekmesinden hali ekleyin.'),
                   )
                 else
-                  for (final carpet in _carpets)
+                  for (final carpet in _carpets) ...[
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(carpet.name),
@@ -179,6 +238,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                         });
                       },
                     ),
+                    if (_selectedIds.contains(carpet.id))
+                      _buildStainDrafts(carpet),
+                  ],
                 const SizedBox(height: 16),
                 const Text(
                   'Alim saati',
