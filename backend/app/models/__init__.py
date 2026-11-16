@@ -9,6 +9,7 @@ from app.models.location import City, District
 from app.models.order import Order
 from app.models.order_address import OrderAddress
 from app.models.order_item import OrderItem
+from app.models.order_item_extra_service import OrderItemExtraService
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
@@ -42,6 +43,7 @@ __all__ = [
     "Order",
     "OrderAddress",
     "OrderItem",
+    "OrderItemExtraService",
     "Quote",
     "QuoteDecision",
     "QuoteItem",

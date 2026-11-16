@@ -64,6 +64,16 @@ kabulünde toplam tutarı veritabanı hesaplar ve sipariş `awaiting_payment` du
 ret durumunda `price_rejected` olur. Fiziksel kontrolü firma sahibi veya yetkili personel
 kaydetmelidir.
 
+## Sipariş ön fiyatı
+
+`POST /api/orders/preview` mevcut tarife, seçilen ek hizmet ve alım/teslim
+ücretleriyle kayıt oluşturmadan ön fiyat hesaplar. `POST /api/orders/with-estimate`
+siparişi ve gönderilmiş ön fiyatı birlikte kaydeder; önizleme değişirse yeni
+onay ister. Asgari tutar farkı ve koşullu geri teslim ücreti otomatik eklenmez.
+
+İstekler, ücret kuralları ve SQL eşleştirmeleri
+[Ön fiyat rehberinde](docs/order-estimates.md).
+
 ## Firma keşfi ve hizmet bölgeleri
 
 `GET /api/vendors/search` il/ilçe, halı türü/m² tarifesi, asgari sipariş tutarı,

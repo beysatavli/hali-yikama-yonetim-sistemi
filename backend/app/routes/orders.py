@@ -54,6 +54,10 @@ def serialize_order(order):
                 "declared_has_stains": item.declared_has_stains,
                 "declared_condition_description": item.declared_condition_description,
                 "customer_note": item.customer_note,
+                "requested_extra_services": [
+                    {"id": request.id, "extra_service_id": request.extra_service_id, "customer_note": request.customer_note}
+                    for request in item.extra_service_requests
+                ],
             }
             for item in order.items
         ],

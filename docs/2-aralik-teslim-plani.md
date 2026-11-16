@@ -43,7 +43,7 @@ ayrılmalı; özellikle 26, 27 ve 29 tek bir görev olarak kapatılmamalıdır.
 | 3 | Firma keşfi ve karşılaştırma | Liste/tarife; feature dalında ilçe, süre, fiyat ve müsaitlik API'si var | Müşteri/firma ekranları, tam il/ilçe verisi, puan/yorum ve diğer karşılaştırma ölçütleri |
 | 4, 6, 25 | Dijital halı kartı ve pasaport | Manuel halı/m² ve müşteri halı listesi var | Fotoğraf, servis/ödeme/işlem geçmişi, tekrar sipariş ve bakım hatırlatmaları |
 | 5, 29 | AI ve akıllı sistemler | Uygulama entegrasyonu yok | Tür/leke/bölge/kondisyon ön analizi, ölçü tahmini, güven/kullanıcı düzeltmesi, akıllı firma önerisi, talep tahmini ve rota optimizasyonu |
-| 7, 8, 9, 10, 26.2 | Leke, ek hizmet, koşullar ve ön fiyat | Backend temeli var | Müşteri/firma ekranları, leke fotoğrafı/bölgesi, manuel tür, birimlere göre fiyat, servis ücretleri ve tarihli koşul kabulü |
+| 7, 8, 9, 10, 26.2 | Leke, ek hizmet, koşullar ve ön fiyat | Feature dalında fotoğraf/kanıt ve otomatik ön fiyat/sipariş API'leri var | Yeni uçların ekran bağlantıları, leke türüne özel ücretlerin kesin teklife entegrasyonu, tarihli koşul kabulü ve kalan fiyat kuralları |
 | 11, 12, 26.3 | Randevu, adresten alım, personel/araç | Alım senaryosu doğrulandı | Firma alternatif saat arayüzü, adet kontrolünün kaydı, tam kapasite/rota kapsamı ve sonraki lojistik adımları |
 | 13, 14, 15, 16 | Tesis kontrolü, revizyon, mutabakat ve kanıt | API ve müşteri teklif ekranı var | Firma kontrol/teklif ekranı, leke/hasar/fotoğraf bağları, tek kontrol sürümü, kabul edilmiş kanıtın korunması ve genel işlem geçmişi |
 | 17, 26.4, 31 | Ödeme, komisyon, hakediş ve gelir modeli | SQL ve örnek ekranlar var | Sağlayıcı entegrasyonu, doğrulanmış sonuç, tekrar bildirim/başarısız ödeme/iade, finans raporları; abonelik, öne çıkarma, SaaS ve kurumsal kapsamın kabul maddeleri |
@@ -90,6 +90,14 @@ keşfi API'leri hazırlandı. SQL kaynakları değiştirilmedi. Arayüz bağlant
 tam coğrafi katalog ve puan/yorum entegrasyonu bekliyor.
 Bu dalın tam backend paketi 392 testle geçti.
 [API sözleşmesi ve doğrulama](vendor-discovery.md).
+
+`feat/order-price-estimates` dalında yıkama, seçilen ek hizmetler ve alım/teslim
+ücretleriyle önizleme ve siparişle birlikte kalıcı ön fiyat kaydı hazırlandı.
+SQL 24 ek hizmet talebi modeli mevcut alan adlarıyla kullanılır. Kullanıcı
+kararıyla asgari tutar farkı otomatik eklenmez; koşullu geri teslim ücreti
+yalnızca gösterilir. Ödeme ve yeni operasyon şeması gerektirmez. Mobil sipariş
+formunun yeni uçlara bağlanması bekliyor. [Ön fiyat sözleşmesi](order-estimates.md).
+Bu dalın tam backend paketi 428 testle geçti; yeni pakette 36 test bulunuyor.
 
 | Sıra | Beyza'nın teslim edeceği çıktı | Durum ve bağımlılık |
 | --- | --- | --- |

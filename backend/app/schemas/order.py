@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class OrderAddressCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     recipient_name: str = Field(min_length=2, max_length=100)
     recipient_phone: str = Field(min_length=1, max_length=20)
@@ -25,7 +25,7 @@ class OrderAddressCreate(BaseModel):
 
 
 class OrderItemCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     carpet_id: int = Field(gt=0)
     declared_name: str | None = Field(default=None, min_length=1, max_length=100)

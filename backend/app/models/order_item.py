@@ -56,3 +56,4 @@ class OrderItem(Base):
     )
 
     order = relationship("Order", back_populates="items")
+    extra_service_requests = relationship("OrderItemExtraService", order_by="OrderItemExtraService.id")

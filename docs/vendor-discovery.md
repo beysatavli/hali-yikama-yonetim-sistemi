@@ -130,8 +130,9 @@ Eski SQL kayıtlarında `NaN` tutar varsa kamuya açık arama/liste bunları giz
 Yetkili bölge listesi geçersiz ücret için 409 döner; PUT ile bütün ücretler
 düzeltilebilir. Bu koruma SQL sayısal bütünlük takip işinin yerine geçmez.
 
-Bu paket ücretleri gösterir; sipariş/teklif hesabına otomatik servis ücreti
-eklemez. Puan/yorum, öneri algoritması, müşteri karşılaştırma ekranı ve firma
+Bu yönetim paketi ücretleri gösterir. Ücretlerin yeni sipariş akışında hesaplanıp
+ön fiyatla birlikte kaydedilmesi sonraki [ön fiyat API'sinde](order-estimates.md)
+uygulanır. Puan/yorum, öneri algoritması, müşteri karşılaştırma ekranı ve firma
 bölge yönetimi ekranı bu API paketinin dışında kalan entegrasyon işleridir.
 
 ## Doğrulama

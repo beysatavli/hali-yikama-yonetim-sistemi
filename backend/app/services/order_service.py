@@ -14,6 +14,19 @@ from app.repositories.order_repository import OrderRepository
 class OrderService:
     @staticmethod
     def create_order(session: Session, customer_id: int, order_data: dict) -> Order:
+        try:
+            order = OrderService.prepare_order(session, customer_id, order_data)
+            OrderRepository.create(session, order)
+            session.commit()
+            session.refresh(order)
+            return order
+        except Exception:
+            session.rollback()
+            raise
+
+    @staticmethod
+    def prepare_order(session: Session, customer_id: int, order_data: dict, *, lock_carpets=True) -> Order:
+        """Validate and build an order without adding it or committing a transaction."""
         customer = session.get(User, customer_id)
         if (
             customer is None
@@ -31,9 +44,10 @@ class OrderService:
         # Archive and checkout lock the same carpet rows in a stable order.
         # A concurrent archive either precedes this order or follows its commit.
         carpet_ids = {item["carpet_id"] for item in order_data["items"]}
-        carpets = session.scalars(select(Carpet).where(Carpet.id.in_(carpet_ids))
-                                   .order_by(Carpet.id).execution_options(populate_existing=True)
-                                   .with_for_update()).all()
+        if len(carpet_ids) != len(order_data["items"]):
+            raise ValueError("Aynı halı siparişte bir kez seçilebilir.")
+        query = select(Carpet).where(Carpet.id.in_(carpet_ids)).order_by(Carpet.id).execution_options(populate_existing=True)
+        carpets = session.scalars(query.with_for_update() if lock_carpets else query).all()
         carpets_by_id = {carpet.id: carpet for carpet in carpets}
         items = []
         for item_data in order_data["items"]:
@@ -82,14 +96,7 @@ class OrderService:
             ],
         )
 
-        try:
-            OrderRepository.create(session, order)
-            session.commit()
-            session.refresh(order)
-            return order
-        except Exception:
-            session.rollback()
-            raise
+        return order
 
     @staticmethod
     def get_customer_orders(session: Session, customer_id: int):
