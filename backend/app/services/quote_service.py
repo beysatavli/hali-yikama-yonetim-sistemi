@@ -28,10 +28,18 @@ class QuoteService:
             OrderStatus.PRICE_REJECTED.value,
         }:
             raise ValueError("Kesin teklif yalnızca fiziksel kontrol aşamasında oluşturulabilir.")
+        if data["quote_type"] == "final" and session.scalar(
+            select(Quote.id).where(
+                Quote.order_id == order.id,
+                Quote.quote_type == "final",
+                Quote.status == "draft",
+            )
+        ) is not None:
+            raise ValueError("Bu siparişin kesin teklif taslağı var; mevcut taslaktan devam edin.")
 
         previous_id = data.get("previous_quote_id")
         if previous_id is not None:
-            previous = QuoteRepository.get_quote(session, previous_id, lock=True)
+            previous = QuoteRepository.get_quote(session, previous_id)
             if previous is None or previous.order_id != order.id:
                 raise ValueError("Önceki teklif aynı siparişe ait değil.")
 
@@ -87,6 +95,8 @@ class QuoteService:
             )
             if inspection is None:
                 raise ValueError("Fiziksel kontrol sipariş kalemiyle eşleşmiyor.")
+            if data["line_type"] == "washing" and data["quantity"] != inspection.sqm:
+                raise ValueError("Yıkama miktarı fiziksel kontrolün m² değeriyle aynı olmalıdır.")
         if quote.quote_type == "estimate" and inspection_id is not None:
             raise ValueError("Ön fiyat müşteri beyanına dayanır; fiziksel kontrol eklenemez.")
 
@@ -96,6 +106,32 @@ class QuoteService:
         session.commit()
         session.refresh(quote_item)
         return quote_item
+
+    @staticmethod
+    def remove_item(session: Session, user_id: int, quote_id: int, item_id: int) -> Quote:
+        quote = QuoteRepository.get_quote(session, quote_id, lock=True)
+        if quote is None:
+            raise LookupError("Teklif bulunamadı.")
+        order = QuoteRepository.get_order(session, quote.order_id, lock=True)
+        if order is None:
+            raise LookupError("Sipariş bulunamadı.")
+        require_vendor_role(
+            session, user_id, order.vendor_id, {"vendor_owner", "vendor_manager"}
+        )
+        if quote.status != "draft":
+            raise ValueError("Yalnızca taslak tekliften kalem kaldırılabilir.")
+        item = session.scalar(
+            select(QuoteItem).where(
+                QuoteItem.id == item_id,
+                QuoteItem.quote_id == quote_id,
+            )
+        )
+        if item is None:
+            raise LookupError("Teklif kalemi bulunamadı.")
+        session.delete(item)
+        session.flush()
+        session.commit()
+        return quote
 
     @staticmethod
     def send_quote(session: Session, user_id: int, quote_id: int, expires_at) -> Quote:
@@ -110,10 +146,37 @@ class QuoteService:
         )
         if quote.status != "draft":
             raise ValueError("Teklif yalnızca taslak durumundayken gönderilebilir.")
-        if not QuoteRepository.get_items(session, quote.id):
+        items = QuoteRepository.get_items(session, quote.id)
+        if not items:
             raise ValueError("Boş teklif gönderilemez.")
         if expires_at is not None and expires_at <= datetime.now(timezone.utc):
             raise ValueError("Teklifin son geçerlilik zamanı gelecekte olmalıdır.")
+        if (
+            expires_at is None
+            and quote.expires_at is not None
+            and quote.expires_at <= datetime.now(timezone.utc)
+        ):
+            raise ValueError("Teklifin son geçerlilik zamanını güncelleyin.")
+        if quote.quote_type == "final":
+            order_items = session.scalars(
+                select(OrderItem).where(OrderItem.order_id == order.id)
+            ).all()
+            washing_ids = {item.order_item_id for item in items if item.line_type == "washing"}
+            if not order_items or washing_ids != {item.id for item in order_items}:
+                raise ValueError("Göndermek için bütün halılara fiziksel kontrole bağlı yıkama kalemi ekleyin.")
+            for item in items:
+                if item.order_item_id is None:
+                    continue
+                latest = session.scalar(
+                    select(CarpetInspection)
+                    .where(CarpetInspection.order_item_id == item.order_item_id)
+                    .order_by(CarpetInspection.version_number.desc())
+                    .limit(1)
+                )
+                if latest is None or item.inspection_id != latest.id:
+                    raise ValueError("Teklif kalemlerini her halının son fiziksel kontrolüne bağlayın.")
+                if item.line_type == "washing" and item.quantity != latest.sqm:
+                    raise ValueError("Yıkama miktarı fiziksel kontrolün m² değeriyle aynı olmalıdır.")
         quote.status = "sent"
         quote.sent_at = datetime.now(timezone.utc)
         if expires_at is not None:

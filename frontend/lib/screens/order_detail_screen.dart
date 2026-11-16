@@ -35,6 +35,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
+    setState(() => _loading = true);
     try {
       final order = await api.getOrder(_order.id);
       final appointments = await api.getAppointments(_order.id);
@@ -98,9 +100,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       _selectedSlotId = null;
       await _load();
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      // A response can be lost after the decision commits. Reload the current
+      // quote before offering a retry on the same order.
+      await _load();
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya baglanilamadi.');
+      await _load();
+      if (mounted) setState(() => _error = 'Sunucuya baglanilamadi.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -215,7 +221,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               const SizedBox(height: 16),
               QuoteCard(
                 quote: _quote!,
-                canDecide: _order.status == 'awaiting_price_approval',
+                canDecide:
+                    !_loading &&
+                    _error == null &&
+                    _order.status == 'awaiting_price_approval' &&
+                    _quote!.canDecide,
                 busy: _busy,
                 onAccept: () => _acceptQuote(_quote!),
                 onReject: () => _rejectQuote(_quote!),

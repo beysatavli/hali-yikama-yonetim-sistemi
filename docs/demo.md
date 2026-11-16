@@ -2,7 +2,8 @@
 
 Bu sürüm, SQL/backend/Flutter/React çalışmalarını tek yerel ortamda buluşturur.
 Gerçek API ve PostgreSQL üzerinden **müşteri siparişi → karşılıklı randevu onayı →
-kurye/araç atama → fiziksel alım bildirimi → müşteride güncel durum** gösterilir.
+kurye/araç atama → fiziksel alım bildirimi → tesis kontrolü → kesin teklif →
+müşteri kararı** gösterilir.
 
 ## Çalıştırma
 
@@ -72,6 +73,17 @@ göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
    görünür. Müşteri liste/detay ekranları aşağı çekilerek de yenilenebilir.
    Firma/kurye ekranları sekiz saniyede bir yenilenir; **Yenile** ile hemen
    kontrol edilebilir.
+7. Firma hesabında **Tesis ve Teklifler** menüsüne geçip aynı siparişi seçin.
+   **Tesise kabul et → Fiziksel kontrolü başlat** ile her halının ölçü/tür/leke
+   ve kondisyonunu kaydedin.
+8. Teklif taslağı açın. Her halıya son kontrolüne bağlı yıkama kalemi ekleyin;
+   m² miktarı kontrolden gelir, birim fiyatı girin. Teklifi müşteriye gönderin.
+9. Müşteri sipariş detayını yenileyip kesin fiyatı kabul veya reddetsin.
+   Kabulde **ödeme bekleniyor**, rette **fiyat reddedildi** görünür. Firma
+   panelindeki teklif geçmişinde müşteri kararı ve gerekçesi gösterilir.
+
+Tesis akışının rolleri, taslak düzeltme, teklif revizyonu ve sınırları
+[tesis ve teklif rehberinde](facility-quotes.md) açıklanır.
 
 Firma oturumları sekme bazlıdır; firma ve kurye aynı anda açık kalabilir.
 Yeni görev verilen personel tekrar giriş yapmalıdır.
@@ -98,12 +110,13 @@ tek transaction'da günceller. SQL 43 durum geçmişini kaydeder;
 `GET /api/transport-tasks/{id}/context`, yetkili firma
 personeline veya atanmış kuryeye görev adresi ve randevu bağlamını sağlar.
 
-Bu sürümün gösterimi alımda biter. Müşteri uygulaması Selma'nın kayıt, randevu
+Bu sürümün gösterimi teklif kararına kadar ilerler. Müşteri uygulaması Selma'nın kayıt, randevu
 geçmişi/iptali, firma önerisini onaylama/reddetme, kesin teklif kararı ve
 geri teslimat/teslimat saati seçme ekranlarını da içerir. Kesin teklif ekranı
-backend'de gönderilmiş kesin teklif bulunduğunda açılır; firma demo menüsünde
-fiziksel kontrol/teklif hazırlama ekranı henüz yoktur. Gerçek ödeme, AI/fotoğraf
-analizi, FCM, tüm admin ekranları ve firma tesis/yıkama/son teslimat arayüzleri
+backend'de gönderilmiş kesin teklif bulunduğunda açılır. Firma menüsündeki
+Tesis ve Teklifler ekranı kontrol, taslak, gönderim ve gerekçeli revizyonu sunar.
+Gerçek ödeme, fotoğraf/kanıt bağları, AI analizi, FCM, tüm admin ekranları ve
+firma yıkama/kalite/son teslimat arayüzleri
 sonraki iş paketleridir. Önceki React
 prototip bileşenleri kaynakta korunur; canlı demo menüsü gerçek API akışını açar.
 Firma listeleri küçük demo verisi içindir; çok sayfalı operasyon arayüzü sonraki sürüme aittir.
@@ -131,7 +144,7 @@ TEST_POSTGRES_ADMIN_URL=postgresql://demo_user@127.0.0.1:55440/postgres ../.venv
 Flutter: `cd frontend` ardından `flutter analyze`, `flutter test`.
 Firma paneli: `cd firma-panel` ardından `npm run lint`, `npm run build`.
 Admin prototipi: `cd admin-panel` ardından `npm ci`, `npm run build`.
-Tarayıcıda yukarıdaki altı adım ayrıca elle doğrulanmalıdır.
+Tarayıcıda yukarıdaki adımlar ayrıca elle doğrulanmalıdır.
 
 15 Kasım 2026 Selma entegrasyonu doğrulaması (SQL 01–40):
 

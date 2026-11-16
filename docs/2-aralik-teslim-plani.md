@@ -23,8 +23,10 @@ aynı kayıt üzerinden netleştiriliyor.
 - Mevcut demo SQL 01–40'tan yedek alınarak 01–44'e yükseltildi; önceki kayıt
   sayıları ve sipariş/randevu/görev durumları korundu. Kaynak dallar ve `develop`
   değiştirilmedi. Ortak tabanın ekip incelemesi devam ediyor.
-- Fiziksel kontrol/teklif API'leri ve müşterinin teklif ekranları bulunuyor;
-  firma demo menüsü fiziksel kontrol ve teklif hazırlamayı henüz sunmuyor.
+- `feat/facility-inspection-quotes` üzerinde firma tesis kabulü, sürümlü fiziksel
+  kontrol, teklif taslağı/kalem düzeltme, gönderim ve gerekçeli revizyon ekranı
+  hazırlandı. Müşterinin kabul/ret akışı tarayıcıda doğrulandı. Ortak `demo/0.1`
+  tabanına PR ile alınacak. [Kullanım ve doğrulama](facility-quotes.md).
 - Ödeme, fotoğraf/AI, genel bildirim, değerlendirme/şikâyet ve finans modülleri
   uçtan uca hazır değil. Admin panelindeki örnek veriler gerçek entegrasyon değildir.
 - SQL tablosu, durum enum'u veya tasarım ekranının bulunması bir gereksinimin
@@ -62,8 +64,9 @@ akışını açmak. Yeni işlere bu tabandan ayrı feature dallarıyla devam etm
    geçmiş regresyonları birlikte doğrulandı. Demo verileri sıfırlanmadı.
 3. İncelemeleri ve bağımlı PR'ların tabanlarını ekipçe netleştirip ortak
    `develop` sürümünü oluşturmak. Kaynak katkı geçmişlerini korumak.
-4. Firma panelinde tesise kabul → fiziksel kontrol → kesin teklif hazırlama/
-   gönderme; müşteride kabul/ret akışını gerçek verilerle tamamlamak.
+4. **Feature dalında tamamlandı, entegrasyon incelemesi bekliyor:** firma
+   panelinde tesise kabul → fiziksel kontrol → kesin teklif hazırlama/gönderme;
+   müşteride kabul/ret. Fotoğraf/kanıt alt maddeleri bu adıma dahil edilmedi.
 5. Fotoğraf/kanıt, ödeme ve audit sözleşmelerini bu akışla birlikte tanımlamak;
    kabul/ödeme olmadan yıkamaya geçişi açmamak.
 

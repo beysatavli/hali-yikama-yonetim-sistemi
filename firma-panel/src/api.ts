@@ -3,7 +3,13 @@ export type User = { id: number; full_name: string; phone_number: string; email:
 export type Session = { token: string; user: User }
 export type Vendor = { id: number; company_name: string; roles: string[] }
 export type Address = { recipient_name: string; recipient_phone: string; city_name: string; district_name: string; neighborhood: string; address_line: string }
-export type Order = { id: number; order_number: string; status: string; items: { declared_name: string }[]; addresses: Address[] }
+export type OrderItem = { id: number; declared_name: string; declared_carpet_type_id: number | null; declared_length_m: number | null; declared_width_m: number | null; declared_sqm: number | null; declared_has_stains: boolean | null; declared_condition_description: string | null; customer_note: string | null }
+export type Order = { id: number; order_number: string; status: string; items: OrderItem[]; addresses: Address[] }
+export type CarpetType = { id: number; name: string }
+export type Inspection = { id: number; order_item_id: number; version_number: number; carpet_type_id: number; length_m: number; width_m: number; sqm: number; has_stains: boolean; condition_description: string | null; inspection_note: string | null; inspected_at: string }
+export type QuoteItem = { id: number; line_type: string; description: string; pricing_unit: string; quantity: number; unit_price: number; line_total: number; order_item_id: number | null; inspection_id: number | null; carpet_type_name: string | null; length_m: number | null; width_m: number | null }
+export type Quote = { id: number; version_number: number; quote_type: string; status: string; previous_quote_id: number | null; revision_reason: string | null; note: string | null; expires_at: string | null; items: QuoteItem[]; total_amount: number; decision: { decision: string; reason: string | null; total_amount: number; decided_at: string } | null }
+export type ExtraServicePrice = { price_id: number; extra_service_id: number; name: string; pricing_unit: string; unit_price: number; is_active: boolean }
 export type Appointment = { id: number; order_id: number; time_slot_id: number; appointment_type: string; proposal_source: string; status: string }
 export type Slot = { id: number; starts_at: string; ends_at: string; slot_type: string; remaining_capacity: number }
 export type Staff = { id: number; user_id: number; full_name: string; is_active: boolean; left_at: string | null; roles: { id: number; role_code: string; revoked_at: string | null }[] }
@@ -42,6 +48,8 @@ export async function vendorScopes(session: Session): Promise<Vendor[]> {
 }
 const labels: Record<string, string> = {
   pending: 'Talep alındı', pickup_scheduled: 'Alım planlandı', picked_up: 'Halılar teslim alındı', at_facility: 'Tesise ulaştı',
+  under_inspection: 'Fiziksel kontrolde', awaiting_price_approval: 'Fiyat onayı bekleniyor', awaiting_payment: 'Ödeme bekleniyor', price_rejected: 'Fiyat reddedildi',
+  draft: 'Taslak', sent: 'Gönderildi', withdrawn: 'Geri çekildi', accepted: 'Kabul edildi', final: 'Kesin teklif', estimate: 'Ön fiyat',
   requested: 'Onay bekliyor', confirmed: 'Onaylandı', rejected: 'Reddedildi', cancelled: 'İptal edildi',
   assigned: 'Atandı', in_progress: 'Alıma gidiliyor', completed: 'Tamamlandı',
   active: 'Aktif', inactive: 'Pasif', maintenance: 'Bakımda', pickup: 'Alım', delivery: 'Teslimat', return: 'Geri teslimat',

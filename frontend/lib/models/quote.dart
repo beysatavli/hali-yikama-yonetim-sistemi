@@ -49,6 +49,7 @@ class Quote {
   final List<QuoteItem> items;
   final double totalAmount;
   final String? decision;
+  final DateTime? expiresAt;
 
   Quote({
     required this.id,
@@ -58,6 +59,7 @@ class Quote {
     required this.items,
     required this.totalAmount,
     required this.decision,
+    this.expiresAt,
   });
 
   factory Quote.fromJson(Map<String, dynamic> json) {
@@ -72,8 +74,16 @@ class Quote {
           .toList(),
       totalAmount: (json['total_amount'] as num).toDouble(),
       decision: decision?['decision'] as String?,
+      expiresAt: json['expires_at'] == null
+          ? null
+          : DateTime.parse(json['expires_at'] as String),
     );
   }
 
-  bool get isSentFinal => quoteType == 'final' && status != 'draft';
+  bool get isSentFinal => quoteType == 'final' && status == 'sent';
+
+  bool get isExpired =>
+      expiresAt != null && !expiresAt!.isAfter(DateTime.now());
+
+  bool get canDecide => isSentFinal && decision == null && !isExpired;
 }

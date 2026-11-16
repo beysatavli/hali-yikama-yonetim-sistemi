@@ -12,6 +12,37 @@ import 'package:frontend/models/quote.dart';
 import 'package:frontend/screens/register_screen.dart';
 
 void main() {
+  test('only a sent, undecided, unexpired final quote allows a decision', () {
+    Quote quote({
+      String status = 'sent',
+      String? decision,
+      DateTime? expiresAt,
+    }) => Quote(
+      id: 1,
+      quoteType: 'final',
+      status: status,
+      note: null,
+      items: [],
+      totalAmount: 100,
+      decision: decision,
+      expiresAt: expiresAt,
+    );
+    expect(quote().canDecide, isTrue);
+    expect(quote(status: 'draft').isSentFinal, isFalse);
+    expect(quote(status: 'withdrawn').isSentFinal, isFalse);
+    expect(quote(decision: 'accepted').canDecide, isFalse);
+    expect(quote(decision: 'rejected').canDecide, isFalse);
+    expect(
+      quote(expiresAt: DateTime.now().subtract(const Duration(minutes: 1)))
+          .canDecide,
+      isFalse,
+    );
+    expect(
+      quote(expiresAt: DateTime.now().add(const Duration(days: 1))).canDecide,
+      isTrue,
+    );
+  });
+
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
     await tester.pumpWidget(const HaliApp());
 

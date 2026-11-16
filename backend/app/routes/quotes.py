@@ -105,6 +105,21 @@ def add_quote_item(
         raise translate_error(error)
 
 
+@router.delete("/{quote_id}/items/{item_id}")
+def remove_quote_item(
+    quote_id: int,
+    item_id: int,
+    user: dict = Depends(require_role("vendor")),
+    session: Session = Depends(get_db),
+):
+    try:
+        quote = QuoteService.remove_item(session, user["user_id"], quote_id, item_id)
+        return serialize_quote(session, quote)
+    except Exception as error:
+        session.rollback()
+        raise translate_error(error)
+
+
 @router.patch("/{quote_id}/send")
 def send_quote(
     quote_id: int,

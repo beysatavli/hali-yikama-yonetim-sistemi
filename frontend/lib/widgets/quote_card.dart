@@ -80,6 +80,12 @@ class QuoteCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
+            if (quote.expiresAt != null)
+              Text(
+                quote.isExpired
+                    ? 'Teklifin geçerlilik süresi doldu. Firma ile iletişime geçin.'
+                    : 'Son geçerlilik: ${quote.expiresAt!.toLocal()}',
+              ),
             if (canDecide)
               Row(
                 children: [

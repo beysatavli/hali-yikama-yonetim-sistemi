@@ -30,6 +30,11 @@
 .task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
 .task-card { border: 1px solid #dbe5e8; padding: 20px; border-radius: 12px; }
 .task-actions { margin-top: 20px; }
+.facility-fieldset { border: 0; padding: 0; margin: 20px 0; min-width: 0; }
+.facility-fieldset legend { font-weight: 600; }
+.facility-fieldset output { padding: 11px 0; min-height: 20px; }
+.facility-history { border-top: 1px solid #e2e8f0; padding: 16px 0; }
+.facility-history summary { cursor: pointer; line-height: 1.6; font-weight: 600; }
 
 .sidebar {
   width: 260px;
