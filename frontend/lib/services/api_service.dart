@@ -71,7 +71,7 @@ class ApiService {
     if (savedToken == null) return null;
 
     try {
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/api/users/me'),
         headers: {'Authorization': 'Bearer $savedToken'},
       );
@@ -370,7 +370,7 @@ class ApiService {
 
 
   Future<List<Stain>> getStains(int orderItemId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
       headers: _authHeaders,
     );
@@ -391,7 +391,7 @@ class ApiService {
     String? severity,
     String? position,
   }) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
       headers: _authHeaders,
       body: jsonEncode({
