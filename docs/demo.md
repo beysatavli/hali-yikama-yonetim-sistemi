@@ -1,5 +1,21 @@
 # Demo 0.1 — yerel tarayıcı
 
+16 Kasım 2026 kontrolünde Selma'nın `a60bad2` ve `a3b3514` commit'leri geçmişiyle
+birleştirildi. Kalıcı müşteri oturumu ve sipariş halısına leke bildirimi mevcut.
+API adresi ayarı ve enjekte edilebilir HTTP istemcisi korunur. Yeni oturum/leke
+çağrıları aynı istemciyi kullanır. Flutter SDK'nın çözümlediği kilit dosyasıyla
+analiz temiz, **23 test** ve release web build başarılı. Ayrı PostgreSQL üzerinde
+demo backend paketi **301 passed, 1 warning** verdi.
+
+Mevcut yerel demo çalıştığı için ek doğrulama ayrı geçici PostgreSQL ve
+8011/5174/8081 portlarında yapıldı. Bu test sürecinde kurulumun sabit port
+koruması, yalnızca aynı geçici veritabanının 55473 portunu kabul edecek biçimde
+bellekte uyarlandı. Depodaki başlatıcı ve koruması değişmedi.
+Alım smoke testi geçici sipariş #1 ile başarılı. Chrome'da müşteri oturumu
+sayfa yenilendikten sonra korundu. Sipariş #2 formdan açıldı ve kahve/orta/sol
+köşe leke bildirimi kaydedildi. Kayıt müşteri API'sinden tekrar okunarak doğrulandı.
+Android/iOS cihaz kontrolü bu koşuda yapılmadı.
+
 Bu sürüm, SQL/backend/Flutter/React çalışmalarını tek yerel ortamda buluşturur.
 Gerçek API ve PostgreSQL üzerinden **müşteri siparişi → karşılıklı randevu onayı →
 kurye/araç atama → fiziksel alım bildirimi → müşteride güncel durum** gösterilir.
