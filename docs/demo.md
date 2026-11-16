@@ -10,7 +10,7 @@ demo backend paketi **301 passed, 1 warning** verdi.
 Mevcut yerel demo çalıştığı için ek doğrulama ayrı geçici PostgreSQL ve
 8011/5174/8081 portlarında yapıldı. Bu test sürecinde kurulumun sabit port
 koruması, yalnızca aynı geçici veritabanının 55473 portunu kabul edecek biçimde
-bellekte uyarlandı. Depodaki başlatıcı ve koruması değişmedi.
+bellekte uyarlandı. Depodaki başlatıcı standart 55440 port korumasını kullanır.
 Alım smoke testi geçici sipariş #1 ile başarılı. Chrome'da müşteri oturumu
 sayfa yenilendikten sonra korundu. Sipariş #2 formdan açıldı ve kahve/orta/sol
 köşe leke bildirimi kaydedildi. Kayıt müşteri API'sinden tekrar okunarak doğrulandı.

@@ -60,7 +60,8 @@ korunur. Bu ek kontroller API katmanındadır; SQL dosyaları değiştirilmedi.
 
 16 Kasım 2026 kontrolünde SQL 01–44 kullanan ayrı PostgreSQL üzerinde tam
 backend paketi **309 passed, 1 warning** verdi. Flutter analizi temiz ve
-**19 test** başarılı. Firma ve admin panellerinde ESLint ve production build
+Selma'nın güncel oturum/leke ekranlarıyla birleşimden sonra **24 test** başarılı.
+Firma ve admin panellerinde ESLint ve production build
 başarılı. Uyarı mevcut Starlette/httpx kullanımdan kaldırma bildirimidir.
 
 Gerçek PostgreSQL üzerinde HTTP testleri iki halılı kabul/ret, fiyat ve ölçü
