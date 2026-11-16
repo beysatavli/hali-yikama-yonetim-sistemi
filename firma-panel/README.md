@@ -1,5 +1,9 @@
 # React + TypeScript + Vite
 
+Firma giriş API adresi `VITE_API_URL` ile yapılandırılır. Örneğin
+`VITE_API_URL=http://127.0.0.1:8010 npm run dev` veya aynı değişkenle
+`npm run build` kullanılır. Varsayılan adres `http://localhost:8000`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

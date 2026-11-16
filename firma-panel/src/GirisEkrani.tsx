@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { API_URL } from './api'
 
 export type GirisKullanicisi = {
   id: number
@@ -37,7 +38,7 @@ function GirisEkrani({ onGirisBasarili }: GirisEkraniProps) {
 
     try {
       const yanit = await fetch(
-        'http://localhost:8000/api/auth/login',
+        `${API_URL}/api/auth/login`,
         {
           method: 'POST',
           headers: {
