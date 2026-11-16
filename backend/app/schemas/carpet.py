@@ -18,3 +18,9 @@ class CarpetCreate(BaseModel):
         if (self.length_m is None) != (self.width_m is None):
             raise ValueError("Uzunluk ve genişlik birlikte girilmelidir.")
         return self
+
+
+class CarpetStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_active: bool = Field(strict=True)

@@ -64,6 +64,16 @@ kabulünde toplam tutarı veritabanı hesaplar ve sipariş `awaiting_payment` du
 ret durumunda `price_rejected` olur. Fiziksel kontrolü firma sahibi veya yetkili personel
 kaydetmelidir.
 
+## Halı QR ve hizmet geçmişi
+
+`/api/order-items` uçları sipariş halısının `tracking_code` alanıyla yetkili QR
+üretme ve takip okuması sağlar. `/api/carpets/{id}/passport` müşterinin kendi
+halısına ait geçmiş sipariş, kontrol, teklif, fotoğraf ve taşıma kayıtlarını
+birlikte döndürür. Halı arşivleme `PATCH /api/carpets/{id}/active` ile yapılır.
+
+Kullanım, yetkiler ve Gamze'nin SQL alanlarıyla eşleştirmeler
+[Halı takip rehberinde](docs/carpet-tracking.md).
+
 ## Fotoğraf ve kontrol kanıtları
 
 `/api/evidence` altında fotoğraf yükleme/yetkili indirme, halının leke ve hasar

@@ -1,3 +1,4 @@
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.enums.order_status import OrderStatus
@@ -27,9 +28,16 @@ class OrderService:
         if vendor is None or vendor.status != "approved" or vendor.deleted_at is not None:
             raise ValueError("Firma bulunamadı veya onaylı değil.")
 
+        # Archive and checkout lock the same carpet rows in a stable order.
+        # A concurrent archive either precedes this order or follows its commit.
+        carpet_ids = {item["carpet_id"] for item in order_data["items"]}
+        carpets = session.scalars(select(Carpet).where(Carpet.id.in_(carpet_ids))
+                                   .order_by(Carpet.id).execution_options(populate_existing=True)
+                                   .with_for_update()).all()
+        carpets_by_id = {carpet.id: carpet for carpet in carpets}
         items = []
         for item_data in order_data["items"]:
-            carpet = session.get(Carpet, item_data["carpet_id"])
+            carpet = carpets_by_id.get(item_data["carpet_id"])
             if carpet is None or carpet.customer_id != customer_id or not carpet.is_active:
                 raise ValueError("Sipariş kalemindeki halı bulunamadı.")
 

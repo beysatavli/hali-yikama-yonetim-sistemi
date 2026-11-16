@@ -74,13 +74,23 @@ akışını açmak. Yeni işlere bu tabandan ayrı feature dallarıyla devam etm
 
 16 Kasım güncellemesinde backend çalışması aşağıdaki sırayla ilerler.
 
+Güncel çalışma sırası kullanıcı isteğiyle ödeme dışındaki hazır SQL modüllerine
+çevrildi. Ödeme sağlayıcısı/test hesabı ekip görüşmesini bekliyor.
+Gamze önce tablo ve alanları SQL'de tanımlar, Beyza bu adlarla ORM/API'yi uygular.
+Yeni kalıcı kayıt gerektiren operasyon ve geri teslim doğrulama işleri bu sırayı izler.
+
+`feat/carpet-tracking-passport` dalında mevcut SQL 01–44 ile halı QR/takip,
+müşteri hizmet geçmişi ve `carpets.is_active` arşivleme API'leri hazırlandı.
+Tam backend paketi 356 testle geçti. Kullanım ve tablo eşleştirmeleri
+[Halı takip rehberinde](carpet-tracking.md).
+
 | Sıra | Beyza'nın teslim edeceği çıktı | Durum ve bağımlılık |
 | --- | --- | --- |
 | 1 | Fiziksel kontrol, teklif, karar ve fotoğraf/leke/hasar kanıtı API'leri | Tesis/teklif PR #38'de. Fotoğraf/kanıt API'si `feat/photo-evidence-api` dalında, #39 ile takip ediliyor. SQL 01–44 üzerinde 336 backend testi geçti. |
-| 2 | Ödeme başlatma ve doğrulanmış sonuç API'si | Sıradaki paket. Kart işlemini yürütecek ödeme şirketi ve test hesabı seçilecek. Tutar kabul edilmiş tekliften alınacak, başarılı sonuç `paid` aşamasına tek işlemde yansıyacak. |
+| 2 | Ödeme başlatma ve doğrulanmış sonuç API'si | Ekip görüşmesi bekliyor. Kart işlemini yürütecek ödeme şirketi ve test hesabı seçilecek. Tutar kabul edilmiş tekliften alınacak, başarılı sonuç `paid` aşamasına tek işlemde yansıyacak. |
 | 3 | Tekrar ödeme bildirimi, başarısız ödeme/yeniden deneme ve iade | Ödeme paketiyle birlikte test edilecek. Aynı bildirim ikinci kez tutar veya durum değişikliği üretmemeli. Finans SQL sözleşmesi Gamze ile eşleştirilecek. |
 | 4 | Halı bazında yıkama, leke işlemi, kurutma, kalite kontrol ve yeniden işlem API'leri | Ödeme ve onay koşulları doğrulanacak. QR, öncesi/sonrası fotoğraf ve operasyon geçmişi bağlanacak. Yeni SQL kayıtları için Gamze'nin veri modeliyle birlikte ilerleyecek. |
-| 5 | Teslimat ve teklif reddi sonrası geri teslimat API'leri | Mevcut randevu/kurye/araç tabanı kullanılacak. Teslim doğrulaması ve sipariş kapanışı aynı akışta test edilecek. |
+| 5 | Teslimat ve teklif reddi sonrası geri teslimat API'leri | Mevcut randevu/kurye/araç tabanı kullanılacak. Kalıcı müşteri teslim onayı için Gamze'nin SQL modeli bekleniyor. Şema hazır olduğunda doğrulama ve sipariş kapanışı aynı akışta test edilecek. |
 | 6 | Admin/finans/yorum/şikâyet gibi kalan modüllerin API sözleşmeleri ve entegrasyonu | Word kabul maddeleriyle eşleştirilecek, Melike ve Selma'nın ekranlarına gerçek veri sağlanacak. |
 | 7 | İki tam yaşam döngüsü, hata yolları, temiz kurulum ve teknik teslim kanıtları | Kabul → ödeme → işlem → teslim ve ret → geri teslim senaryoları. 28 Kasım–1 Aralık test/prova dönemine hazırlanacak. |
 
