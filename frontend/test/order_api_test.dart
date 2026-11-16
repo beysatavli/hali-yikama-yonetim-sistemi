@@ -5,6 +5,7 @@ import 'package:frontend/models/order.dart';
 import 'package:frontend/services/api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response jsonResponse(Object data, {int status = 200}) => http.Response(
   jsonEncode(data),
@@ -13,6 +14,130 @@ http.Response jsonResponse(Object data, {int status = 200}) => http.Response(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'saved customer session is restored through the configured client',
+    () async {
+      SharedPreferences.setMockInitialValues({'token': 'saved-token'});
+      final service = ApiService(
+        client: MockClient((request) async {
+          expect(request.url, Uri.parse('${ApiService.baseUrl}/api/users/me'));
+          expect(request.headers['Authorization'], 'Bearer saved-token');
+          return jsonResponse({
+            'id': 7,
+            'full_name': 'Demo Müşteri',
+            'phone_number': '5552000001',
+            'roles': ['customer'],
+          });
+        }),
+      );
+
+      final user = await service.restoreSession();
+      expect(user?.id, 7);
+      expect(service.currentUser, same(user));
+      expect(service.token, 'saved-token');
+    },
+  );
+
+  test('expired or non-customer sessions clear the saved token', () async {
+    for (final response in [
+      jsonResponse({'detail': 'Token geçersiz'}, status: 401),
+      jsonResponse({
+        'id': 7,
+        'full_name': 'Firma Kullanıcısı',
+        'phone_number': '5552000001',
+        'roles': ['vendor_owner'],
+      }),
+    ]) {
+      SharedPreferences.setMockInitialValues({'token': 'invalid-token'});
+      final service = ApiService(client: MockClient((_) async => response));
+      expect(await service.restoreSession(), isNull);
+      expect(service.token, isNull);
+      expect(
+        (await SharedPreferences.getInstance()).getString('token'),
+        isNull,
+      );
+    }
+  });
+
+  test(
+    'stain listing and creation preserve the order item and customer fields',
+    () async {
+      final service = ApiService(
+        client: MockClient((request) async {
+          expect(
+            request.url,
+            Uri.parse('${ApiService.baseUrl}/api/stains/order-item/21'),
+          );
+          expect(request.headers['Authorization'], 'Bearer customer-token');
+          if (request.method == 'GET') {
+            return jsonResponse([
+              {
+                'id': 3,
+                'stain_type_id': 16,
+                'custom_type_name': 'Çikolata',
+                'quantity': 2,
+                'severity': 'medium',
+                'position_description': 'Sol köşe',
+              },
+            ]);
+          }
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {
+            'stain_type_id': 16,
+            'custom_type_name': 'Çikolata',
+            'quantity': 2,
+            'severity': 'medium',
+            'position_description': 'Sol köşe',
+          });
+          return jsonResponse({}, status: 201);
+        }),
+      )..token = 'customer-token';
+
+      final stain = (await service.getStains(21)).single;
+      expect(stain.typeName, 'Çikolata');
+      expect(stain.quantity, 2);
+      await service.addStain(
+        21,
+        stainTypeId: 16,
+        customTypeName: 'Çikolata',
+        quantity: 2,
+        severity: 'medium',
+        position: 'Sol köşe',
+      );
+    },
+  );
+
+  test(
+    'stain empty lists and server errors remain visible to the caller',
+    () async {
+      final empty = ApiService(
+        client: MockClient((_) async => jsonResponse([])),
+      );
+      expect(await empty.getStains(21), isEmpty);
+      final failed = ApiService(
+        client: MockClient(
+          (_) async => jsonResponse({
+            'detail': 'Sipariş halısı bulunamadı.',
+          }, status: 404),
+        ),
+      );
+      await expectLater(failed.getStains(21), throwsA(isA<ApiException>()));
+      await expectLater(
+        failed.addStain(21, stainTypeId: 1, quantity: 1),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.message,
+            'message',
+            'Sipariş halısı bulunamadı.',
+          ),
+        ),
+      );
+    },
+  );
+
   test(
     'Selma order submission preserves carpets, address and customer note',
     () async {
@@ -40,8 +165,8 @@ void main() {
             'status': 'pending',
             'created_at': '2026-11-15T10:00:00+03:00',
             'items': [
-              {'id': 1},
-              {'id': 2},
+              {'id': 1, 'declared_name': 'Salon'},
+              {'id': 2, 'declared_name': 'Koridor'},
             ],
           }, status: 201);
         }),
@@ -205,9 +330,17 @@ void main() {
       expect(user.id, 7);
       expect(service.currentUser, same(user));
       expect(service.token, 'new-token');
-      service.logout();
+      expect(
+        (await SharedPreferences.getInstance()).getString('token'),
+        'new-token',
+      );
+      await service.logout();
       expect(service.token, isNull);
       expect(service.currentUser, isNull);
+      expect(
+        (await SharedPreferences.getInstance()).getString('token'),
+        isNull,
+      );
     },
   );
 }

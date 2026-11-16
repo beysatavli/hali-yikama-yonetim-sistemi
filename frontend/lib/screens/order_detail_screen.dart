@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/appointment.dart';
 import '../models/order.dart';
 import '../models/quote.dart';
+import '../models/stain.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/quote_card.dart';
+import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -22,6 +24,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   List<Appointment> _appointments = [];
   List<TimeSlot> _slots = [];
   List<Quote> _quotes = [];
+  Map<int, List<Stain>> _stains = {};
   int? _selectedSlotId;
   bool _loading = true;
   bool _busy = false;
@@ -42,12 +45,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       final appointments = await api.getAppointments(_order.id);
       final slots = await api.getTimeSlots(_order.vendorId);
       final quotes = await api.getQuotes(_order.id);
+      final stains = <int, List<Stain>>{};
+      for (final item in order.items) {
+        stains[item.id] = await api.getStains(item.id);
+      }
       if (mounted) {
         setState(() {
           _order = order;
           _appointments = appointments;
           _slots = slots;
           _quotes = quotes;
+          _stains = stains;
           _error = null;
         });
       }
@@ -78,6 +86,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       _appointments.where((a) => a != _activeAppointment).toList();
 
   String? get _bookingType => bookingTypeFor(_order.status);
+
+  bool get _canReportStains =>
+      _order.status == 'pending' || _order.status == 'pickup_scheduled';
+
 
   String _slotText(int slotId) {
     for (final slot in _slots) {
@@ -268,6 +280,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   ),
                 ),
             ],
+            if (!_loading) ...[
+              const SizedBox(height: 24),
+              _buildCarpetsSection(),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 12),
               Text(_error!, style: const TextStyle(color: Colors.red)),
@@ -307,6 +323,72 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
     );
   }
+
+  Future<void> _openStainForm(OrderItem item) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => StainFormScreen(item: item)),
+    );
+    if (saved == true) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Leke bilgisi kaydedildi.')));
+      await _load();
+    }
+  }
+
+  Widget _buildCarpetsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Halilariniz',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: AppColors.green,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final item in _order.items)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  if ((_stains[item.id] ?? []).isEmpty)
+                    const Text(
+                      'Leke bildirilmedi.',
+                      style: TextStyle(color: Colors.black54),
+                    ),
+                  for (final stain in _stains[item.id] ?? [])
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('${stain.typeName}  •  ${stain.detailText}'),
+                    ),
+                  if (_canReportStains)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : () => _openStainForm(item),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Leke bildir'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
 
   Widget _buildAppointmentSection() {
     final type = _bookingType;

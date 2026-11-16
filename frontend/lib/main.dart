@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
-import 'screens/login_screen.dart';
+import 'screens/start_screen.dart';
 
 void main() {
   runApp(const HaliApp()); //building widget
@@ -19,7 +19,7 @@ class HaliApp extends StatelessWidget {
       debugShowCheckedModeBanner:
           false, //hides the red debug ribbon in the corner
       theme: buildTheme(),
-      home: const LoginScreen(), //sets the home screen to login screen
+      home: const StartScreen(), //sets the home screen to start screen
     );
   }
 }
