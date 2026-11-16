@@ -15,11 +15,11 @@ aynı kayıt üzerinden netleştiriliyor.
   Gamze'nin SQL 01–44'ü ile yerel `beyza` backend uyarlaması birleştirildi.
   Güncel birleşik backend paketi **301 test** ile geçti. Smoke sipariş #5,
   görev/randevu tamamlama, sipariş güncellemesi ve üç geçmiş kaydını doğruladı.
-- Bu demoda Flutter analiz/build başarılı ve 18 Flutter testi geçti. Aynı
+- Bu demoda 16 Kasım kontrolünde Flutter analiz/build başarılı ve 23 Flutter testi geçti. Aynı
   backend'in önceki PostgreSQL doğrulamasında 285 test geçti.
-- Yerel `beyza` / `6d5d912`: SQL 01–44 sözleşmesi, görev/randevu tamamlama ve
-  görev geçmişi dahil birleşik backend; 290 test geçti. Uzak `beyza` dalının
-  6 commit ilerisinde. Bu sayılar farklı dallara aittir; toplanamaz.
+- `beyza` / `6d5d912`: SQL 01–44 sözleşmesi, görev/randevu tamamlama ve
+  görev geçmişi dahil birleşik backend; 16 Kasım'da 290 test geçti ve bekleyen
+  altı commit GitHub'a pushlandı. Bu sayılar farklı dallara aittir; toplanamaz.
 - Mevcut demo SQL 01–40'tan yedek alınarak 01–44'e yükseltildi; önceki kayıt
   sayıları ve sipariş/randevu/görev durumları korundu. Kaynak dallar ve `develop`
   değiştirilmedi. Ortak tabanın ekip incelemesi devam ediyor.

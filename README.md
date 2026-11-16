@@ -8,8 +8,9 @@ Repo kökünde `python3 scripts/demo.py start` ile ayrı demo veritabanı, backe
 Flutter müşteri ekranı ve React firma/kurye paneli birlikte açılır.
 Müşteri: <http://127.0.0.1:8080> · Firma: <http://127.0.0.1:5173>.
 Hesaplar, ön koşullar, gösterim akışı ve durdurma komutları: [Demo rehberi](docs/demo.md).
-Müşteri uygulaması Selma'nın `85d844a` sürümünü esas alır; sipariş/randevu,
-kayıt ve teklif ekranları bu sürümden gelir. Demo API adresi derlemede yapılandırılır.
+Müşteri uygulaması Selma'nın `a3b3514` sürümünü esas alır. Sipariş/randevu,
+kayıt, teklif, kalıcı oturum ve leke bildirimi ekranları entegredir.
+Demo API adresi derlemede yapılandırılır.
 
 ## Backend'i çalıştırma
 
