@@ -64,6 +64,16 @@ kabulünde toplam tutarı veritabanı hesaplar ve sipariş `awaiting_payment` du
 ret durumunda `price_rejected` olur. Fiziksel kontrolü firma sahibi veya yetkili personel
 kaydetmelidir.
 
+## Fotoğraf ve kontrol kanıtları
+
+`/api/evidence` altında fotoğraf yükleme/yetkili indirme, halının leke ve hasar
+kayıtları, gözlem–fotoğraf bağlantıları ve kesin teklifin kontrol sürümüne ait
+kanıtları okuma uçları bulunur. Müşteri beyanı alımdan önce, tesis kanıtı fiziksel
+kontrol aşamasında kaydedilir. Fotoğraflar özel yerel depoda tutulur.
+
+Kurulum, multipart istekleri, rol/aşama tablosu ve sürüm koruması
+[Fotoğraf ve kontrol kanıtı rehberinde](docs/photo-evidence.md).
+
 ## Taşıma görevleri
 
 Karşılıklı onaylanmış alım, teslimat ve geri teslimat randevularına personel/araç

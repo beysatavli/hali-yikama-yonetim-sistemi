@@ -70,6 +70,24 @@ akışını açmak. Yeni işlere bu tabandan ayrı feature dallarıyla devam etm
 5. Fotoğraf/kanıt, ödeme ve audit sözleşmelerini bu akışla birlikte tanımlamak;
    kabul/ödeme olmadan yıkamaya geçişi açmamak.
 
+## Beyza'nın backend ve API iş sırası
+
+16 Kasım güncellemesinde backend çalışması aşağıdaki sırayla ilerler.
+
+| Sıra | Beyza'nın teslim edeceği çıktı | Durum ve bağımlılık |
+| --- | --- | --- |
+| 1 | Fiziksel kontrol, teklif, karar ve fotoğraf/leke/hasar kanıtı API'leri | Tesis/teklif PR #38'de. Fotoğraf/kanıt API'si `feat/photo-evidence-api` dalında, #39 ile takip ediliyor. SQL 01–44 üzerinde 336 backend testi geçti. |
+| 2 | Ödeme başlatma ve doğrulanmış sonuç API'si | Sıradaki paket. Kart işlemini yürütecek ödeme şirketi ve test hesabı seçilecek. Tutar kabul edilmiş tekliften alınacak, başarılı sonuç `paid` aşamasına tek işlemde yansıyacak. |
+| 3 | Tekrar ödeme bildirimi, başarısız ödeme/yeniden deneme ve iade | Ödeme paketiyle birlikte test edilecek. Aynı bildirim ikinci kez tutar veya durum değişikliği üretmemeli. Finans SQL sözleşmesi Gamze ile eşleştirilecek. |
+| 4 | Halı bazında yıkama, leke işlemi, kurutma, kalite kontrol ve yeniden işlem API'leri | Ödeme ve onay koşulları doğrulanacak. QR, öncesi/sonrası fotoğraf ve operasyon geçmişi bağlanacak. Yeni SQL kayıtları için Gamze'nin veri modeliyle birlikte ilerleyecek. |
+| 5 | Teslimat ve teklif reddi sonrası geri teslimat API'leri | Mevcut randevu/kurye/araç tabanı kullanılacak. Teslim doğrulaması ve sipariş kapanışı aynı akışta test edilecek. |
+| 6 | Admin/finans/yorum/şikâyet gibi kalan modüllerin API sözleşmeleri ve entegrasyonu | Word kabul maddeleriyle eşleştirilecek, Melike ve Selma'nın ekranlarına gerçek veri sağlanacak. |
+| 7 | İki tam yaşam döngüsü, hata yolları, temiz kurulum ve teknik teslim kanıtları | Kabul → ödeme → işlem → teslim ve ret → geri teslim senaryoları. 28 Kasım–1 Aralık test/prova dönemine hazırlanacak. |
+
+İlk paketin kullanım örnekleri ve yetki tablosu [Fotoğraf ve kontrol kanıtı API'si](photo-evidence.md)
+rehberinde. Ödeme sağlayıcısı, müşterinin kart işlemini yürüten banka veya ödeme
+şirketidir. Test hesabı gerçek para çekmeden entegrasyonun denenmesini sağlar.
+
 ## Takvim
 
 Bugün ile sunum arasında 17 gün var. Son işlev hedefi 27 Kasım; 28 Kasım–1 Aralık

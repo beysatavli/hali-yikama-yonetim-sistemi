@@ -102,7 +102,7 @@ def stop():
 
 def dependencies(env):
     if not PYTHON.exists(): run([sys.executable, "-m", "venv", ROOT / ".venv"])
-    check = subprocess.run([str(PYTHON), "-c", "import fastapi, sqlalchemy, psycopg, jwt, pwdlib, dotenv"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    check = subprocess.run([str(PYTHON), "-c", "import fastapi, sqlalchemy, psycopg, jwt, pwdlib, dotenv, PIL, python_multipart"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if check.returncode: run([PYTHON, "-m", "pip", "install", "-r", ROOT / "backend/requirements.txt"])
     firm = ROOT / "firma-panel"
     installed = firm / "node_modules/.package-lock.json"

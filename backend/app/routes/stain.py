@@ -63,6 +63,15 @@ def create_order_item_stain(
             session, order_item_id, user["user_id"], stain_data.model_dump()
         )
         return serialize_stain(stain)
+    except LookupError as error:
+        session.rollback()
+        raise HTTPException(status_code=404, detail=str(error))
+    except PermissionError as error:
+        session.rollback()
+        raise HTTPException(status_code=403, detail=str(error))
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=str(error))
     except Exception:
         session.rollback()
         raise HTTPException(status_code=422, detail="Leke kaydı veritabanı kurallarına uymuyor.")

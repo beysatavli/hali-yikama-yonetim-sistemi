@@ -4,6 +4,7 @@ from app.models.carpet_inspection import CarpetInspection
 from app.models.carpet_stain import CarpetStain
 from app.models.carpet_type import CarpetType
 from app.models.extra_service import ExtraService
+from app.models.evidence import CarpetDamage, CarpetObservationPhoto, CarpetPhoto, MediaFile
 from app.models.order import Order
 from app.models.order_address import OrderAddress
 from app.models.order_item import OrderItem
@@ -29,6 +30,10 @@ __all__ = [
     "CarpetStain",
     "CarpetType",
     "ExtraService",
+    "CarpetDamage",
+    "CarpetObservationPhoto",
+    "CarpetPhoto",
+    "MediaFile",
     "Order",
     "OrderAddress",
     "OrderItem",

@@ -19,6 +19,7 @@ from app.routes.appointments import router as appointments_router
 from app.routes.vendor_time_slots import router as vendor_time_slots_router
 from app.routes.vendor_staff import router as vendor_staff_router
 from app.routes.vehicles import router as vehicles_router
+from app.routes.evidence import router as evidence_router
 
 app = FastAPI(
     title="Akıllı Halı Yıkama API",
@@ -62,6 +63,7 @@ app.include_router(appointments_router)
 app.include_router(vendor_time_slots_router)
 app.include_router(vendor_staff_router)
 app.include_router(vehicles_router)
+app.include_router(evidence_router)
 
 @app.get("/api/health")
 def health_check():
