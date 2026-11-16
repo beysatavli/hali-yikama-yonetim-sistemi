@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user.dart';
 import '../models/vendor.dart';
@@ -9,6 +10,7 @@ import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/appointment.dart';
 import '../models/quote.dart';
+import '../models/stain.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -58,7 +60,41 @@ class ApiService {
 
     token = data['access_token'];
     currentUser = user;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('token', token!);
     return user;
+  }
+
+  Future<AppUser?> restoreSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedToken = prefs.getString('token');
+    if (savedToken == null) return null;
+
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/users/me'),
+        headers: {'Authorization': 'Bearer $savedToken'},
+      );
+
+      if (response.statusCode != 200) {
+        await prefs.remove('token');
+        return null;
+      }
+
+      final user = AppUser.fromJson(
+        jsonDecode(utf8.decode(response.bodyBytes)),
+      );
+      if (!user.isCustomer) {
+        await prefs.remove('token');
+        return null;
+      }
+
+      token = savedToken;
+      currentUser = user;
+      return user;
+    } catch (e) {
+      return null;
+    }
   }
 
   Future<void> register({
@@ -127,10 +163,12 @@ class ApiService {
     return data.map((item) => VendorPrice.fromJson(item)).toList();
   }
 
-  void logout() {
+  Future<void> logout() async {
     // forgets the token and user, so the next person on the phone cant use the old login
     token = null;
     currentUser = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('token');
   }
 
   Future<List<Carpet>> getMyCarpets() async {
@@ -329,4 +367,47 @@ class ApiService {
       throw ApiException(data['detail'].toString());
     }
   }
+
+
+  Future<List<Stain>> getStains(int orderItemId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
+      headers: _authHeaders,
+    );
+
+    if (response.statusCode != 200) {
+      throw ApiException('Leke bilgileri yuklenemedi.');
+    }
+
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Stain.fromJson(item)).toList();
+  }
+
+  Future<void> addStain(
+    int orderItemId, {
+    required int stainTypeId,
+    String? customTypeName,
+    required int quantity,
+    String? severity,
+    String? position,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'stain_type_id': stainTypeId,
+        'custom_type_name': ?customTypeName,
+        'quantity': quantity,
+        'severity': ?severity,
+        'position_description': ?position,
+      }),
+    );
+
+    if (response.statusCode != 201) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Leke kaydedilemedi.');
+    }
+  }
+
 }

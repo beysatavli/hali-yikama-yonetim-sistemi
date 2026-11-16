@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/price.dart';
 import '../services/api_service.dart';
@@ -38,7 +38,9 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
   }
 
   double? _parse(String text) {
-    return double.tryParse(text.trim().replaceAll(',', '.')); // turns text into number
+    return double.tryParse(
+      text.trim().replaceAll(',', '.'),
+    ); // turns text into number
   }
 
   double? get _sqm {
@@ -54,7 +56,9 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
     // Size is optional: leaving both fields empty is fine.
     if (!hasWidth && !hasLength) return null;
     // If only one is filled, the other is required too.
-    if (value == null || value.trim().isEmpty) return 'En ve boy birlikte girilmeli.';
+    if (value == null || value.trim().isEmpty) {
+      return 'En ve boy birlikte girilmeli.';
+    }
     final number = _parse(value);
     if (number == null || number <= 0) return 'Gecerli bir olcu girin.';
     return null;
@@ -124,7 +128,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 16,),
+                const SizedBox(height: 16),
                 DropdownButtonFormField<int>(
                   initialValue: _selectedTypeId,
                   decoration: const InputDecoration(
@@ -133,7 +137,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                   ),
                   items: [
                     for (final type in _types)
-                    DropdownMenuItem(value: type.id, child: Text(type.name)),
+                      DropdownMenuItem(value: type.id, child: Text(type.name)),
                   ],
                   onChanged: (value) {
                     setState(() => _selectedTypeId = value);
@@ -145,7 +149,9 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _widthController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         decoration: const InputDecoration(labelText: 'En (m)'),
                         validator: _validateSize,
                         onChanged: (_) => setState(() {}),
@@ -155,7 +161,9 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _lengthController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         decoration: const InputDecoration(labelText: 'Boy (m)'),
                         validator: _validateSize,
                         onChanged: (_) => setState(() {}),
@@ -168,8 +176,8 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                   sqm == null
                       ? 'Alan: en ve boy girince hesaplanir'
                       : 'Alan: ${sqm.toStringAsFixed(2)} m²',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -186,12 +194,13 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _saving ? null : _save,
-                  child: _saving ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                  : const Text('Kaydet'),
+                  child: _saving
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Kaydet'),
                 ),
               ],
             ),
