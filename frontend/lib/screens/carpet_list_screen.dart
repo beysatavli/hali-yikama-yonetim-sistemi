@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/carpet.dart';
 import '../services/api_service.dart';
+import 'carpet_detail_screen.dart';
 import 'carpet_form_screen.dart';
 
 class CarpetListScreen extends StatefulWidget {
@@ -29,8 +30,15 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
   Future<void> _openForm() async {
     final added = await Navigator.of(
       context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const CarpetFormScreen()));
-    if (added == true) _refresh();
+    ).push<Carpet>(MaterialPageRoute(builder: (_) => const CarpetFormScreen()));
+    if (added != null) _refresh();
+  }
+
+  Future<void> _openDetail(Carpet carpet) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => CarpetDetailScreen(carpet: carpet)),
+    );
+    _refresh();
   }
 
   @override
@@ -79,6 +87,8 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
                   leading: const CircleAvatar(child: Icon(Icons.texture)),
                   title: Text(carpet.name),
                   subtitle: Text(size),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openDetail(carpet),
                 ),
               );
             },

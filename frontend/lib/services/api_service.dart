@@ -205,6 +205,36 @@ class ApiService {
     return Carpet.fromJson(data);
   }
 
+  Future<Carpet> updateCarpet(
+    int carpetId, {
+    required String name,
+    int? carpetTypeId,
+    double? widthM,
+    double? lengthM,
+    String? color,
+  }) async {
+    final response = await http.put(
+      //POST creates, PATCH changes some fields, PUT replaces the whole thing
+      Uri.parse('$baseUrl/api/carpets/$carpetId'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'name': name,
+        'carpet_type_id': carpetTypeId,
+        'width_m': widthM,
+        'length_m': lengthM,
+        'color': color,
+      }),
+    );
+
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      //200 and not 201, because nothing new is created
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Hali guncellenemedi.');
+    }
+    return Carpet.fromJson(data); //returns updated carpet, backend recalculates sqm and we use its answer instead of computing it ourselves.
+  }
+
   Future<Order> createOrder({
     required int vendorId,
     required List<int> carpetIds,
