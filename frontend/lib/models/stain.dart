@@ -44,6 +44,14 @@ class StainDraft {
     required this.position,
   });
 
+  Map<String, dynamic> toJson() => {
+    'stain_type_id': stainTypeId,
+    'custom_type_name': ?customTypeName,
+    'quantity': quantity,
+    'severity': ?severity,
+    'position_description': ?position,
+  };
+
   String get typeName {
     if (customTypeName != null) return customTypeName!;
     for (final type in stainTypes) {

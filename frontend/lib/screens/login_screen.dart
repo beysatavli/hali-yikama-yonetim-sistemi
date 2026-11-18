@@ -66,12 +66,13 @@ class _LoginScreenState extends State<LoginScreen> {
             //makes a stack child cover the whole stack/full screen
             child: Image.asset(
               'assets/images/login_header.jpg',
-              fit: BoxFit.cover,
+              fit: BoxFit.cover, //makes the image fit the entire screen without stretching
             ),
           ),
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
+                //keeping the card in place
                 padding: const EdgeInsets.all(24),
                 child: Card(
                   color: Colors.white.withValues(alpha: 0.85),

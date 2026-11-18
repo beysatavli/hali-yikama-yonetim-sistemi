@@ -29,4 +29,6 @@ class Carpet {
       color: json['color'] as String?, //optional
     );
   }
+
+  bool get canBeOrdered => carpetTypeId != null && sqm != null;
 }

@@ -9,6 +9,9 @@ import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/appointment.dart';
+import '../models/estimate.dart';
+import '../models/extra_service.dart';
+import '../models/place.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
 
@@ -423,5 +426,66 @@ class ApiService {
       final detail = data['detail'];
       throw ApiException(detail is String ? detail : 'Leke kaydedilemedi.');
     }
+  }
+
+  Future<List<Place>> getCities() async {
+    final response = await http.get(Uri.parse('$baseUrl/api/locations/cities'));
+    if (response.statusCode != 200) throw ApiException('İller yüklenemedi.');
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Place.fromJson(item)).toList();
+  }
+
+  Future<List<Place>> getDistricts(int cityId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/locations/cities/$cityId/districts?limit=200'),
+    );
+    if (response.statusCode != 200) throw ApiException('İlçeler yüklenemedi.');
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Place.fromJson(item)).toList();
+  }
+
+  Future<List<ExtraService>> getExtraServices(int vendorId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/extra-services/vendor/$vendorId'),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Ek hizmetler yüklenemedi.');
+    }
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data
+        .where((item) => item['is_active'] == true)
+        .map((item) => ExtraService.fromJson(item))
+        .toList();
+  }
+
+  Future<PriceEstimate> previewOrder(Map<String, dynamic> body) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/orders/preview'),
+      headers: _authHeaders,
+      body: jsonEncode(body),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Fiyat hesaplanamadı.');
+    }
+    return PriceEstimate.fromJson(data);
+  }
+
+  Future<Order> createOrderWithEstimate(
+    Map<String, dynamic> body,
+    String previewToken,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/orders/with-estimate'),
+      headers: _authHeaders,
+      body: jsonEncode({...body, 'preview_token': previewToken}),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Sipariş oluşturulamadı.');
+    }
+    return Order.fromJson(data['order']);
   }
 }

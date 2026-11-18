@@ -12,6 +12,7 @@ import 'package:frontend/widgets/slot_picker.dart';
 import 'package:frontend/models/quote.dart';
 import 'package:frontend/screens/register_screen.dart';
 import 'package:frontend/models/stain.dart';
+import 'package:frontend/models/estimate.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -224,5 +225,33 @@ void main() {
 
     expect(stain.typeName, 'Kahve');
     expect(stain.detailText, '2 adet  •  Yoğun  •  sol kose');
+  });
+
+  test('price estimate reads the backend text amounts', () {
+    final estimate = PriceEstimate.fromJson({
+      'total_amount': '840.00',
+      'conditional_return_fee': '75.00',
+      'preview_token': 'abc',
+      'warnings': [
+        {'code': 'final_inspection_required', 'message': 'Bu ön fiyattır.'},
+      ],
+      'items': [
+        {
+          'description': 'Makine Halisi yıkama',
+          'line_total': '570.00',
+          'item_index': 0,
+        },
+        {
+          'description': 'İstanbul / Kadıköy alım',
+          'line_total': '50.00',
+          'item_index': null,
+        },
+      ],
+    });
+
+    expect(estimate.total, 840);
+    expect(estimate.lines.length, 2);
+    expect(estimate.lines[1].itemIndex, null);
+    expect(estimate.warnings.first, 'Bu ön fiyattır.');
   });
 }
