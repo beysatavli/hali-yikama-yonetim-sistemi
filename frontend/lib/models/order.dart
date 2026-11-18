@@ -45,6 +45,9 @@ class Order {
 
   int get itemCount => items.length;
 
+  bool get isFinished =>
+      const {'delivered', 'cancelled', 'returned'}.contains(status);
+
   String get statusText {
     //turns backend's English code into Turkish text
     const labels = {

@@ -254,4 +254,19 @@ void main() {
     expect(estimate.lines[1].itemIndex, null);
     expect(estimate.warnings.first, 'Bu ön fiyattır.');
   });
+
+  test('finished orders do not count as ongoing', () {
+    Order order(String status) => Order.fromJson({
+      'id': 1,
+      'vendor_id': 1,
+      'status': status,
+      'created_at': '2026-11-10T14:30:00',
+      'items': [],
+    });
+
+    expect(order('pending').isFinished, false);
+    expect(order('awaiting_payment').isFinished, false);
+    expect(order('delivered').isFinished, true);
+    expect(order('cancelled').isFinished, true);
+  });
 }
