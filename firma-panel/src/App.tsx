@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from './pricingApi'
+import type { Firma } from './pricingApi'
 import GirisEkrani from './GirisEkrani'
 import type { GirisKullanicisi } from './GirisEkrani'
 import './App.css'
@@ -29,15 +31,80 @@ const menuItems = [
 
 function App() {
   const [aktifSayfa, setAktifSayfa] = useState('Genel Bakış')
+  const [siparisIstatistikleri, setSiparisIstatistikleri] = useState({
+  toplam: 0,
+  bekleyen: 0,
+  yikamada: 0,
+  hazir: 0,
+})
   const [oturum, setOturum] = useState<{
     token: string
     kullanici: GirisKullanicisi
   } | null>(null)
+  const [firmalar, setFirmalar] = useState<Firma[]>([])
+  const [vendorId, setVendorId] = useState<number | null>(null)
+  const [firmaHatasi, setFirmaHatasi] = useState('')
+  const [firmaYukleniyor, setFirmaYukleniyor] = useState(true)
+  const [firmaYenile, setFirmaYenile] = useState(0)
+  useEffect(() => {
+    if (!oturum?.token) return
+    let iptal = false
+    api<Firma[]>('/api/vendors/accessible', oturum.token).then((veri) => {
+      if (iptal) return
+      setFirmalar(veri); setVendorId(veri.length === 1 ? veri[0].id : null)
+      if (veri.length === 0) setFirmaHatasi('Bu hesap için onaylı ve aktif yetkili firma bulunamadı.')
+    }).catch((error: unknown) => {
+      if (!iptal) setFirmaHatasi(error instanceof Error ? error.message : 'Firma bilgisi alınamadı.')
+    }).finally(() => { if (!iptal) setFirmaYukleniyor(false) })
+    return () => { iptal = true }
+  }, [oturum?.token, firmaYenile])
+useEffect(() => {
+  if (!oturum?.token || vendorId === null) return
+  let iptal = false
 
+  const istatistikleriGetir = async () => {
+    try {
+      const yanit = await fetch(
+        `http://localhost:8000/api/orders/vendor/${vendorId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${oturum.token}`,
+          },
+        }
+      )
+
+      if (!yanit.ok) {
+        throw new Error('Sipariş istatistikleri alınamadı')
+      }
+
+      const siparisler: { status: string }[] = await yanit.json()
+
+      if (iptal) return
+      setSiparisIstatistikleri({
+        toplam: siparisler.length,
+        bekleyen: siparisler.filter(
+          (s) => s.status === 'pending'
+        ).length,
+        yikamada: siparisler.filter(
+          (s) => s.status === 'washing'
+        ).length,
+        hazir: siparisler.filter(
+          (s) => s.status === 'ready_for_delivery'
+        ).length,
+      })
+    } catch (error) {
+      console.error('İstatistik hatası:', error)
+    }
+  }
+
+  istatistikleriGetir()
+  return () => { iptal = true }
+}, [oturum?.token, vendorId, aktifSayfa])
   if (!oturum) {
     return (
       <GirisEkrani
         onGirisBasarili={(veri) => {
+          setFirmaYukleniyor(true); setFirmaHatasi('')
           setOturum({
             token: veri.access_token,
             kullanici: veri.user,
@@ -47,14 +114,43 @@ function App() {
     )
   }
 
+  const cikisYap = () => {
+    setOturum(null); setFirmalar([]); setVendorId(null); setFirmaHatasi(''); setAktifSayfa('Genel Bakış')
+    setSiparisIstatistikleri({ toplam: 0, bekleyen: 0, yikamada: 0, hazir: 0 })
+  }
+  if (firmaYukleniyor || vendorId === null) {
+    return <main style={{ padding: 32 }}>
+      <h1>Firma Seçimi</h1>
+      {firmaYukleniyor && <p role="status">Yetkili firmalar yükleniyor...</p>}
+      {firmaHatasi && <p role="alert">{firmaHatasi}</p>}
+      {firmalar.length > 1 && <label>Firma
+        <select aria-label="Firma seçimi" value="" onChange={(e) => setVendorId(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">Firma seçin...</option>
+          {firmalar.map((firma) => <option key={firma.id} value={firma.id}>{firma.company_name}</option>)}
+        </select>
+      </label>}
+      <button disabled={firmaYukleniyor} onClick={() => {
+        setFirmaYukleniyor(true); setFirmaHatasi(''); setFirmalar([]); setVendorId(null)
+        setFirmaYenile((v) => v + 1)
+      }}>Tekrar Dene</button>
+      <button onClick={cikisYap}>Çıkış Yap</button>
+    </main>
+  }
+  const fiyatYetkisi = oturum.kullanici.roles.some((rol) => ['vendor_owner', 'vendor_manager'].includes(rol))
+
   return (
     <div className="firma-layout">
       <aside className="sidebar">
         <h2>Halı Yıkama</h2>
-        <p>Firma Yönetim Paneli</p>
+        <p>{firmalar.find((f) => f.id === vendorId)?.company_name}</p>
+        {firmalar.length > 1 && <select aria-label="Firma seçimi" value={vendorId} onChange={(e) => {
+          setVendorId(Number(e.target.value)); setAktifSayfa('Genel Bakış')
+          setSiparisIstatistikleri({ toplam: 0, bekleyen: 0, yikamada: 0, hazir: 0 })
+        }}>{firmalar.map((firma) => <option key={firma.id} value={firma.id}>{firma.company_name}</option>)}</select>}
+        <button onClick={cikisYap}>Çıkış Yap</button>
 
         <nav>
-          {menuItems.map((item) => (
+          {menuItems.filter((item) => item !== 'Halı ve Fiyat Yönetimi' || fiyatYetkisi).map((item) => (
             <button
               key={item}
               className={aktifSayfa === item ? 'active' : ''}
@@ -77,22 +173,22 @@ function App() {
             <div className="stats-grid">
               <div className="stat-card">
                 <h3>Toplam Sipariş</h3>
-                <p>—</p>
+                <p>{siparisIstatistikleri.toplam}</p>
               </div>
 
               <div className="stat-card">
                 <h3>Bekleyen Siparişler</h3>
-                <p>—</p>
+                <p>{siparisIstatistikleri.bekleyen}</p>
               </div>
 
               <div className="stat-card">
                 <h3>Yıkamada Olanlar</h3>
-                <p>—</p>
+                <p>{siparisIstatistikleri.yikamada}</p>
               </div>
 
               <div className="stat-card">
                 <h3>Teslime Hazır</h3>
-                <p>—</p>
+                <p>{siparisIstatistikleri.hazir}</p>
               </div>
             </div>
 
@@ -103,16 +199,16 @@ function App() {
                 ve teslimatları bu panelden takip edebilirsiniz.
               </p>
               <p>
-                Veriler backend bağlantısından sonra gösterilecek.
+                Sipariş sayıları seçili firmanın backend kayıtlarından alınır.
               </p>
             </section>
           </>
        ) : aktifSayfa === 'Sipariş Yönetimi' ? (
-  <SiparisYonetimi />
+  <SiparisYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Randevular' ? (
   <RandevuYonetimi />
 ) : aktifSayfa === 'Halı ve Fiyat Yönetimi' ? (
-  <HaliFiyatYonetimi />
+  <HaliFiyatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Yıkama Operasyonları' ? (
   <YikamaOperasyonlari />
 ) : aktifSayfa === 'Personel Yönetimi' ? (

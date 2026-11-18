@@ -1,0 +1,29 @@
+# Gizli bilgiler
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node.js
+node_modules/
+dist/
+
+# Flutter
+.dart_tool/
+build/
+
+# macOS
+.DS_Store
+
+# Veritabani yedekleri
+*.backup
+*.dump
+
+# Yerel proje yedekleri
+demo-guncelleme-yedek-*/
+.venv*/

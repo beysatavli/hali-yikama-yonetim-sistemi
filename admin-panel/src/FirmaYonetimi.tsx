@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 type Firma = {
   id: number
@@ -9,35 +9,77 @@ type Firma = {
   durum: 'Beklemede' | 'Onaylandı' | 'Reddedildi'
 }
 
-const ornekFirmalar: Firma[] = [
-  {
-    id: 1,
-    ad: 'Örnek Halı Yıkama',
-    yetkili: 'Ahmet Yılmaz',
-    telefon: '0500 000 00 00',
-    ilce: 'Ataşehir',
-    durum: 'Beklemede',
-  },
-  {
-    id: 2,
-    ad: 'Demo Temizlik',
-    yetkili: 'Ayşe Demir',
-    telefon: '0500 000 00 01',
-    ilce: 'Kadıköy',
-    durum: 'Onaylandı',
-  },
-]
+
 
 function FirmaYonetimi() {
-  const [firmalar, setFirmalar] = useState<Firma[]>(ornekFirmalar)
+  const [firmalar, setFirmalar] = useState<Firma[]>([])
+  useEffect(() => {
+  fetch('http://127.0.0.1:8000/api/vendors/')
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error('Firma verileri alınamadı')
+      }
+      return response.json()
+    })
+    .then((data) => {
+  const gelenFirmalar: Firma[] = data.map((firma: {
+    id: number
+    company_name: string
+    phone_number: string
+    status: string
+  }) => ({
+    id: firma.id,
+    ad: firma.company_name,
+    yetkili: '—',
+    telefon: firma.phone_number,
+    ilce: '—',
+    durum:
+      firma.status === 'approved'
+        ? 'Onaylandı'
+        : firma.status === 'rejected'
+          ? 'Reddedildi'
+          : 'Beklemede',
+  }))
+
+  setFirmalar(gelenFirmalar)
+})
+    .catch((error) => {
+      console.error('API hatası:', error)
+    })
+}, [])
   const [arama, setArama] = useState('')
   const [filtre, setFiltre] = useState('Tümü')
   const [seciliFirma, setSeciliFirma] = useState<Firma | null>(null)
 
-  const durumGuncelle = (
-    id: number,
-    yeniDurum: Firma['durum']
-  ) => {
+  const durumGuncelle = async (
+  id: number,
+  yeniDurum: Firma['durum']
+) => {
+  const apiDurum =
+    yeniDurum === 'Onaylandı' ? 'approved' : 'rejected'
+
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:8000/api/vendors/${id}/review`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          status: apiDurum,
+          review_note:
+            apiDurum === 'approved'
+              ? 'Firma başvurusu onaylandı.'
+              : 'Firma başvurusu reddedildi.',
+        }),
+      }
+    )
+
+    if (!response.ok) {
+      throw new Error('Firma durumu güncellenemedi.')
+    }
+
     setFirmalar((onceki) =>
       onceki.map((firma) =>
         firma.id === id
@@ -51,7 +93,11 @@ function FirmaYonetimi() {
         ? { ...onceki, durum: yeniDurum }
         : onceki
     )
+  } catch (error) {
+    console.error('API hatası:', error)
+    alert('Firma durumu güncellenirken hata oluştu.')
   }
+}
 
   const filtrelenmisFirmalar = firmalar.filter((firma) => {
     const aranan = arama.toLocaleLowerCase('tr-TR')

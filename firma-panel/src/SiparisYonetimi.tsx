@@ -1,4 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+type SiparisYonetimiProps = {
+  token: string
+  vendorId: number
+}
 
 type SiparisDurumu =
   | 'Talep Alındı'
@@ -24,7 +28,34 @@ type Siparis = {
   odeme: 'Ödendi' | 'Ödenmedi'
   not: string
 }
-
+type BackendSiparis = {
+  id: number
+  order_number: string
+  customer_id: number
+  vendor_id: number
+  status: string
+  customer_note: string | null
+  created_at: string | null
+  items: {
+    id: number
+    declared_sqm: number | null
+  }[]
+}
+const siparisiDonustur = (veri: BackendSiparis): Siparis => ({
+  id: veri.id,
+  musteri: `Müşteri #${veri.customer_id}`,
+  telefon: '-',
+  haliAdedi: veri.items?.length ?? 0,
+  metrekare: veri.items?.reduce(
+    (toplam, hali) => toplam + (hali.declared_sqm ?? 0),
+    0
+  ) ?? 0,
+  tutar: 0,
+  tarih: veri.created_at ?? '',
+  durum: 'Talep Alındı',
+  odeme: 'Ödenmedi',
+  not: veri.customer_note ?? '',
+})
 const durumlar: SiparisDurumu[] = [
   'Talep Alındı',
   'Randevu Onaylandı',
@@ -38,68 +69,80 @@ const durumlar: SiparisDurumu[] = [
   'Teslim Edildi',
 ]
 
-const ornekSiparisler: Siparis[] = [
-  {
-    id: 1001,
-    musteri: 'Ayşe Yılmaz',
-    telefon: '0500 000 00 01',
-    haliAdedi: 2,
-    metrekare: 12,
-    tutar: 950,
-    tarih: '12.10.2026',
-    durum: 'Fiziksel Kontrol',
-    odeme: 'Ödenmedi',
-    not: 'Salon halısında kahve lekesi bulunuyor.',
-  },
-  {
-    id: 1002,
-    musteri: 'Mehmet Demir',
-    telefon: '0500 000 00 02',
-    haliAdedi: 1,
-    metrekare: 6,
-    tutar: 600,
-    tarih: '13.10.2026',
-    durum: 'Yıkamada',
-    odeme: 'Ödendi',
-    not: 'Hassas yıkama talep edildi.',
-  },
-  {
-    id: 1003,
-    musteri: 'Zeynep Kaya',
-    telefon: '0500 000 00 03',
-    haliAdedi: 3,
-    metrekare: 18,
-    tutar: 1400,
-    tarih: '10.10.2026',
-    durum: 'Teslime Hazır',
-    odeme: 'Ödendi',
-    not: '',
-  },
-]
-
 const paraYaz = (tutar: number) =>
   tutar.toLocaleString('tr-TR', {
     style: 'currency',
     currency: 'TRY',
   })
 
-function SiparisYonetimi() {
+function SiparisYonetimi({ token, vendorId }: SiparisYonetimiProps) {
   const [siparisler, setSiparisler] =
-    useState<Siparis[]>(ornekSiparisler)
+    useState<Siparis[]>([])
 
   const [arama, setArama] = useState('')
   const [filtre, setFiltre] = useState('Tümü')
   const [seciliSiparisId, setSeciliSiparisId] =
     useState<number | null>(null)
+useEffect(() => {
+  const siparisleriGetir = async () => {
+    try {
+      const yanit = await fetch(
+        `http://localhost:8000/api/orders/vendor/${vendorId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      )
 
+      if (!yanit.ok) {
+        throw new Error('Siparişler alınamadı.')
+      }
+
+      const veriler: BackendSiparis[] = await yanit.json()
+
+console.log('Backend siparişleri:', veriler)
+
+const donusturulmusSiparisler = veriler.map(siparisiDonustur)
+
+setSiparisler(donusturulmusSiparisler)
+      if (Array.isArray(veriler) && veriler.length === 0) {
+  setSiparisler([])
+}
+    } catch (error) {
+      console.error('Sipariş yükleme hatası:', error)
+    }
+  }
+
+  siparisleriGetir()
+}, [token, vendorId])
   const seciliSiparis = siparisler.find(
     (siparis) => siparis.id === seciliSiparisId
   )
 
-  const durumGuncelle = (
-    id: number,
-    yeniDurum: SiparisDurumu
-  ) => {
+  const durumGuncelle = async (
+  id: number,
+  yeniDurum: SiparisDurumu
+) => {
+  try {
+    const yanit = await fetch(
+      `http://localhost:8000/api/orders/${id}/status`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          status: yeniDurum,
+        }),
+      }
+    )
+
+    if (!yanit.ok) {
+      throw new Error('Sipariş durumu güncellenemedi.')
+    }
+
     setSiparisler((onceki) =>
       onceki.map((siparis) =>
         siparis.id === id
@@ -107,7 +150,11 @@ function SiparisYonetimi() {
           : siparis
       )
     )
+  } catch {
+    console.error('Durum güncelleme hatası:')
+    alert('Sipariş durumu güncellenemedi.')
   }
+}
 
   const filtrelenmisSiparisler = siparisler.filter((siparis) => {
     const aranan = arama.toLocaleLowerCase('tr-TR')

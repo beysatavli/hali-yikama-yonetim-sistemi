@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import FirmaYonetimi from './FirmaYonetimi'
 import KullaniciYonetimi from './KullaniciYonetimi'
@@ -24,6 +24,23 @@ const menuItems = [
 ]
 
 function App() {
+  const [toplamFirma, setToplamFirma] = useState<number | null>(null)
+
+useEffect(() => {
+  fetch('http://127.0.0.1:8000/api/vendors/')
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error('Firma verileri alınamadı')
+      }
+      return response.json()
+    })
+    .then((data) => {
+      setToplamFirma(data.length)
+    })
+    .catch((error) => {
+      console.error('API hatası:', error)
+    })
+}, [])
   const [aktifSayfa, setAktifSayfa] = useState('Genel Bakış')
 
   return (
@@ -56,7 +73,7 @@ function App() {
             <div className="stats-grid">
               <div className="stat-card">
                 <h3>Toplam Firma</h3>
-                <p>—</p>
+<p>{toplamFirma === null ? '—' : toplamFirma}</p>
               </div>
 
               <div className="stat-card">
