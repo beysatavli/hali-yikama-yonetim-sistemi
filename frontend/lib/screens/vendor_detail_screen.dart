@@ -58,6 +58,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Firma Detayı'),
+        bottom: const SheetEdge(),
       ), //company's name moved into the big header card
       bottomNavigationBar: SafeArea(
         child: Padding(

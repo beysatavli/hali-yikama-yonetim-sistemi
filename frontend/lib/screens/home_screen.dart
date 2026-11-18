@@ -42,7 +42,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: _selectedTab == 0
           ? null
-          : AppBar(title: Text(titles[_selectedTab])),
+          : AppBar(
+              title: Text(titles[_selectedTab]),
+              bottom: const SheetEdge(),
+            ),
       body: pages[_selectedTab], //picks which tab to show
       bottomNavigationBar: NavigationBar(
         //tab bar at the bottom

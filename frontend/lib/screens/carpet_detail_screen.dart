@@ -59,7 +59,10 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
     final sqm = _carpet.sqm;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Halı Detayı')),
+      appBar: AppBar(
+        title: const Text('Halı Detayı'),
+        bottom: const SheetEdge(),
+      ), //widget app bar
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

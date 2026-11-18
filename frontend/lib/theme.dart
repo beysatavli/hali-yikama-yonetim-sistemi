@@ -77,12 +77,12 @@ ThemeData buildTheme() {
     ),
     scaffoldBackgroundColor: AppColors.cream,
     appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.cream,
-      foregroundColor: AppColors.green,
+      backgroundColor: AppColors.green,
+      foregroundColor: Colors.white,
       elevation: 0,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
-        color: AppColors.green,
+        color: Colors.white,
         fontSize: 20,
         fontWeight: FontWeight.bold,
       ),
@@ -145,4 +145,24 @@ ThemeData buildTheme() {
       }),
     ),
   );
+}
+
+class SheetEdge extends StatelessWidget implements PreferredSizeWidget {
+  final double height;
+
+  const SheetEdge({super.key, this.height = 24});
+
+  @override
+  Size get preferredSize => Size.fromHeight(height);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      ),
+    );
+  }
 }

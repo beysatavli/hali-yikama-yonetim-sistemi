@@ -69,7 +69,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Hesap Oluştur')),
+      appBar: AppBar(
+        title: const Text('Hesap Oluştur'),
+        bottom: const SheetEdge(),
+      ), // widget app bar
       body: Form(
         key: _formKey,
         child: ListView(

@@ -99,7 +99,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 ),
               ),
               bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(15),
+                preferredSize: const Size.fromHeight(25),
                 child: Container(
                   height: 32,
                   decoration: BoxDecoration(

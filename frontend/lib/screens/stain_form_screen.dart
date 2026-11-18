@@ -48,7 +48,10 @@ class _StainFormScreenState extends State<StainFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Leke Bildir')),
+      appBar: AppBar(
+        title: const Text('Leke Bildir'),
+        bottom: const SheetEdge(),
+      ), //widget app bar
       body: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,

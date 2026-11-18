@@ -214,7 +214,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Sipariş #${_order.id}')),
+      appBar: AppBar(
+        title: Text('Sipariş #${_order.id}'),
+        bottom: const SheetEdge(),
+      ), //widget app bar
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
 import '../models/carpet.dart';
 import '../models/price.dart';
 import '../models/quote.dart' show formatNumber;
@@ -136,6 +137,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.carpet == null ? 'Halı Ekle' : 'Halıyı Düzenle'),
+        bottom: const SheetEdge(),
       ),
       body: SafeArea(
         child: SingleChildScrollView(

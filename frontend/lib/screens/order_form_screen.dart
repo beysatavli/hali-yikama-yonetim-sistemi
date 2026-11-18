@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
 import '../models/appointment.dart';
 import '../models/carpet.dart';
 import '../models/stain.dart';
@@ -186,7 +187,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Sipariş Ver')),
+      appBar: AppBar(
+        title: const Text('Sipariş Ver'),
+        bottom: const SheetEdge(),
+      ), //widget app bar
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
