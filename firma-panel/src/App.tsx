@@ -13,6 +13,7 @@ import AracTeslimatYonetimi from './AracTeslimatYonetimi'
 import OdemeYonetimi from './OdemeYonetimi'
 import Raporlar from './Raporlar'
 import FirmaAyarlari from './FirmaAyarlari'
+import FirmaProfilAyarlari from './FirmaProfilAyarlari'
 
 
 
@@ -64,20 +65,9 @@ useEffect(() => {
 
   const istatistikleriGetir = async () => {
     try {
-      const yanit = await fetch(
-        `http://localhost:8000/api/orders/vendor/${vendorId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${oturum.token}`,
-          },
-        }
+      const siparisler = await api<{ status: string }[]>(
+        `/api/orders/vendor/${vendorId}`, oturum.token
       )
-
-      if (!yanit.ok) {
-        throw new Error('Sipariş istatistikleri alınamadı')
-      }
-
-      const siparisler: { status: string }[] = await yanit.json()
 
       if (iptal) return
       setSiparisIstatistikleri({
@@ -204,7 +194,7 @@ useEffect(() => {
             </section>
           </>
        ) : aktifSayfa === 'Sipariş Yönetimi' ? (
-  <SiparisYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
+  <SiparisYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} roles={oturum.kullanici.roles} />
 ) : aktifSayfa === 'Randevular' ? (
   <RandevuYonetimi />
 ) : aktifSayfa === 'Halı ve Fiyat Yönetimi' ? (
@@ -220,7 +210,11 @@ useEffect(() => {
 ) : aktifSayfa === 'Raporlar' ? (
   <Raporlar />
 ) : aktifSayfa === 'Firma Ayarları' ? (
-  <FirmaAyarlari />
+  <>
+    {fiyatYetkisi && <FirmaProfilAyarlari key={vendorId} token={oturum.token} vendorId={vendorId}
+      onSaved={(name) => setFirmalar((onceki) => onceki.map((firma) => firma.id === vendorId ? { ...firma, company_name: name } : firma))} />}
+    <details><summary>Çalışma saatleri ve kapasite taslağı (kaydedilmez)</summary><FirmaAyarlari /></details>
+  </>
 ) : (
   <section className="content-card">
     <h2>{aktifSayfa}</h2>

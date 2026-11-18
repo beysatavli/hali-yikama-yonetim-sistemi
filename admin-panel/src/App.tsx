@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
+import GirisEkrani from './GirisEkrani'
+import { request } from './api'
 import FirmaYonetimi from './FirmaYonetimi'
 import KullaniciYonetimi from './KullaniciYonetimi'
 import SiparisYonetimi from './SiparisYonetimi'
@@ -24,30 +26,26 @@ const menuItems = [
 ]
 
 function App() {
-  const [toplamFirma, setToplamFirma] = useState<number | null>(null)
-
-useEffect(() => {
-  fetch('http://127.0.0.1:8000/api/vendors/')
-    .then((response) => {
-      if (!response.ok) {
-        throw new Error('Firma verileri alınamadı')
-      }
-      return response.json()
-    })
-    .then((data) => {
-      setToplamFirma(data.length)
-    })
-    .catch((error) => {
-      console.error('API hatası:', error)
-    })
-}, [])
+  const [token, setToken] = useState<string | null>(null)
+  const [firmalar, setFirmalar] = useState<{ status: string }[] | null>(null)
+  const [hata, setHata] = useState('')
   const [aktifSayfa, setAktifSayfa] = useState('Genel Bakış')
+  useEffect(() => {
+    if (!token) return
+    let iptal = false
+    request<{ status: string }[]>('/api/vendors/admin', token)
+      .then((veri) => { if (!iptal) setFirmalar(veri) })
+      .catch((error: unknown) => { if (!iptal) setHata(error instanceof Error ? error.message : 'Firma verileri alınamadı.') })
+    return () => { iptal = true }
+  }, [token, aktifSayfa])
+  if (!token) return <GirisEkrani onLogin={(value) => { setToken(value); setHata('') }} />
 
   return (
     <div className="admin-layout">
       <aside className="sidebar">
         <h2>Halı Yıkama</h2>
         <p>Merkezi Admin Paneli</p>
+        <button onClick={() => { setToken(null); setFirmalar(null); setHata(''); setAktifSayfa('Genel Bakış') }}>Çıkış Yap</button>
 
         <nav>
           {menuItems.map((item) => (
@@ -68,12 +66,13 @@ useEffect(() => {
           <span>Platform Yönetimi</span>
         </header>
 
+        {hata && <p role="alert">{hata}</p>}
         {aktifSayfa === 'Genel Bakış' ? (
           <>
             <div className="stats-grid">
               <div className="stat-card">
                 <h3>Toplam Firma</h3>
-<p>{toplamFirma === null ? '—' : toplamFirma}</p>
+<p>{firmalar === null ? '—' : firmalar.length}</p>
               </div>
 
               <div className="stat-card">
@@ -88,7 +87,7 @@ useEffect(() => {
 
               <div className="stat-card">
                 <h3>Bekleyen Firma Başvuruları</h3>
-                <p>—</p>
+                <p>{firmalar === null ? '—' : firmalar.filter((firma) => firma.status === 'pending').length}</p>
               </div>
             </div>
 
@@ -102,7 +101,7 @@ useEffect(() => {
             </section>
          </>
       ) : aktifSayfa === 'Firma Yönetimi' ? (
-  <FirmaYonetimi />
+  <FirmaYonetimi token={token} />
 ) : aktifSayfa === 'Kullanıcı Yönetimi' ? (
   <KullaniciYonetimi />
 ) : aktifSayfa === 'Siparişler' ? (

@@ -1,31 +1,25 @@
 import { useEffect, useState } from 'react'
+import { api } from './pricingApi'
+import { durumEtiketleri, durumEtiketi, durumSecenekleri } from './orderStatus'
 type SiparisYonetimiProps = {
   token: string
   vendorId: number
+  roles: string[]
 }
 
-type SiparisDurumu =
-  | 'Talep Alındı'
-  | 'Randevu Onaylandı'
-  | 'Teslim Alındı'
-  | 'Fiziksel Kontrol'
-  | 'Müşteri Onayı Bekleniyor'
-  | 'Yıkamada'
-  | 'Kalite Kontrol'
-  | 'Teslime Hazır'
-  | 'Dağıtımda'
-  | 'Teslim Edildi'
+type SiparisDurumu = string
 
 type Siparis = {
   id: number
+  siparisNo: string
   musteri: string
   telefon: string
   haliAdedi: number
   metrekare: number
-  tutar: number
+  tutar: number | null
   tarih: string
   durum: SiparisDurumu
-  odeme: 'Ödendi' | 'Ödenmedi'
+  odeme: string
   not: string
 }
 type BackendSiparis = {
@@ -36,6 +30,7 @@ type BackendSiparis = {
   status: string
   customer_note: string | null
   created_at: string | null
+  addresses?: { address_type: string; recipient_name: string; recipient_phone: string }[]
   items: {
     id: number
     declared_sqm: number | null
@@ -43,39 +38,26 @@ type BackendSiparis = {
 }
 const siparisiDonustur = (veri: BackendSiparis): Siparis => ({
   id: veri.id,
-  musteri: `Müşteri #${veri.customer_id}`,
-  telefon: '-',
+  siparisNo: veri.order_number,
+  musteri: veri.addresses?.find((address) => address.address_type === 'pickup')?.recipient_name ?? `Müşteri #${veri.customer_id}`,
+  telefon: veri.addresses?.find((address) => address.address_type === 'pickup')?.recipient_phone ?? '—',
   haliAdedi: veri.items?.length ?? 0,
   metrekare: veri.items?.reduce(
     (toplam, hali) => toplam + (hali.declared_sqm ?? 0),
     0
   ) ?? 0,
-  tutar: 0,
+  tutar: null,
   tarih: veri.created_at ?? '',
-  durum: 'Talep Alındı',
-  odeme: 'Ödenmedi',
+  durum: veri.status,
+  odeme: 'Ödeme kaydı doğrulanmadı',
   not: veri.customer_note ?? '',
 })
-const durumlar: SiparisDurumu[] = [
-  'Talep Alındı',
-  'Randevu Onaylandı',
-  'Teslim Alındı',
-  'Fiziksel Kontrol',
-  'Müşteri Onayı Bekleniyor',
-  'Yıkamada',
-  'Kalite Kontrol',
-  'Teslime Hazır',
-  'Dağıtımda',
-  'Teslim Edildi',
-]
+const durumlar = Object.keys(durumEtiketleri)
 
-const paraYaz = (tutar: number) =>
-  tutar.toLocaleString('tr-TR', {
-    style: 'currency',
-    currency: 'TRY',
-  })
+const paraYaz = (tutar: number | null) => tutar === null ? '—' :
+  tutar.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
 
-function SiparisYonetimi({ token, vendorId }: SiparisYonetimiProps) {
+function SiparisYonetimi({ token, vendorId, roles }: SiparisYonetimiProps) {
   const [siparisler, setSiparisler] =
     useState<Siparis[]>([])
 
@@ -83,78 +65,39 @@ function SiparisYonetimi({ token, vendorId }: SiparisYonetimiProps) {
   const [filtre, setFiltre] = useState('Tümü')
   const [seciliSiparisId, setSeciliSiparisId] =
     useState<number | null>(null)
-useEffect(() => {
-  const siparisleriGetir = async () => {
+  const [hata, setHata] = useState('')
+  const [yukleniyor, setYukleniyor] = useState(true)
+  const [guncellenenId, setGuncellenenId] = useState<number | null>(null)
+
+  useEffect(() => {
+    let iptal = false
+    api<BackendSiparis[]>(`/api/orders/vendor/${vendorId}`, token)
+      .then((veriler) => {
+        if (!iptal) setSiparisler(veriler.map(siparisiDonustur))
+      })
+      .catch((error: unknown) => {
+        if (!iptal) setHata(error instanceof Error ? error.message : 'Siparişler alınamadı.')
+      })
+      .finally(() => { if (!iptal) setYukleniyor(false) })
+    return () => { iptal = true }
+  }, [token, vendorId])
+
+  const seciliSiparis = siparisler.find((siparis) => siparis.id === seciliSiparisId)
+
+  const durumGuncelle = async (id: number, yeniDurum: SiparisDurumu) => {
+    setHata('')
+    setGuncellenenId(id)
     try {
-      const yanit = await fetch(
-        `http://localhost:8000/api/orders/vendor/${vendorId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
+      const veri = await api<BackendSiparis>(
+        `/api/orders/${id}/status?new_status=${encodeURIComponent(yeniDurum)}`, token, 'PATCH'
       )
-
-      if (!yanit.ok) {
-        throw new Error('Siparişler alınamadı.')
-      }
-
-      const veriler: BackendSiparis[] = await yanit.json()
-
-console.log('Backend siparişleri:', veriler)
-
-const donusturulmusSiparisler = veriler.map(siparisiDonustur)
-
-setSiparisler(donusturulmusSiparisler)
-      if (Array.isArray(veriler) && veriler.length === 0) {
-  setSiparisler([])
-}
+      setSiparisler((onceki) => onceki.map((siparis) => siparis.id === id ? siparisiDonustur(veri) : siparis))
     } catch (error) {
-      console.error('Sipariş yükleme hatası:', error)
+      setHata(error instanceof Error ? error.message : 'Sipariş durumu güncellenemedi.')
+    } finally {
+      setGuncellenenId(null)
     }
   }
-
-  siparisleriGetir()
-}, [token, vendorId])
-  const seciliSiparis = siparisler.find(
-    (siparis) => siparis.id === seciliSiparisId
-  )
-
-  const durumGuncelle = async (
-  id: number,
-  yeniDurum: SiparisDurumu
-) => {
-  try {
-    const yanit = await fetch(
-      `http://localhost:8000/api/orders/${id}/status`,
-      {
-        method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          status: yeniDurum,
-        }),
-      }
-    )
-
-    if (!yanit.ok) {
-      throw new Error('Sipariş durumu güncellenemedi.')
-    }
-
-    setSiparisler((onceki) =>
-      onceki.map((siparis) =>
-        siparis.id === id
-          ? { ...siparis, durum: yeniDurum }
-          : siparis
-      )
-    )
-  } catch {
-    console.error('Durum güncelleme hatası:')
-    alert('Sipariş durumu güncellenemedi.')
-  }
-}
 
   const filtrelenmisSiparisler = siparisler.filter((siparis) => {
     const aranan = arama.toLocaleLowerCase('tr-TR')
@@ -162,6 +105,7 @@ setSiparisler(donusturulmusSiparisler)
     const eslesiyor =
       siparis.musteri.toLocaleLowerCase('tr-TR').includes(aranan) ||
       siparis.id.toString().includes(aranan) ||
+      siparis.siparisNo.toLocaleLowerCase('tr-TR').includes(aranan) ||
       siparis.telefon.includes(aranan)
 
     return eslesiyor &&
@@ -178,9 +122,12 @@ setSiparisler(donusturulmusSiparisler)
       </p>
 
       <p>
-        <strong>Demo:</strong> İşlemler yalnızca örnek verilerde
-        yapılmaktadır. Gerçek siparişler backend'den gelecektir.
+        Siparişler seçili firmanın kayıtlarından alınır. Tutar ve ödeme bilgisi,
+        ilgili kayıtlar doğrulanana kadar gösterilmez.
       </p>
+
+      {hata && <p role="alert">{hata}</p>}
+      {yukleniyor && <p role="status">Siparişler yükleniyor...</p>}
 
       <div style={{
         display: 'flex',
@@ -214,7 +161,7 @@ setSiparisler(donusturulmusSiparisler)
           <option value="Tümü">Tüm Durumlar</option>
           {durumlar.map((durum) => (
             <option key={durum} value={durum}>
-              {durum}
+              {durumEtiketi(durum)}
             </option>
           ))}
         </select>
@@ -252,14 +199,14 @@ setSiparisler(donusturulmusSiparisler)
           <tbody>
             {filtrelenmisSiparisler.map((siparis) => (
               <tr key={siparis.id}>
-                <td style={{ padding: 12 }}>#{siparis.id}</td>
+                <td style={{ padding: 12 }}>{siparis.siparisNo}</td>
                 <td style={{ padding: 12 }}>{siparis.musteri}</td>
                 <td style={{ padding: 12 }}>{siparis.haliAdedi}</td>
                 <td style={{ padding: 12 }}>{siparis.metrekare} m²</td>
                 <td style={{ padding: 12 }}>
                   {paraYaz(siparis.tutar)}
                 </td>
-                <td style={{ padding: 12 }}>{siparis.durum}</td>
+                <td style={{ padding: 12 }}>{durumEtiketi(siparis.durum)}</td>
                 <td style={{ padding: 12 }}>{siparis.odeme}</td>
                 <td style={{ padding: 12 }}>
                   <button
@@ -274,7 +221,7 @@ setSiparisler(donusturulmusSiparisler)
           </tbody>
         </table>
 
-        {filtrelenmisSiparisler.length === 0 && (
+        {!yukleniyor && !hata && filtrelenmisSiparisler.length === 0 && (
           <p style={{ padding: 24, textAlign: 'center' }}>
             Aramanıza uygun sipariş bulunamadı.
           </p>
@@ -306,7 +253,7 @@ setSiparisler(donusturulmusSiparisler)
               padding: 28,
             }}
           >
-            <h2>Sipariş #{seciliSiparis.id}</h2>
+            <h2>Sipariş {seciliSiparis.siparisNo}</h2>
 
             <p><strong>Müşteri:</strong> {seciliSiparis.musteri}</p>
             <p><strong>Telefon:</strong> {seciliSiparis.telefon}</p>
@@ -324,6 +271,7 @@ setSiparisler(donusturulmusSiparisler)
             <select
               id="siparis-durum"
               value={seciliSiparis.durum}
+              disabled={guncellenenId !== null || durumSecenekleri(seciliSiparis.durum, roles).length === 0}
               onChange={(e) =>
                 durumGuncelle(
                   seciliSiparis.id,
@@ -340,10 +288,9 @@ setSiparisler(donusturulmusSiparisler)
                 border: '1px solid #cbd5e1',
               }}
             >
-              {durumlar.map((durum) => (
-                <option key={durum} value={durum}>
-                  {durum}
-                </option>
+              <option value={seciliSiparis.durum}>{durumEtiketi(seciliSiparis.durum)}</option>
+              {durumSecenekleri(seciliSiparis.durum, roles).map((durum) => (
+                <option key={durum} value={durum}>{durumEtiketi(durum)}</option>
               ))}
             </select>
 

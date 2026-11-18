@@ -80,6 +80,24 @@ def get_accessible_vendors(
             if has_vendor_role(session, user["user_id"], vendor.id, roles)]
 
 
+def require_active_admin(session: Session, user: dict):
+    from app.models.user import User
+    admin = session.get(User, user["user_id"])
+    if (admin is None or not admin.is_active or admin.deleted_at is not None
+            or not any(role.code in {"admin", "super_admin"} for role in admin.roles)):
+        raise HTTPException(403, "Aktif yönetici yetkisi gereklidir.")
+
+
+@router.get("/admin")
+def get_admin_vendors(
+    user: dict = Depends(require_role("admin")),
+    session: Session = Depends(get_db),
+):
+    require_active_admin(session, user)
+    return [serialize_vendor(vendor) for vendor in VendorService.get_all_vendors(session)
+            if vendor.deleted_at is None]
+
+
 @router.get("/{vendor_id}")
 def get_vendor(vendor_id: int):
     with Session(engine) as session:
@@ -131,9 +149,10 @@ def review_vendor_application(
     vendor_id: int,
     review: VendorReview,
     reviewer_id: int = Depends(get_current_user_id),
-    _: dict = Depends(require_role("admin")),
+    admin: dict = Depends(require_role("admin")),
     session: Session = Depends(get_db),
 ):
+    require_active_admin(session, admin)
     try:
         return serialize_vendor(
             VendorService.review_application(
@@ -185,4 +204,18 @@ def update_minimum_order(
     if vendor is None:
         raise HTTPException(404, "Firma bulunamadı.")
     vendor.minimum_order_amount = changes.minimum_order_amount
+    return serialize_vendor(VendorRepository.update(session, vendor))
+
+
+@router.patch("/{vendor_id}/profile")
+def update_vendor_profile(
+    vendor_id: int,
+    changes: VendorUpdate,
+    user: dict = Depends(require_role("vendor")),
+    session: Session = Depends(get_db),
+):
+    get_active_vendor_id_for_user(session, user["user_id"], vendor_id=vendor_id)
+    vendor = VendorService.get_vendor_by_id(session, vendor_id)
+    for field, value in changes.model_dump(exclude_unset=True).items():
+        setattr(vendor, field, value)
     return serialize_vendor(VendorRepository.update(session, vendor))

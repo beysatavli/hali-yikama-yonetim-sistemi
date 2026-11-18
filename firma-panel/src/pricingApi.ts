@@ -1,4 +1,5 @@
-export const API_URL = 'http://127.0.0.1:8000'
+import { API_URL } from './api'
+export { API_URL } from './api'
 export type Kategori = 'Halı Türleri' | 'Leke Çıkarma' | 'Ek Hizmetler' | 'Servis Ücretleri'
 export type FiyatBirimi = 'm²' | 'Adet' | 'Leke' | 'Sabit'
 export type Katalog = { id: number; name: string }

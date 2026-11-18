@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { request } from './api'
 
 type Firma = {
   id: number
@@ -6,21 +7,18 @@ type Firma = {
   yetkili: string
   telefon: string
   ilce: string
-  durum: 'Beklemede' | 'Onaylandı' | 'Reddedildi'
+  durum: 'Taslak' | 'Beklemede' | 'Onaylandı' | 'Reddedildi' | 'Askıya Alındı' | 'Pasif' | 'Bilinmiyor'
 }
 
 
 
-function FirmaYonetimi() {
+function FirmaYonetimi({ token }: { token: string }) {
+  const [hata, setHata] = useState('')
+  const [islem, setIslem] = useState<number | null>(null)
   const [firmalar, setFirmalar] = useState<Firma[]>([])
   useEffect(() => {
-  fetch('http://127.0.0.1:8000/api/vendors/')
-    .then((response) => {
-      if (!response.ok) {
-        throw new Error('Firma verileri alınamadı')
-      }
-      return response.json()
-    })
+  let iptal = false
+  request<{ id: number; company_name: string; phone_number: string; status: string }[]>('/api/vendors/admin', token)
     .then((data) => {
   const gelenFirmalar: Firma[] = data.map((firma: {
     id: number
@@ -33,20 +31,16 @@ function FirmaYonetimi() {
     yetkili: '—',
     telefon: firma.phone_number,
     ilce: '—',
-    durum:
-      firma.status === 'approved'
-        ? 'Onaylandı'
-        : firma.status === 'rejected'
-          ? 'Reddedildi'
-          : 'Beklemede',
+    durum: ({ draft: 'Taslak', pending: 'Beklemede', approved: 'Onaylandı', rejected: 'Reddedildi', suspended: 'Askıya Alındı', inactive: 'Pasif' } as Record<string, Firma['durum']>)[firma.status] ?? 'Bilinmiyor',
   }))
 
-  setFirmalar(gelenFirmalar)
+  if (!iptal) setFirmalar(gelenFirmalar)
 })
     .catch((error) => {
-      console.error('API hatası:', error)
+      if (!iptal) setHata(error instanceof Error ? error.message : 'Firma verileri alınamadı.')
     })
-}, [])
+  return () => { iptal = true }
+}, [token])
   const [arama, setArama] = useState('')
   const [filtre, setFiltre] = useState('Tümü')
   const [seciliFirma, setSeciliFirma] = useState<Firma | null>(null)
@@ -59,26 +53,11 @@ function FirmaYonetimi() {
     yeniDurum === 'Onaylandı' ? 'approved' : 'rejected'
 
   try {
-    const response = await fetch(
-      `http://127.0.0.1:8000/api/vendors/${id}/review`,
-      {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          status: apiDurum,
-          review_note:
-            apiDurum === 'approved'
-              ? 'Firma başvurusu onaylandı.'
-              : 'Firma başvurusu reddedildi.',
-        }),
-      }
-    )
-
-    if (!response.ok) {
-      throw new Error('Firma durumu güncellenemedi.')
-    }
+    setHata(''); setIslem(id)
+    await request(`/api/vendors/${id}/review`, token, 'PATCH', {
+      status: apiDurum,
+      review_note: apiDurum === 'approved' ? 'Firma başvurusu onaylandı.' : 'Firma başvurusu reddedildi.',
+    })
 
     setFirmalar((onceki) =>
       onceki.map((firma) =>
@@ -94,9 +73,8 @@ function FirmaYonetimi() {
         : onceki
     )
   } catch (error) {
-    console.error('API hatası:', error)
-    alert('Firma durumu güncellenirken hata oluştu.')
-  }
+    setHata(error instanceof Error ? error.message : 'Firma durumu güncellenemedi.')
+  } finally { setIslem(null) }
 }
 
   const filtrelenmisFirmalar = firmalar.filter((firma) => {
@@ -123,9 +101,10 @@ function FirmaYonetimi() {
       </p>
 
       <p>
-        <strong>Demo:</strong> İşlemler henüz backend'e
-        kaydedilmiyor.
+        Firma başvuruları yetkili yönetici hesabıyla değerlendirilir. Durum değişiklikleri kaydedilir.
       </p>
+
+      {hata && <p role="alert">{hata}</p>}
 
       <div
         style={{
@@ -246,6 +225,7 @@ function FirmaYonetimi() {
                     {firma.durum === 'Beklemede' && (
                       <>
                         <button
+                          disabled={islem !== null}
                           onClick={() =>
                             durumGuncelle(firma.id, 'Onaylandı')
                           }
@@ -254,6 +234,7 @@ function FirmaYonetimi() {
                         </button>
 
                         <button
+                          disabled={islem !== null}
                           onClick={() =>
                             durumGuncelle(firma.id, 'Reddedildi')
                           }
