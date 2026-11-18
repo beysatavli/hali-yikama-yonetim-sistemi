@@ -51,7 +51,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Bilgiler yuklenemedi.');
+      if (mounted) setState(() => _error = 'Bilgiler yüklenemedi.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -67,11 +67,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   Future<void> _send() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedIds.isEmpty) {
-      setState(() => _error = 'En az bir hali secin.');
+      setState(() => _error = 'En az bir halı seçin.');
       return;
     }
     if (_selectedSlotId == null) {
-      setState(() => _error = 'Bir alim saati secin.');
+      setState(() => _error = 'Bir alım saati seçin.');
       return;
     }
 
@@ -97,11 +97,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         },
         note: note.isEmpty ? null : note,
       );
-      var message = 'Siparisiniz alindi! Saat talebiniz firmaya iletildi.';
+      var message = 'Siparişiniz alındı! Saat talebiniz firmaya iletildi.';
       try {
         await api.bookAppointment(order.id, _selectedSlotId!, 'pickup');
       } catch (e) {
-        message = 'Siparisiniz alindi ama saat kaydedilemedi. Siparis detayindan tekrar secin.';
+        message = 'Siparişiniz alındı ama saat kaydedilemedi. Sipariş detayından tekrar seçin.';
       }
 
       var stainsFailed = false;
@@ -115,7 +115,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         }
       }
       if (stainsFailed) {
-        message = '$message Bazi leke bilgileri kaydedilemedi.';
+        message = '$message Bazı leke bilgileri kaydedilemedi.';
       }
 
       if (!mounted) return;
@@ -125,7 +125,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya baglanilamadi.');
+      setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -186,7 +186,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Siparis Ver')),
+      appBar: AppBar(title: const Text('Sipariş Ver')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -204,7 +204,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Yikanacak halilar',
+                  'Yıkanacak halılar',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 if (_loading)
@@ -215,7 +215,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 else if (_carpets.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Once Halilarim sekmesinden hali ekleyin.'),
+                    child: Text('Önce Halılarım sekmesinden halı ekleyin.'),
                   )
                 else
                   for (final carpet in _carpets) ...[
@@ -224,7 +224,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                       title: Text(carpet.name),
                       subtitle: Text(
                         carpet.sqm == null
-                            ? 'Olcu girilmedi'
+                            ? 'Ölçü girilmedi'
                             : '${carpet.sqm!.toStringAsFixed(2)} m²',
                       ),
                       value: _selectedIds.contains(carpet.id),
@@ -243,7 +243,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   ],
                 const SizedBox(height: 16),
                 const Text(
-                  'Alim saati',
+                  'Alım saati',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
@@ -264,7 +264,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _cityController,
-                        decoration: const InputDecoration(labelText: 'Il'),
+                        decoration: const InputDecoration(labelText: 'İl'),
                         validator: (value) => _required(value, 2),
                       ),
                     ),
@@ -272,7 +272,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _districtController,
-                        decoration: const InputDecoration(labelText: 'Ilce'),
+                        decoration: const InputDecoration(labelText: 'İlçe'),
                         validator: (value) => _required(value, 2),
                       ),
                     ),
@@ -289,7 +289,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   controller: _addressController,
                   maxLines: 2,
                   decoration: const InputDecoration(
-                    labelText: 'Acik adres (sokak, no, daire)',
+                    labelText: 'Açık adres (sokak, no, daire)',
                   ),
                   validator: (value) => _required(value, 5),
                 ),
@@ -297,7 +297,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 TextFormField(
                   controller: _noteController,
                   decoration: const InputDecoration(
-                    labelText: 'Firmaya not (istege bagli)',
+                    labelText: 'Firmaya not (isteğe bağlı)',
                     prefixIcon: Icon(Icons.edit_note),
                   ),
                 ),
@@ -313,7 +313,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                           width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Text('Siparisi Gonder (${_selectedIds.length} hali)'),
+                      : Text('Siparişi Gönder (${_selectedIds.length} halı)'),
                 ),
               ],
             ),

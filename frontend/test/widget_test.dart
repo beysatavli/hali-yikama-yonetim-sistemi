@@ -19,8 +19,8 @@ void main() {
     await tester.pumpWidget(const HaliApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Giris Yap'), findsOneWidget);
-    expect(find.text('Telefon Numarasi'), findsOneWidget);
+    expect(find.text('Giriş Yap'), findsOneWidget);
+    expect(find.text('Telefon Numarası'), findsOneWidget);
   });
 
   test('Vendor.fromJson reads the backend fields', () {
@@ -55,8 +55,8 @@ void main() {
 
     expect(find.text('02161112233'), findsOneWidget);
     expect(find.text('300 TL'), findsOneWidget);
-    expect(find.text('Min. siparis'), findsOneWidget);
-    expect(find.text('3 gun'), findsOneWidget);
+    expect(find.text('Min. sipariş'), findsOneWidget);
+    expect(find.text('3 gün'), findsOneWidget);
     expect(find.text('Tahmini teslim'), findsOneWidget);
   });
 
@@ -101,7 +101,7 @@ void main() {
     });
 
     expect(order.itemCount, 2);
-    expect(order.statusText, 'Siparis alindi');
+    expect(order.statusText, 'Sipariş alındı');
     expect(order.dateText, '10-11-2026 14:30');
   });
 
@@ -154,8 +154,8 @@ void main() {
     });
 
     expect(appointment.isActive, false);
-    expect(appointment.statusText, 'Iptal edildi');
-    expect(appointment.sourceText, 'Firma onerisi');
+    expect(appointment.statusText, 'İptal edildi');
+    expect(appointment.sourceText, 'Firma önerisi');
   });
 
   test('quote reads items, total and decision', () {
@@ -193,16 +193,16 @@ void main() {
   testWidgets('register form checks the fields', (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
 
-    await tester.tap(find.text('Kayit Ol'));
+    await tester.tap(find.text('Kayıt Ol'));
     await tester.pump();
-    expect(find.text('Ad soyad en az 2 harf olmali.'), findsOneWidget);
-    expect(find.text('Gecerli bir telefon numarasi girin.'), findsOneWidget);
+    expect(find.text('Ad soyad en az 2 harf olmalı.'), findsOneWidget);
+    expect(find.text('Geçerli bir telefon numarası girin.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).at(3), 'gizli123');
     await tester.enterText(find.byType(TextFormField).at(4), 'gizli124');
-    await tester.tap(find.text('Kayit Ol'));
+    await tester.tap(find.text('Kayıt Ol'));
     await tester.pump();
-    expect(find.text('Sifreler ayni degil.'), findsOneWidget);
+    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
   });
 
   test('order status decides which appointment can be booked', () {
@@ -223,6 +223,6 @@ void main() {
     });
 
     expect(stain.typeName, 'Kahve');
-    expect(stain.detailText, '2 adet  •  Yogun  •  sol kose');
+    expect(stain.detailText, '2 adet  •  Yoğun  •  sol kose');
   });
 }

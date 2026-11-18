@@ -45,7 +45,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
       final types = await api.getCarpetTypes();
       if (mounted) setState(() => _types = types);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Hali turleri yuklenemedi.');
+      if (mounted) setState(() => _error = 'Halı türleri yüklenemedi.');
     }
   }
 
@@ -74,7 +74,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
       return 'En ve boy birlikte girilmeli.';
     }
     final number = _parse(value);
-    if (number == null || number <= 0) return 'Gecerli bir olcu girin.';
+    if (number == null || number <= 0) return 'Geçerli bir ölçü girin.';
     return null;
   }
 
@@ -114,7 +114,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya baglanilamadi.');
+      setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -135,7 +135,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.carpet == null ? 'Hali Ekle' : 'Haliyi Duzenle'),
+        title: Text(widget.carpet == null ? 'Halı Ekle' : 'Halıyı Düzenle'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -148,7 +148,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 TextFormField(
                   controller: _nameController,
                   decoration: const InputDecoration(
-                    labelText: 'Hali adi (or. Salon halisi)',
+                    labelText: 'Halı adı (ör. Salon halısı)',
                     prefixIcon: Icon(Icons.label_outline),
                   ),
                   validator: (value) {
@@ -165,7 +165,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                       ? _selectedTypeId
                       : null,
                   decoration: const InputDecoration(
-                    labelText: 'Hali Turu',
+                    labelText: 'Halı Türü',
                     prefixIcon: Icon(Icons.category_outlined),
                   ),
                   items: [
@@ -207,7 +207,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 const SizedBox(height: 8),
                 Text(
                   sqm == null
-                      ? 'Alan: en ve boy girince hesaplanir'
+                      ? 'Alan: en ve boy girince hesaplanır'
                       : 'Alan: ${sqm.toStringAsFixed(2)} m²',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontWeight: FontWeight.bold),
@@ -216,7 +216,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 TextFormField(
                   controller: _colorController,
                   decoration: const InputDecoration(
-                    labelText: 'Renk (istege bagli)',
+                    labelText: 'Renk (isteğe bağlı)',
                     prefixIcon: Icon(Icons.palette_outlined),
                   ),
                 ),

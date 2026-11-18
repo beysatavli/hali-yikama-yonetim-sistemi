@@ -47,7 +47,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openForm,
         icon: const Icon(Icons.add),
-        label: const Text('Hali Ekle'),
+        label: const Text('Halı Ekle'),
       ),
       body: FutureBuilder<List<Carpet>>(
         future: _carpetsFuture,
@@ -59,7 +59,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
             return Center(
               child: TextButton(
                 onPressed: _refresh,
-                child: const Text('Halilar yuklenemedi. Tekrar dene.'),
+                child: const Text('Halılar yüklenemedi. Tekrar dene.'),
               ),
             );
           }
@@ -68,7 +68,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
           if (carpets.isEmpty) {
             return const Center(
               child: Text(
-                'Henuz hali eklemediniz.',
+                'Henüz halı eklemediniz.',
                 textAlign: TextAlign.center,
               ),
             );
@@ -80,7 +80,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
             itemBuilder: (context, index) {
               final carpet = carpets[index];
               final size = carpet.sqm == null
-                  ? 'Olcu girilmedi'
+                  ? 'Ölçü girilmedi'
                   : '${carpet.widthM} x ${carpet.lengthM} m • ${carpet.sqm!.toStringAsFixed(2)} m²';
               return Card(
                 child: ListTile(

@@ -49,24 +49,24 @@ class Order {
     //turns backend's English code into Turkish text
     const labels = {
       //a map used as a lookable table
-      'pending': 'Siparis alindi',
-      'pickup_scheduled': 'Teslim alma planlandi',
-      'picked_up': 'Halilar teslim alindi',
+      'pending': 'Sipariş alındı',
+      'pickup_scheduled': 'Teslim alma planlandı',
+      'picked_up': 'Halılar teslim alındı',
       'at_facility': 'Tesiste',
-      'under_inspection': 'Inceleniyor',
-      'awaiting_price_approval': 'Fiyat onayiniz bekleniyor',
-      'awaiting_payment': 'Fiyat onaylandi. Odeme bekleniyor',
+      'under_inspection': 'İnceleniyor',
+      'awaiting_price_approval': 'Fiyat onayınız bekleniyor',
+      'awaiting_payment': 'Fiyat onaylandı. Ödeme bekleniyor',
       'price_rejected': 'Fiyat reddedildi',
-      'return_scheduled': 'Iade planlandi',
-      'returning': 'Iade ediliyor',
-      'returned': 'Iade edildi',
-      'paid': 'Odendi',
-      'washing': 'Yikaniyor',
+      'return_scheduled': 'İade planlandı',
+      'returning': 'İade ediliyor',
+      'returned': 'İade edildi',
+      'paid': 'Ödendi',
+      'washing': 'Yıkanıyor',
       'drying': 'Kurutuluyor',
-      'ready_for_delivery': 'Teslimata hazir',
-      'out_for_delivery': 'Dagitimda',
+      'ready_for_delivery': 'Teslimata hazır',
+      'out_for_delivery': 'Dağıtımda',
       'delivered': 'Teslim edildi',
-      'cancelled': 'Iptal edildi',
+      'cancelled': 'İptal edildi',
     };
     return labels[status] ?? status; //if the code isn't in the backend/if it's null just show the raw code
     //so that a missing label never crashes the app

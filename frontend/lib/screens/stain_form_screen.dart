@@ -62,26 +62,26 @@ class _StainFormScreenState extends State<StainFormScreen> {
             const SizedBox(height: 20),
             DropdownButtonFormField<int>(
               initialValue: _typeId,
-              decoration: const InputDecoration(labelText: 'Leke turu'),
+              decoration: const InputDecoration(labelText: 'Leke türü'),
               items: [
                 for (final type in stainTypes)
                   DropdownMenuItem(value: type.id, child: Text(type.name)),
               ],
               onChanged: (value) => setState(() => _typeId = value),
               validator: (value) =>
-                  value == null ? 'Bir leke turu secin.' : null,
+                  value == null ? 'Bir leke türü seçin.' : null,
             ),
             if (_typeId == otherStainTypeId) ...[
               const SizedBox(height: 15),
               TextFormField(
                 controller: _customNameController,
-                decoration: const InputDecoration(labelText: 'Leke adi'),
+                decoration: const InputDecoration(labelText: 'Leke adı'),
                 validator: (value) =>
-                    (value ?? '').trim().isEmpty ? 'Leke adini yazin.' : null,
+                    (value ?? '').trim().isEmpty ? 'Leke adını yazın.' : null,
               ),
             ],
             const SizedBox(height: 20),
-            const Text('Kac tane?'),
+            const Text('Kaç tane?'),
             Row(
               children: [
                 IconButton(
@@ -98,7 +98,7 @@ class _StainFormScreenState extends State<StainFormScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            const Text('Ne kadar belirgin? (istege bagli)'),
+            const Text('Ne kadar belirgin? (isteğe bağlı)'),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -123,15 +123,15 @@ class _StainFormScreenState extends State<StainFormScreen> {
             TextFormField(
               controller: _positionController,
               decoration: const InputDecoration(
-                labelText: 'Nerede? (istege bagli)',
-                hintText: 'ornek: sol kose',
+                labelText: 'Nerede? (isteğe bağlı)',
+                hintText: 'örnek: sol köşe',
               ),
             ),
             const SizedBox(height: 30),
             FilledButton(onPressed: _save, child: const Text('Kaydet')),
             const SizedBox(height: 8),
             const Text(
-              'Kaydedilen leke bilgisi sonradan degistirilemez.',
+              'Kaydedilen leke bilgisi sonradan değiştirilemez.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Colors.black54),
             ),

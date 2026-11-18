@@ -47,7 +47,7 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
     setState(() => _carpet = updated);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Hali bilgileri guncellendi.')),
+      const SnackBar(content: Text('Halı bilgileri güncellendi.')),
     );
   }
 
@@ -59,7 +59,7 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
     final sqm = _carpet.sqm;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Hali Detayi')),
+      appBar: AppBar(title: const Text('Halı Detayı')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -93,12 +93,12 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
           const SizedBox(height: 16),
           _infoRow(
             Icons.category_outlined,
-            'Hali turu',
+            'Halı türü',
             typeId == null ? '-' : (_typeNames[typeId] ?? '...'),
           ),
           _infoRow(
             Icons.straighten,
-            'Olculer (en x boy)',
+            'Ölçüler (en x boy)',
             width == null || length == null
                 ? 'Girilmedi'
                 : '${formatNumber(width)} x ${formatNumber(length)} m',
@@ -106,7 +106,7 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
           _infoRow(
             Icons.crop_square,
             'Alan',
-            sqm == null ? 'Tesiste olculecek' : '${sqm.toStringAsFixed(2)} m²',
+            sqm == null ? 'Tesiste ölçülecek' : '${sqm.toStringAsFixed(2)} m²',
           ),
           _infoRow(Icons.palette_outlined, 'Renk', _carpet.color ?? '-'),
         ],
@@ -117,7 +117,7 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
           child: FilledButton.icon(
             onPressed: _edit,
             icon: const Icon(Icons.edit_outlined),
-            label: const Text('Duzenle'),
+            label: const Text('Düzenle'),
           ),
         ),
       ),

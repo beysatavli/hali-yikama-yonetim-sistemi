@@ -41,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = e.message);
     } catch (e) {
       // catches anything else
-      setState(() => _error = 'Sunucuya baglanilamadi.');
+      setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       // runs whether it worked or failed, spinner always turns off
       if (mounted) setState(() => _loading = false);
@@ -72,7 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 .stretch, // makes the widgets fill the width of the column
             children: [
               const Text(
-                'Hali Yikama',
+                'Halı Yıkama',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 30,
@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 keyboardType: TextInputType.phone, //shows the number keyboard
                 decoration: const InputDecoration(
                   //gives it a label and borders
-                  labelText: 'Telefon Numarasi',
+                  labelText: 'Telefon Numarası',
                   prefixIcon: Icon(Icons.phone_outlined),
                 ),
               ), // textfield closed
@@ -98,7 +98,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 controller: _passwordController,
                 obscureText: true, //hides the password as the user types
                 decoration: const InputDecoration(
-                  labelText: 'Sifre',
+                  labelText: 'Şifre',
                   prefixIcon: Icon(Icons.lock_outline),
                 ),
               ), // textfield closed
@@ -117,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('Giris Yap'),
+                    : const Text('Giriş Yap'),
               ),
               const SizedBox(height: 8),
               TextButton(
@@ -128,7 +128,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           builder: (_) => const RegisterScreen(),
                         ),
                       ),
-                child: const Text('Hesabin yok mu? Kayit ol'),
+                child: const Text('Hesabın yok mu? Kayıt ol'),
               ),
             ], //children closed
           ),

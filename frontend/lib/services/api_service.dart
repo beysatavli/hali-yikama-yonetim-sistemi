@@ -136,7 +136,7 @@ class ApiService {
     final response = await http.get(Uri.parse('$baseUrl/api/carpet-types/'));
 
     if (response.statusCode != 200) {
-      throw ApiException('Hali turleri yuklenemedi.');
+      throw ApiException('Halı türleri yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -149,7 +149,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Fiyatlar yuklenemedi.');
+      throw ApiException('Fiyatlar yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -173,7 +173,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Halilar yuklenemedi.');
+      throw ApiException('Halılar yüklenemedi.');
     }
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
     return data.map((item) => Carpet.fromJson(item)).toList();
@@ -230,7 +230,7 @@ class ApiService {
     if (response.statusCode != 200) {
       //200 and not 201, because nothing new is created
       final detail = data['detail'];
-      throw ApiException(detail is String ? detail : 'Hali guncellenemedi.');
+      throw ApiException(detail is String ? detail : 'Halı güncellenemedi.');
     }
     return Carpet.fromJson(data); //returns updated carpet, backend recalculates sqm and we use its answer instead of computing it ourselves.
   }
@@ -272,7 +272,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Siparisler yuklenemedi.');
+      throw ApiException('Siparişler yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -286,7 +286,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Siparis yuklenemedi.');
+      throw ApiException('Sipariş yüklenemedi.');
     }
     return Order.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
   }
@@ -299,7 +299,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Uygun saatler yuklenemedi.');
+      throw ApiException('Uygun saatler yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -335,7 +335,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Randevular yuklenemedi.');
+      throw ApiException('Randevular yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -368,7 +368,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Fiyat teklifleri yuklenemedi.');
+      throw ApiException('Fiyat teklifleri yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -398,7 +398,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Leke bilgileri yuklenemedi.');
+      throw ApiException('Leke bilgileri yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));

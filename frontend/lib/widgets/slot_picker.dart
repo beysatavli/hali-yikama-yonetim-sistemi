@@ -20,7 +20,7 @@ class SlotPicker extends StatelessWidget {
     if (slots.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
-        child: Text('Bu firmanin su an uygun saati yok.'),
+        child: Text('Bu firmanın şu an uygun saati yok.'),
       );
     }
 

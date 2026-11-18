@@ -15,7 +15,7 @@ class HaliApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       //returns the outermost app box
-      title: 'Hali Yikama',
+      title: 'Halı Yıkama',
       debugShowCheckedModeBanner:
           false, //hides the red debug ribbon in the corner
       theme: buildTheme(),
