@@ -10,6 +10,7 @@ from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_time_slot import VendorTimeSlot
+from app.services.appointment_service import AppointmentService
 
 
 DISPATCH_ROLES = {"vendor_owner", "vendor_manager", "operations_staff"}
@@ -29,9 +30,16 @@ class TransportTaskService:
         order = session.get(Order, appointment.order_id)
         address = session.get(OrderAddress, appointment.address_id)
         slot = session.get(VendorTimeSlot, appointment.time_slot_id)
+        staff = session.get(VendorStaff, task.staff_id) if appointment.appointment_type == "return" else None
+        assigned_courier = (
+            staff is not None
+            and staff.user_id == user_id
+            and has_vendor_role(session, user_id, task.vendor_id, {"courier"})
+        )
         return {
             "task_id": task.id, "order_id": order.id, "order_number": order.order_number,
             "order_status": order.status, "appointment_type": appointment.appointment_type,
+            "can_record_return": assigned_courier,
             "starts_at": slot.starts_at, "ends_at": slot.ends_at,
             "address": {key: getattr(address, key) for key in (
                 "recipient_name", "recipient_phone", "city_name", "district_name", "neighborhood", "address_line",
@@ -41,11 +49,7 @@ class TransportTaskService:
     @staticmethod
     def complete_pickup(session: Session, user_id: int, task_id: int) -> TransportTask:
         task = TransportTaskService.get_task(session, user_id, task_id)
-        order_id = session.scalar(select(Appointment.order_id).where(Appointment.id == task.appointment_id))
-        order = session.scalar(select(Order).where(Order.id == order_id).with_for_update())
-        appointment = session.scalar(select(Appointment).where(
-            Appointment.id == task.appointment_id
-        ).execution_options(populate_existing=True).with_for_update())
+        order, appointment = AppointmentService.lock_appointment(session, task.appointment_id)
         task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
         require_vendor_role(session, user_id, task.vendor_id, {"vendor_owner", "vendor_manager", "courier"})
         if appointment.appointment_type != "pickup" or appointment.status != "confirmed":
@@ -182,25 +186,30 @@ class TransportTaskService:
     @staticmethod
     def update_status(session: Session, user_id: int, task_id: int, status: str) -> TransportTask:
         task = TransportTaskService.get_task(session, user_id, task_id)
-        # SQL 42 randevudan göreve kilit alır. Aynı sırayı izleyip beklerken
-        # değişmiş olabilecek satırları tekrar oku.
-        appointment = session.scalar(
-            select(Appointment).where(Appointment.id == task.appointment_id)
-            .execution_options(populate_existing=True).with_for_update()
-        )
-        if appointment is None:
-            raise LookupError("Randevu bulunamadı.")
+        # Sipariş, randevu ve görev, randevu iptaliyle aynı sırada kilitlenir.
+        order, appointment = AppointmentService.lock_appointment(session, task.appointment_id)
         task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
         if status not in TASK_TRANSITIONS[task.status]:
             raise ValueError(f"{task.status} durumundan {status} durumuna geçiş yapılamaz.")
         if status == "cancelled":
             require_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES)
+            if appointment.appointment_type == "return" and task.status == "in_progress" and order.status == "returning":
+                order.status = "return_scheduled"
         else:
             TransportTaskService._validate_appointment(session, appointment, completing=status == "completed")
-            TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
+            courier = TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
             TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)
+            if appointment.appointment_type == "return":
+                if courier.user_id != user_id:
+                    raise PermissionError("Geri teslim görevini yalnızca atanmış kurye ilerletebilir.")
+                if order.status != "returned":
+                    # Eski in_progress geri teslim görevlerinde sipariş
+                    # aşaması daha önce güncellenmemiş olabilir.
+                    order.status = "returning"
         task.status = status
         if status == "completed":
+            # Geri teslimde kurye bildirimi randevuyu kapatır. Siparişin
+            # returned olması kalıcı müşteri teslim onayı adımına aittir.
             # Önce görevi yaz: PostgreSQL SQL 41 randevuyu aynı transaction'da
             # tamamlar. Yenileme, ORM'nin eski confirmed değerini taşımasını önler.
             session.flush()

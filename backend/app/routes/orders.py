@@ -117,7 +117,7 @@ def get_vendor_orders(
             session,
             user["user_id"],
             vendor_id=vendor_id,
-            allowed_roles={"vendor_owner", "vendor_manager", "operations_staff", "courier", "quality_control"},
+            allowed_roles={"vendor_owner", "vendor_manager", "operations_staff", "quality_control"},
         )
     except HTTPException as error:
         raise HTTPException(status_code=404, detail="Siparişler bulunamadı.") from error

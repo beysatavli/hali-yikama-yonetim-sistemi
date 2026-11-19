@@ -253,7 +253,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ],
             const SizedBox(height: 24),
             Text(
-              _bookingType == null
+              _order.status == 'returning'
+                  ? 'Geri teslim'
+                  : _bookingType == null
                   ? 'Randevu'
                   : '${appointmentTypeNames[_bookingType]} Randevusu',
               style: const TextStyle(
@@ -411,6 +413,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Widget _buildAppointmentSection() {
+    if (_order.status == 'returning') {
+      final completed = _appointments.any(
+        (entry) =>
+            entry.appointmentType == 'return' && entry.status == 'completed',
+      );
+      return Text(
+        completed
+            ? 'Kurye geri teslim görevini tamamladı. Müşteri teslim onayı henüz kaydedilmedi.'
+            : 'Geri teslim görevi başladı.',
+      );
+    }
     final type = _bookingType;
     if (type == null) {
       return const Text('Bu aşamada randevu gerekmiyor.');
@@ -419,23 +432,26 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final appointment = _activeAppointment;
 
     if (appointment == null) {
+      final available = _slots.where((slot) => slot.slotType == type).toList();
+      final selected = available.any((slot) => slot.id == _selectedSlotId)
+          ? _selectedSlotId
+          : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text('Henüz onaylı bir randevu yok. Bir saat seçin:'),
           const SizedBox(height: 12),
           SlotPicker(
-            slots: _slots.where((slot) => slot.slotType == type).toList(),
-            selectedId: _selectedSlotId,
+            slots: available,
+            selectedId: selected,
             onSelected: (id) => setState(() => _selectedSlotId = id),
           ),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: _busy || _selectedSlotId == null
+            onPressed: _busy || selected == null
                 ? null
                 : () => _doAction(
-                    () =>
-                        api.bookAppointment(_order.id, _selectedSlotId!, type),
+                    () => api.bookAppointment(_order.id, selected, type),
                     'Saat talebiniz firmaya iletildi.',
                   ),
             child: const Text('Randevu Talep Et'),

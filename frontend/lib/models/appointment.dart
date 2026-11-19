@@ -1,7 +1,7 @@
 const appointmentTypeNames = {
   'pickup': 'Alım',
   'delivery': 'Teslimat',
-  'return': 'İade',
+  'return': 'Geri teslim',
 };
 
 String? bookingTypeFor(String orderStatus) {

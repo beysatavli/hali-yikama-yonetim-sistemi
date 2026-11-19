@@ -122,9 +122,10 @@ kurye yalnızca kendisine atanmış görevleri görür ve ilerletir.
 
 Görev tamamlandığında bağlı randevu da aynı transaction'da tamamlanır.
 Geçmişi SQL 43 tetikleyicisi kaydeder; API yalnızca yetkili firma personeline
-ve atanmış aktif kuryeye okuma erişimi verir. Genel durum API'si sipariş/ödeme
-durumunu değiştirmez; fiziksel alım ucu görev ve randevuyu tamamlarken siparişi
-aynı transaction'da `picked_up` yapar. Ödeme/yıkama onayı oluşturmaz.
+ve atanmış aktif kuryeye okuma erişimi verir. Fiziksel alım ucu görev ve
+randevuyu tamamlarken siparişi aynı transaction'da `picked_up` yapar.
+Geri teslimi başlatan atanmış kurye, siparişi `returning` aşamasına taşır.
+Görev ve randevu tamamlanınca sipariş kalıcı müşteri teslim onayını bekler.
 
 İstek örnekleri, veritabanı ön koşulları ve test komutları:
 [Backend lojistik uyarlaması](docs/backend-logistics.md).
@@ -143,8 +144,9 @@ aynı transaction'da `picked_up` yapar. Ödeme/yıkama onayı oluşturmaz.
 
 Talebi yalnızca karşı taraf onaylar/reddeder. Alternatif saat, eski randevu ve
 başlamamış taşıma görevinin iptaliyle yeni talebi tek transaction içinde oluşturur.
-Başlamış/tamamlanmış taşımanın randevusu taşınamaz. Mevcut sipariş/ödeme durumları
-bu API tarafından değiştirilmez.
+Başlamış/tamamlanmış taşımanın randevusu taşınamaz. Geri teslim randevusu
+onaylandığında sipariş `return_scheduled` olur. Başlamadan iptal edilir veya
+başka saat önerilirse sipariş tekrar `price_rejected` olur.
 
 Yetki tablosu ve JSON örnekleri: [Randevu API rehberi](docs/appointments.md).
 

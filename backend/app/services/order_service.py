@@ -124,9 +124,10 @@ class OrderService:
             # Teklif onay/ret durumları yalnızca QuoteService içinden güncellenir.
             OrderStatus.UNDER_INSPECTION: set(),
             OrderStatus.AWAITING_PRICE_APPROVAL: set(),
-            OrderStatus.PRICE_REJECTED: {OrderStatus.RETURN_SCHEDULED},
-            OrderStatus.RETURN_SCHEDULED: {OrderStatus.RETURNING, OrderStatus.CANCELLED},
-            OrderStatus.RETURNING: {OrderStatus.RETURNED},
+            # Geri teslim planı ve çıkışı randevu/görev işlemlerinden gelir.
+            OrderStatus.PRICE_REJECTED: set(),
+            OrderStatus.RETURN_SCHEDULED: set(),
+            OrderStatus.RETURNING: set(),
             OrderStatus.RETURNED: set(),
             OrderStatus.AWAITING_PAYMENT: set(),
             OrderStatus.PAID: {OrderStatus.WASHING},

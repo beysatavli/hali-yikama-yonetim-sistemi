@@ -107,7 +107,7 @@ göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
    **Alımı planla** ile aynı sipariş sürdürülebilir.
 4. **Görev ata** üzerinden Demo Kurye ve 34DEMO01'i seçin. Firma personeli ve araçlar
    gerçek kayıtlardır; pasifleştirme ve yeni kayıt ekleme de API'ye gider.
-5. Yeni bir sekmede firma adresine kurye hesabıyla giriş yapın. **Alım Görevlerim →
+5. Yeni bir sekmede firma adresine kurye hesabıyla giriş yapın. **Görevlerim →
    Alımı başlat → Halıları teslim aldım**. Kurye yalnızca kendi görevlerini görür.
 6. Müşteri sipariş listesine dönüp siparişi yeniden açın. **Halılar teslim alındı**
    görünür. Müşteri liste/detay ekranları aşağı çekilerek de yenilenebilir.
@@ -141,6 +141,13 @@ yeniden **Fiyatı Hesapla** seçilir. Önceki ön fiyatla sipariş gönderilirse
 yeniden hesaplama ister. Koşullu geri teslim ücreti ayrı görünür, ön fiyat
 toplamına katılmaz.
 
+Kesin teklifi reddeden müşteri geri teslim saati seçebilir. Firma
+**Randevular** ekranında **Geri teslim** türüyle saat açar ve müşterinin
+talebini onaylar. **Araç ve Teslimatlar** ekranında kurye ile araç atanır.
+Atanmış kurye kendi **Görevlerim** ekranında geri teslimi başlatır ve görevi
+tamamlar. Kurye bildirimi randevuyu `completed` yapar. Sipariş, müşterinin
+kalıcı teslim onayı devreye alınana kadar `returning` aşamasında kalır.
+
 **Halı ve Fiyat Yönetimi** ekranında firma sahibi veya yöneticisi halı türü,
 leke işlemi ve ek hizmet tarifelerini düzenleyebilir. Halı yıkama m² başına
 fiyatlandırılır. Halı tarifesi ve seçilen ek hizmetin tarifesi yeniden
@@ -161,15 +168,16 @@ kurulumu canlı ortama taşınmaz. `stop` veri silmez; otomatik sıfırlama komu
 
 Taslağa göre kesin fiyat tesiste fiziksel kontrol sonrasında müşterinin onayına
 sunulmalıdır. Alım bildirimi görev ve randevuyu `completed`, siparişi `picked_up` yapar;
-ödeme veya yıkama onayı oluşturmaz. Genel taşıma `/status` API'si sipariş durumunu
-değiştirmez; görevi tamamlarken bağlı randevuyu da tamamlar. Ayrı ve yetkili
+ödeme veya yıkama onayı oluşturmaz. Genel taşıma `/status` API'si görevi
+tamamlarken bağlı randevuyu da tamamlar. Ayrı ve yetkili
 `POST /api/transport-tasks/{id}/complete-pickup` bu üç kaydı
 tek transaction'da günceller. SQL 43 durum geçmişini kaydeder;
 `GET /api/transport-tasks/{id}/history` yetkili kullanıcıya bu geçmişi sunar.
 `GET /api/transport-tasks/{id}/context`, yetkili firma
 personeline veya atanmış kuryeye görev adresi ve randevu bağlamını sağlar.
 
-Bu sürümün gösterimi teklif kararına kadar ilerler. Müşteri uygulaması Selma'nın kayıt, randevu
+Bu sürüm, teklif kararını ve ret sonrasında kurye görevinin tamamlanmasını gösterir.
+Müşteri uygulaması Selma'nın kayıt, randevu
 geçmişi/iptali, firma önerisini onaylama/reddetme, kesin teklif kararı ve
 geri teslimat/teslimat saati seçme ekranlarını da içerir. Kesin teklif ekranı
 backend'de gönderilmiş kesin teklif bulunduğunda açılır. Firma menüsündeki

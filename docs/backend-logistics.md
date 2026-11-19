@@ -127,11 +127,13 @@ SQL 38–40 kaynak uygunluğu ve görev geçişlerini veritabanında da korur.
 Firma yetkisi, kurye rolü ve saat çakışması servis sorumluluğundadır.
 SQL 41 ile görev `completed` olduğunda randevu da aynı transaction'da
 `completed` olur. SQL 42 randevu iptalinde `assigned` görevi iptal eder;
-başlamış veya tamamlanmış görevin randevusunun iptalini reddeder. API randevu
-ve görev kilitlerini bu sırayla alır ve bekleme sonrasında güncel değerleri okur.
+başlamış veya tamamlanmış görevin randevusunun iptalini reddeder. API sipariş,
+randevu ve görev kilitlerini bu sırayla alır ve güncel değerleri okur.
 
-Genel görev durum API'sinde sipariş, teklif ve ödeme durumları değişmez. Görev/randevu
-tamamlama, SMS/QR/imza teslimat doğrulaması veya yıkama izni oluşturmaz.
+Geri teslim görevini yalnızca atanmış aktif kurye başlatabilir ve tamamlayabilir.
+Başlatıldığında sipariş `returning` olur. Kurye tamamladığında görev ve
+randevu kapanır. Kalıcı müşteri onayı kaydedilene kadar sipariş `returning`
+aşamasında kalır.
 İş kurallarına aykırı atamalar 409, yetkisiz işlemler 403, bulunamayan/gizlenen
 kayıtlar 404, geçersiz istek gövdeleri 422 döner. SQL iş kuralı (`P0001`),
 serialization (`40001`) ve deadlock (`40P01`) hatalarında transaction geri
