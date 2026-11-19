@@ -1,5 +1,27 @@
 # Demo 0.1 — yerel tarayıcı
 
+## 19 Kasım entegrasyon doğrulaması
+
+`integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`
+müşteri sürümünü ve Melike'nin `e96b55d` sürümündeki admin başvuru yönetimi
+ile firma profilini bir araya getirir.
+
+- Temiz SQL 01–44 kurulumu ve ayrı PostgreSQL'de **430 backend testi** geçti.
+- Flutter analizi temiz, **26 test** ve release web derlemesi başarılı.
+  React panellerinin lint ve derlemeleri ile **4 admin testi** geçti.
+- Chrome'da admin başvurusu onay ve reddi ile firma profil düzenlemesi
+  denendi. Sonuçlar aynı geçici PostgreSQL'i kullanan API'den tekrar okundu.
+- HTTP provasında ön fiyat, alım ve tesis kontrolünden sonra iki ayrı sipariş
+  kesin teklif kararıyla `awaiting_payment` ve `price_rejected` durumlarına
+  geçti. Her iki siparişte ön fiyat geçmişi korundu.
+
+Melike'nin fiyat yönetimi sözleşmesiyle hizmet bölgelerinin uyumu ve diğer
+admin ekranlarının veri bağlantıları [#49](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/49)
+kapsamında açık. Flutter uygulaması Chrome'da açıldı. Müşteri sipariş
+akışının bu koşudaki doğrulaması HTTP ve Flutter testleriyle yapıldı.
+
+## Önceki demo doğrulaması
+
 16 Kasım 2026 kontrolünde Selma'nın `a60bad2` ve `a3b3514` commit'leri geçmişiyle
 birleştirildi. Kalıcı müşteri oturumu ve sipariş halısına leke bildirimi mevcut.
 API adresi ayarı ve enjekte edilebilir HTTP istemcisi korunur. Yeni oturum/leke
@@ -39,9 +61,10 @@ python3 scripts/demo.py status
 | --- | --- |
 | Müşteri (Flutter web) | http://127.0.0.1:8080 |
 | Firma / kurye (React) | http://127.0.0.1:5173 |
+| Admin (React) | http://127.0.0.1:5174 |
 | API / Swagger | http://127.0.0.1:8010/docs |
 
-İlk açılış iki arayüzü derler. Sonraki açılış kaynaklar değişmişse yeniden derler.
+İlk açılış üç arayüzü derler. Sonraki açılış kaynaklar değişmişse yeniden derler.
 Kod değişikliklerinden sonra:
 
 ```bash
@@ -64,7 +87,7 @@ parolaları yeniden kurulumda değiştirilmez.
 | Firma sahibi | 5552000002 | Firma |
 | Kurye | 5552000003 | Firma, ayrı sekme |
 | Personel adayı | 5552000004 | Müşteri / Profil'de kullanıcı numarası |
-| Yönetici | 5552000099 | Gerekirse API; admin arayüzü bu demoda açılmaz |
+| Yönetici | 5552000099 | Admin |
 
 Örnek firma **Moda Halı Bakım**, araç **34DEMO01**. Müşterinin iki halısı ve
 önümüzdeki yedi gün için 10:00–12:00 alım aralıkları oluşturulur. Kapasite dolarsa
@@ -73,10 +96,11 @@ göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
 
 ## Beş dakikalık gösterim
 
-1. Müşteri ekranında giriş yapın, Moda Halı Bakım → **Siparis Ver**.
-2. Halıyı, uygun alım saatini ve kurgusal açık adresi seçip talebi gönderin.
-   Firma detayından geri dönüp **Siparislerim** sekmesinde yeni siparişi açın;
-   detayda **Firma onayi bekleniyor** görünür. Saat kaydı başarısız olursa
+1. Müşteri ekranında giriş yapın, Moda Halı Bakım → **Sipariş Ver**.
+2. Halıyı, uygun alım saatini, İstanbul/Kadıköy ve kurgusal açık adresi seçin.
+   **Fiyatı Hesapla** ile ön fiyatı alın ve **Siparişi Onayla** ile talebi gönderin.
+   Firma detayından geri dönüp **Siparişlerim** sekmesinde yeni siparişi açın.
+   Detayda firma onayı beklenir. Saat kaydı başarısız olursa
    aynı sipariş detayından tekrar saat seçilir; ikinci sipariş açılması gerekmez.
 3. Ayrı sekmede firma sahibiyle giriş yapın. **Randevular → Onayla**. Randevu
    onaylanır, sipariş alıma planlanır. İkinci işlem hata verirse Sipariş Yönetimi'ndeki
@@ -85,7 +109,7 @@ göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
    gerçek kayıtlardır; pasifleştirme ve yeni kayıt ekleme de API'ye gider.
 5. Yeni bir sekmede firma adresine kurye hesabıyla giriş yapın. **Alım Görevlerim →
    Alımı başlat → Halıları teslim aldım**. Kurye yalnızca kendi görevlerini görür.
-6. Müşteri sipariş listesine dönüp siparişi yeniden açın; **Halilar teslim alindi**
+6. Müşteri sipariş listesine dönüp siparişi yeniden açın. **Halılar teslim alındı**
    görünür. Müşteri liste/detay ekranları aşağı çekilerek de yenilenebilir.
    Firma/kurye ekranları sekiz saniyede bir yenilenir; **Yenile** ile hemen
    kontrol edilebilir.
@@ -103,6 +127,11 @@ Tesis akışının rolleri, taslak düzeltme, teklif revizyonu ve sınırları
 
 Firma oturumları sekme bazlıdır; firma ve kurye aynı anda açık kalabilir.
 Yeni görev verilen personel tekrar giriş yapmalıdır.
+
+Firma sahibi ve yöneticisi **Firma Ayarları** ekranında seçili firmanın adını,
+telefonunu, e-postasını ve açıklamasını kaydedebilir. Yönetici hesabıyla admin
+panelindeki **Firma Yönetimi** ekranında başvurular listelenir ve bekleyen bir
+başvuru onaylanabilir veya reddedilebilir.
 
 ## Veriler ve kapsam
 
@@ -131,10 +160,9 @@ geçmişi/iptali, firma önerisini onaylama/reddetme, kesin teklif kararı ve
 geri teslimat/teslimat saati seçme ekranlarını da içerir. Kesin teklif ekranı
 backend'de gönderilmiş kesin teklif bulunduğunda açılır. Firma menüsündeki
 Tesis ve Teklifler ekranı kontrol, taslak, gönderim ve gerekçeli revizyonu sunar.
-Gerçek ödeme, fotoğraf/kanıt bağları, AI analizi, FCM, tüm admin ekranları ve
-firma yıkama/kalite/son teslimat arayüzleri
-sonraki iş paketleridir. Önceki React
-prototip bileşenleri kaynakta korunur; canlı demo menüsü gerçek API akışını açar.
+Gerçek ödeme, fotoğraf/kanıt ekran bağlantıları, AI analizi, FCM, kalan admin
+ekranlarının veri bağlantıları ve firma yıkama/kalite/son teslimat arayüzleri
+sonraki iş paketleridir.
 Firma listeleri küçük demo verisi içindir; çok sayfalı operasyon arayüzü sonraki sürüme aittir.
 
 ## Doğrulama
@@ -145,7 +173,7 @@ Firma listeleri küçük demo verisi içindir; çok sayfalı operasyon arayüzü
 python3 scripts/demo_smoke.py
 ```
 
-Her çalıştırma **bir yeni kurgusal sipariş ve alım** ekler; sonuç numaralarını yazdırır
+Her çalıştırma **bir kurgusal ön fiyat, sipariş ve alım** ekler, sonuç numaralarını yazdırır
 ve kayıtları gösterim için korur. Yalnızca sabit `127.0.0.1:8010` adresini ve demo
 hesaplarını kullanır. Hata olursa yazdırılan sipariş numarası panelden sürdürülebilir.
 

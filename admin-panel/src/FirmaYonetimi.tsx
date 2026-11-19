@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { request } from './api'
 
 type Firma = {
   id: number
@@ -6,38 +7,58 @@ type Firma = {
   yetkili: string
   telefon: string
   ilce: string
-  durum: 'Beklemede' | 'Onaylandı' | 'Reddedildi'
+  durum: 'Taslak' | 'Beklemede' | 'Onaylandı' | 'Reddedildi' | 'Askıya Alındı' | 'Pasif' | 'Bilinmiyor'
 }
 
-const ornekFirmalar: Firma[] = [
-  {
-    id: 1,
-    ad: 'Örnek Halı Yıkama',
-    yetkili: 'Ahmet Yılmaz',
-    telefon: '0500 000 00 00',
-    ilce: 'Ataşehir',
-    durum: 'Beklemede',
-  },
-  {
-    id: 2,
-    ad: 'Demo Temizlik',
-    yetkili: 'Ayşe Demir',
-    telefon: '0500 000 00 01',
-    ilce: 'Kadıköy',
-    durum: 'Onaylandı',
-  },
-]
 
-function FirmaYonetimi() {
-  const [firmalar, setFirmalar] = useState<Firma[]>(ornekFirmalar)
+
+function FirmaYonetimi({ token }: { token: string }) {
+  const [hata, setHata] = useState('')
+  const [islem, setIslem] = useState<number | null>(null)
+  const [firmalar, setFirmalar] = useState<Firma[]>([])
+  useEffect(() => {
+  let iptal = false
+  request<{ id: number; company_name: string; phone_number: string; status: string }[]>('/api/vendors/admin', token)
+    .then((data) => {
+  const gelenFirmalar: Firma[] = data.map((firma: {
+    id: number
+    company_name: string
+    phone_number: string
+    status: string
+  }) => ({
+    id: firma.id,
+    ad: firma.company_name,
+    yetkili: '—',
+    telefon: firma.phone_number,
+    ilce: '—',
+    durum: ({ draft: 'Taslak', pending: 'Beklemede', approved: 'Onaylandı', rejected: 'Reddedildi', suspended: 'Askıya Alındı', inactive: 'Pasif' } as Record<string, Firma['durum']>)[firma.status] ?? 'Bilinmiyor',
+  }))
+
+  if (!iptal) setFirmalar(gelenFirmalar)
+})
+    .catch((error) => {
+      if (!iptal) setHata(error instanceof Error ? error.message : 'Firma verileri alınamadı.')
+    })
+  return () => { iptal = true }
+}, [token])
   const [arama, setArama] = useState('')
   const [filtre, setFiltre] = useState('Tümü')
   const [seciliFirma, setSeciliFirma] = useState<Firma | null>(null)
 
-  const durumGuncelle = (
-    id: number,
-    yeniDurum: Firma['durum']
-  ) => {
+  const durumGuncelle = async (
+  id: number,
+  yeniDurum: Firma['durum']
+) => {
+  const apiDurum =
+    yeniDurum === 'Onaylandı' ? 'approved' : 'rejected'
+
+  try {
+    setHata(''); setIslem(id)
+    await request(`/api/vendors/${id}/review`, token, 'PATCH', {
+      status: apiDurum,
+      review_note: apiDurum === 'approved' ? 'Firma başvurusu onaylandı.' : 'Firma başvurusu reddedildi.',
+    })
+
     setFirmalar((onceki) =>
       onceki.map((firma) =>
         firma.id === id
@@ -51,7 +72,10 @@ function FirmaYonetimi() {
         ? { ...onceki, durum: yeniDurum }
         : onceki
     )
-  }
+  } catch (error) {
+    setHata(error instanceof Error ? error.message : 'Firma durumu güncellenemedi.')
+  } finally { setIslem(null) }
+}
 
   const filtrelenmisFirmalar = firmalar.filter((firma) => {
     const aranan = arama.toLocaleLowerCase('tr-TR')
@@ -77,9 +101,10 @@ function FirmaYonetimi() {
       </p>
 
       <p>
-        <strong>Demo:</strong> İşlemler henüz backend'e
-        kaydedilmiyor.
+        Firma başvuruları yetkili yönetici hesabıyla değerlendirilir. Durum değişiklikleri kaydedilir.
       </p>
+
+      {hata && <p role="alert">{hata}</p>}
 
       <div
         style={{
@@ -200,6 +225,7 @@ function FirmaYonetimi() {
                     {firma.durum === 'Beklemede' && (
                       <>
                         <button
+                          disabled={islem !== null}
                           onClick={() =>
                             durumGuncelle(firma.id, 'Onaylandı')
                           }
@@ -208,6 +234,7 @@ function FirmaYonetimi() {
                         </button>
 
                         <button
+                          disabled={islem !== null}
                           onClick={() =>
                             durumGuncelle(firma.id, 'Reddedildi')
                           }

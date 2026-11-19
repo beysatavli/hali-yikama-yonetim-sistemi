@@ -5,11 +5,12 @@ YM 341 Yazılım Tasarımı ve Mimarisi dersi projesi.
 ## Yerel demo 0.1
 
 Repo kökünde `python3 scripts/demo.py start` ile ayrı demo veritabanı, backend,
-Flutter müşteri ekranı ve React firma/kurye paneli birlikte açılır.
-Müşteri: <http://127.0.0.1:8080> · Firma: <http://127.0.0.1:5173>.
-Hesaplar, ön koşullar, gösterim akışı ve durdurma komutları: [Demo rehberi](docs/demo.md).
-Müşteri uygulaması Selma'nın `a3b3514` sürümünü esas alır. Sipariş/randevu,
-kayıt, teklif, kalıcı oturum ve leke bildirimi ekranları entegredir.
+Flutter müşteri ekranı ve React firma/kurye ve admin panelleri birlikte açılır.
+Müşteri <http://127.0.0.1:8080> · Firma <http://127.0.0.1:5173> · Admin <http://127.0.0.1:5174>.
+Kurulum ve gösterim akışı [demo rehberinde](docs/demo.md).
+Müşteri uygulaması Selma'nın `8eed536` sürümünden ön fiyat ve halı düzenleme
+akışını içerir. Melike'nin `e96b55d` sürümünden admin başvuru yönetimi ve
+firma profili düzenleme ortak API'ye bağlandı.
 Demo API adresi derlemede yapılandırılır.
 
 ## Backend'i çalıştırma

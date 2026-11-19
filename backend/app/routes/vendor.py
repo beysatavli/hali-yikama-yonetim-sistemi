@@ -6,8 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user_id, require_role
 from app.auth.ownership import get_active_vendor_id_for_user
+from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.database import engine, get_db
-from app.schemas.vendor import VendorCreate, VendorReview
+from app.models.user import User
+from app.repositories.vendor_repository import VendorRepository
+from app.schemas.vendor import VendorCreate, VendorReview, VendorUpdate
 from app.schemas.vendor_discovery import VendorSearch
 from app.routes.vendor_resource_errors import vendor_resource_errors
 from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService
@@ -66,6 +69,26 @@ def get_my_vendor(
     vendor = VendorService.get_vendor_by_id(session, vendor_id)
 
     return serialize_vendor(vendor)
+
+
+def active_admin(
+    user: dict = Depends(require_role("admin")),
+    session: Session = Depends(get_db),
+) -> int:
+    admin = session.get(User, user["user_id"])
+    if (admin is None or not admin.is_active or admin.deleted_at is not None
+            or not any(role.code in {"admin", "super_admin"} for role in admin.roles)):
+        raise HTTPException(403, detail="Aktif yönetici yetkisi gereklidir.")
+    return admin.id
+
+
+@router.get("/admin")
+def get_admin_vendors(
+    _: int = Depends(active_admin),
+    session: Session = Depends(get_db),
+):
+    return [serialize_vendor(vendor) for vendor in VendorService.get_all_vendors(session)
+            if vendor.deleted_at is None]
 
 
 @router.get("/search")
@@ -139,8 +162,7 @@ def submit_vendor_application(
 def review_vendor_application(
     vendor_id: int,
     review: VendorReview,
-    reviewer_id: int = Depends(get_current_user_id),
-    _: dict = Depends(require_role("admin")),
+    reviewer_id: int = Depends(active_admin),
     session: Session = Depends(get_db),
 ):
     try:
@@ -152,3 +174,17 @@ def review_vendor_application(
     except ValueError as error:
         status_code = 404 if str(error) == "Firma bulunamadı." else 409
         raise HTTPException(status_code=status_code, detail=str(error))
+
+
+@router.patch("/{vendor_id}/profile")
+def update_vendor_profile(
+    vendor_id: int,
+    changes: VendorUpdate,
+    user_id: int = Depends(get_current_user_id),
+    session: Session = Depends(get_db),
+):
+    with vendor_resource_errors(session):
+        vendor = resource_vendor(session, user_id, vendor_id, STAFF_MANAGERS, lock=True)
+        for field, value in changes.model_dump(exclude_unset=True).items():
+            setattr(vendor, field, value)
+        return serialize_vendor(VendorRepository.update(session, vendor))

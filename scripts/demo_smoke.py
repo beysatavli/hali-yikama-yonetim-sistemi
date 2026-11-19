@@ -43,9 +43,19 @@ def main():
         raise RuntimeError("Demo halısı, uygun saat, aktif demo kuryesi ve araç gerekiyor.")
     address = {"recipient_name": "Demo Müşteri", "recipient_phone": "5552000001", "city_name": "İstanbul",
                "district_name": "Kadıköy", "neighborhood": "Moda", "address_line": "Demo Sokak No: 1, Daire: 1"}
-    order = request("/api/orders/", ct, "POST", {"vendor_id": vendor_id, "pickup_address": address,
-                    "delivery_address": address, "items": [{"carpet_id": carpets[0]["id"]}],
-                    "customer_note": "Demo 0.1 otomatik akış kontrolü — kurgusal kayıt."})
+    cities = request("/api/locations/cities")
+    city = next(city for city in cities if city["plate_code"] == "34")
+    districts = request(f'/api/locations/cities/{city["id"]}/districts')
+    district = next(district for district in districts if district["name"] == address["district_name"])
+    body = {"vendor_id": vendor_id, "pickup_district_id": district["id"], "delivery_district_id": district["id"],
+            "pickup_address": address, "delivery_address": address, "items": [{"carpet_id": carpets[0]["id"]}],
+            "customer_note": "Demo 0.1 otomatik akış kontrolü — kurgusal kayıt."}
+    preview = request("/api/orders/preview", ct, "POST", body)
+    checkout = request("/api/orders/with-estimate", ct, "POST", {**body, "preview_token": preview["preview_token"]})
+    order = checkout["order"]
+    estimate = checkout["estimate"]
+    if estimate["quote_type"] != "estimate" or estimate["status"] != "sent":
+        raise RuntimeError("Onaylanan ön fiyat siparişle kaydedilmedi.")
     order_id = order["id"]
     print(f"Sipariş #{order_id} oluşturuldu. Sonraki adım hata verirse aynı kayıt panelden sürdürülebilir.", flush=True)
     appointment = request("/api/appointments/", ct, "POST", {
@@ -74,6 +84,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, OSError, AssertionError, KeyError) as error:
+    except (RuntimeError, OSError, AssertionError, KeyError, StopIteration) as error:
         print(f"Demo kontrolü tamamlanamadı: {error}", file=sys.stderr)
         sys.exit(1)

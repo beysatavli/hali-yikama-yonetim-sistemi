@@ -1,3 +1,13 @@
+# Merkezi Admin Paneli
+
+Yalnızca mevcut `admin` / `super_admin` hesabıyla giriş yapılır. Admin hesabı genel kayıt formundan açılamaz; ekip backend'inin `create_admin` yardımcı aracını ayrı demo ortamında kullanın.
+
+`VITE_API_URL` varsayılanı `http://localhost:8000`. Geliştirme örneği: `VITE_API_URL=http://127.0.0.1:8000 npm run dev -- --port 5173`.
+
+Kontroller: `npm ci`, `npm test`, `npm run lint`, `npm run build`. Bekleyen firma başvuruları korumalı admin listesinden alınır; diğer demo modülleri tamamlanmış sayılmaz.
+
+[Doğrulanan kapsam ve kalan işler](../docs/melike-demo-kontrolu-2026-11-18.md); #49 / PR #22.
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

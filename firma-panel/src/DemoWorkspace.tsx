@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import FacilityWorkspace from './FacilityWorkspace'
+import FirmaProfilAyarlari from './FirmaProfilAyarlari'
 import type { FormEvent } from 'react'
 import { ApiError, dateLabel, label, request, vendorScopes } from './api'
 import type { Appointment, Context, Options, Order, Session, Slot, Staff, Task, Vehicle, Vendor } from './api'
@@ -92,6 +93,7 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
   const assigned = new Set(data.tasks.filter(task => task.status !== 'cancelled').map(task => task.appointment_id))
   const ready = data.appointments.filter(appointment => appointment.status === 'confirmed' && !assigned.has(appointment.id))
   const nav = dispatch ? pages.filter(item => item !== 'Personel Yönetimi' || manageStaff) : inspect ? ['Tesis ve Teklifler'] : ['Genel Bakış', 'Araç ve Teslimatlar']
+  if (manageStaff) nav.push('Firma Ayarları')
   const currentPage = nav.includes(page) ? page : nav[0]
   function submit(event: FormEvent, key: string, job: () => Promise<unknown>, success: string) { event.preventDefault(); void act(key, job, success) }
 
@@ -115,6 +117,8 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
               <a href={import.meta.env.VITE_CUSTOMER_URL || 'http://localhost:8080'} target="_blank" rel="noreferrer">Müşteri ekranını aç ↗</a></div></section></>}
 
         {currentPage === 'Tesis ve Teklifler' && inspect && <FacilityWorkspace key={vendorId} session={session} vendor={vendor} onLogout={onLogout} onBusyChange={setBusy} />}
+        {currentPage === 'Firma Ayarları' && manageStaff && <FirmaProfilAyarlari key={vendorId} token={session.token} vendorId={vendorId}
+          onSaved={name => setVendors(items => items.map(item => item.id === vendorId ? { ...item, company_name: name } : item))} />}
 
         {currentPage === 'Sipariş Yönetimi' && dispatch && <section className="content-card"><h2>Müşteri siparişleri</h2><div className="table-wrap"><table><thead><tr><th>Sipariş</th><th>Müşteri / halılar</th><th>Alım adresi</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>{data.orders.map(order => <tr key={order.id}><td>#{order.id}</td>
           <td>{order.addresses[0]?.recipient_name}<small>{order.items.map(item => item.declared_name).join(', ')}</small></td><td>{order.addresses[0]?.address_line}<small>{order.addresses[0]?.district_name}</small></td><td><span className="badge">{label(order.status)}</span></td><td>{order.status === 'pending' && data.appointments.some(item => item.order_id === order.id && item.status === 'confirmed') && (manageStaff ? <button disabled={!!busy} onClick={() => void act(`plan-${order.id}`, () => plan(order.id), 'Sipariş alıma planlandı.')}>Alımı planla</button> : <small>Firma sahibi veya yöneticisi alımı planlamalı.</small>)}</td></tr>)}</tbody></table></div>{!data.orders.length && <p>Henüz sipariş yok. Müşteri ekranından ilk siparişi oluşturabilirsiniz.</p>}</section>}
