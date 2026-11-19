@@ -143,13 +143,18 @@ ekranında son fiziksel kontrolü kaydettikten sonra aynı sürüme fotoğraf
 yükleyebilir. Kesin teklif fotoğrafları, iki panelde de gönderilmiş teklifin
 bağlı kontrol sürümünden okunur.
 
+Müşteri alımdan önce aynı ekrandan leke ve hasar bildirip kayıtlarını kendi
+fotoğrafına bağlayabilir. Firma ekranında leke ve hasar kaydını kontrolü yapan
+personel oluşturur. Fotoğraf seçimi fotoğrafın kaynağına ve kontrol sürümüne
+uygun kayıtları sunar. İki panelde de teklif fotoğraflarının altındaki kayıtlar
+gönderilmiş teklifin kanıt yanıtından gösterilir.
+
 16 Kasım 2026'da ayrı PostgreSQL 16 ve gerçek SQL 01–44 ile **336 passed,
 1 warning**. Yeni 27 test, dosya biçimleri ve sınırlarını, yetkileri, sürüm
 geçmişini, tekrarları, dosya/DB geri almasını ve üç eşzamanlılık senaryosunu kapsar.
 OpenAPI'de sekiz uç doğrulandı. Uyarı mevcut Starlette/httpx bildirimidir.
 
-Leke/hasar ve fotoğraf bağlantılarının ekranları #9'da, doğrudan SQL üzerinden
-kanıt bütünlüğü #16'da takip edilir.
+Doğrudan SQL üzerinden kanıt bütünlüğü #16'da takip edilir.
 Bu sürüm `local-private` dosya deposunu kullanır. Harici depolama sağlayıcıları
 için ayrıca uyarlama gerekir. Sonraki backend paketi ödeme başlatma, doğrulanmış
 ödeme sonucu, tekrar bildirim, başarısızlık/yeniden deneme ve iade akışıdır.

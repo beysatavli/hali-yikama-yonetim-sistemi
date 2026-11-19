@@ -167,7 +167,14 @@ def test_stain_damage_and_photo_links_match_the_same_control(facility, pg_client
     assert inspection_photo(client, data, inspections[1]).status_code == 409
     listing = checked(client.get(base, headers=headers(data["customer"], "customer")))
     assert len(listing["photos"]) == 1 and len(listing["stains"]) == 1
+    assert listing["stains"][0]["stain_type_name"] == "Kahve"
     assert len(listing["damages"]) == 1 and len(listing["links"]) == 2
+    assert client.post(path, headers=headers(data["courier"], "vendor_owner"),
+                       json={"damage_id": damage["id"]}).status_code == 404
+    quote = offer(client, data, inspections)
+    archived = checked(client.get(f"/api/evidence/quote/{quote['id']}", headers=owner))["items"][0]
+    assert archived["inspection_id"] == inspection["id"]
+    assert archived["stains"] == listing["stains"] and archived["links"] == listing["links"]
 
 
 def test_customer_report_locks_apply_to_legacy_stain_endpoint(facility, pg_sessions, pg_client, media_store):

@@ -1,22 +1,41 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { API_URL, ApiError, request } from './api'
+import ObservationForm from './EvidenceObservations'
+import { linkedObservation, observations, type Damage, type EvidenceLink, type Observation, type Stain } from './evidenceObservationsData'
 
 const PHOTO_LIMIT = 10 * 1024 * 1024
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const phases: Record<string, string> = { customer: 'Müşteri', inspection: 'Fiziksel kontrol', before: 'İşlem öncesi', after: 'İşlem sonrası' }
 type Photo = { id: number; phase: string; inspection_id: number | null; caption: string | null; original_name: string }
-type Evidence = { photos: Photo[] }
+type Evidence = { photos: Photo[]; stains: Stain[]; damages: Damage[]; links: EvidenceLink[] }
 type QuoteEvidence = { items: (Evidence & { order_item_id: number; inspection_id: number })[] }
 type Act = (job: () => Promise<unknown>, success: string) => Promise<void>
 
-export function ItemEvidence({ token, itemId, inspectionId, busy, act }: {
-  token: string; itemId: number; inspectionId?: number; busy: boolean; act: Act
+type LinkEditor = { inspectionId: number; busy: boolean; save: (id: number, body: Observation['link']) => void }
+
+export function ItemEvidence({ token, itemId, inspectionId, canRecord, busy, act }: {
+  token: string; itemId: number; inspectionId?: number; canRecord: boolean; busy: boolean; act: Act
 }) {
   const [open, setOpen] = useState(false)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   const form = useRef<HTMLFormElement>(null)
   const path = `/api/evidence/order-item/${itemId}`
+
+  async function saveObservation(kind: 'stains' | 'damages', body: Record<string, unknown>) {
+    if (!inspectionId || !canRecord) return
+    await act(async () => {
+      await request(`${path}/${kind}`, token, 'POST', { ...body, inspection_id: inspectionId })
+      setRevision(value => value + 1)
+    }, 'Leke veya hasar kaydedildi.')
+  }
+
+  function linkPhoto(id: number, body: Observation['link']) {
+    void act(async () => {
+      await request(`/api/evidence/photos/${id}/links`, token, 'POST', body)
+      setRevision(value => value + 1)
+    }, 'Fotoğraf kayda bağlandı.')
+  }
 
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -51,9 +70,13 @@ export function ItemEvidence({ token, itemId, inspectionId, busy, act }: {
       {error && <p role="alert">{error}</p>}
     </form>}
     <button type="button" className="secondary" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      {open ? 'Halı fotoğraflarını kapat' : 'Halı fotoğraflarını göster'}
+      {open ? 'Fotoğraf ve gözlemleri kapat' : 'Fotoğraf, leke ve hasar kayıtlarını göster'}
     </button>
-    {open && <EvidenceList key={revision} token={token} path={path} />}
+    {open && <>
+      {inspectionId && canRecord && <ObservationForm key={revision} token={token} busy={busy} save={saveObservation} />}
+      <EvidenceList key={revision} token={token} path={path}
+        editor={inspectionId ? { inspectionId, busy, save: linkPhoto } : undefined} />
+    </>}
   </>
 }
 
@@ -67,7 +90,9 @@ export function PublishedEvidence({ token, quoteId }: { token: string; quoteId: 
   </>
 }
 
-function EvidenceList({ token, path, published = false }: { token: string; path: string; published?: boolean }) {
+function EvidenceList({ token, path, published = false, editor }: {
+  token: string; path: string; published?: boolean; editor?: LinkEditor
+}) {
   const [result, setResult] = useState<Evidence | QuoteEvidence>()
   const [error, setError] = useState('')
   useEffect(() => {
@@ -82,23 +107,53 @@ function EvidenceList({ token, path, published = false }: { token: string; path:
   if (published && 'items' in result) return <div>
     {result.items.map(item => <div key={item.order_item_id}>
       <p>Halı #{item.order_item_id} · Kontrol #{item.inspection_id}</p>
-      <PhotoList photos={item.photos} token={token} />
+      <PhotoList evidence={item} token={token} />
     </div>)}
   </div>
-  return 'photos' in result && <PhotoList photos={result.photos} token={token} />
+  return 'photos' in result && <PhotoList evidence={result} token={token} editor={editor} />
 }
 
-function PhotoList({ photos, token }: { photos: Photo[]; token: string }) {
+function PhotoList({ evidence, token, editor }: { evidence: Evidence; token: string; editor?: LinkEditor }) {
   const [selected, setSelected] = useState<number>()
-  if (!photos.length) return <p>Bu kayıt için fotoğraf yok.</p>
-  return <ul>{photos.map(photo => <li key={photo.id}>
-    <span>{phases[photo.phase] || photo.phase}{photo.inspection_id && ` · Kontrol #${photo.inspection_id}`} · {photo.caption || photo.original_name} </span>
-    <button className="secondary" aria-expanded={selected === photo.id} type="button"
-      onClick={() => setSelected(selected === photo.id ? undefined : photo.id)}>
-      {selected === photo.id ? 'Fotoğrafı kapat' : 'Fotoğrafı görüntüle'}
-    </button>
-    {selected === photo.id && <PrivatePhoto id={photo.id} token={token} label={photo.caption || photo.original_name} />}
-  </li>)}</ul>
+  const entries = observations(evidence.stains, evidence.damages)
+  const unlinked = entries.filter(entry => !evidence.links.some(link => linkedObservation(link) === entry.key))
+  return <>
+    {unlinked.length > 0 && <><p>Fotoğraf bağlantısı olmayan kayıtlar</p><ul>
+      {unlinked.map(entry => <li key={entry.key}>{entry.text} · {entry.inspectionId ? `Kontrol #${entry.inspectionId}` : 'Müşteri'}</li>)}
+    </ul></>}
+    {!evidence.photos.length && <p>Bu kayıt için fotoğraf yok.</p>}
+    <ul>{evidence.photos.map(photo => {
+      const linked = new Set(evidence.links.filter(link => link.photo_id === photo.id).map(linkedObservation))
+      const choices = editor && photo.phase === 'inspection' && photo.inspection_id === editor.inspectionId
+        ? entries.filter(entry => entry.source === 'facility' && entry.inspectionId === photo.inspection_id && !linked.has(entry.key))
+        : []
+      return <li key={photo.id}>
+        <span>{phases[photo.phase] || photo.phase}{photo.inspection_id && ` · Kontrol #${photo.inspection_id}`} · {photo.caption || photo.original_name} </span>
+        <button className="secondary" aria-expanded={selected === photo.id} type="button"
+          onClick={() => setSelected(selected === photo.id ? undefined : photo.id)}>
+          {selected === photo.id ? 'Fotoğrafı kapat' : 'Fotoğrafı görüntüle'}
+        </button>
+        {entries.filter(entry => linked.has(entry.key)).map(entry => <p key={entry.key}>{entry.text}</p>)}
+        {editor && choices.length > 0 && <PhotoLinkForm photoId={photo.id} choices={choices} editor={editor} />}
+        {selected === photo.id && <PrivatePhoto id={photo.id} token={token} label={photo.caption || photo.original_name} />}
+      </li>
+    })}</ul>
+  </>
+}
+
+function PhotoLinkForm({ photoId, choices, editor }: { photoId: number; choices: Observation[]; editor: LinkEditor }) {
+  const [value, setValue] = useState('')
+  return <form className="demo-form" onSubmit={event => {
+    event.preventDefault()
+    const entry = choices.find(choice => choice.key === value)
+    if (entry && !editor.busy) editor.save(photoId, entry.link)
+  }}>
+    <label>Bağlanacak kayıt<select required value={value} disabled={editor.busy} onChange={event => setValue(event.target.value)}>
+      <option value="">Leke veya hasar seçin</option>
+      {choices.map(entry => <option value={entry.key} key={entry.key}>{entry.text}</option>)}
+    </select></label>
+    <button disabled={!value || editor.busy}>Fotoğrafa bağla</button>
+  </form>
 }
 
 function PrivatePhoto({ id, token, label }: { id: number; token: string; label: string }) {

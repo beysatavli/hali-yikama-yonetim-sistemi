@@ -1,11 +1,18 @@
 class StainType {
   final int id;
   final String name;
+  final bool requiresDescription;
 
-  const StainType(this.id, this.name);
+  const StainType(this.id, this.name, {this.requiresDescription = false});
+
+  factory StainType.fromJson(Map<String, dynamic> json) => StainType(
+    json['id'] as int,
+    json['name'] as String,
+    requiresDescription: json['requires_description'] as bool,
+  );
 }
 
-// same ids as Gamze's 08_stain_types.sql, the backend has no endpoint for this list yet
+// Fallback catalog for the existing order draft form.
 const stainTypes = [
   StainType(1, 'Çay'),
   StainType(2, 'Kahve'),
@@ -22,10 +29,8 @@ const stainTypes = [
   StainType(13, 'Kan'),
   StainType(14, 'Kozmetik'),
   StainType(15, 'Bilinmiyor'),
-  StainType(16, 'Diğer'),
+  StainType(16, 'Diğer', requiresDescription: true),
 ];
-
-const otherStainTypeId = 16; //named constant instead of a magic number
 
 const severityNames = {'light': 'Hafif', 'medium': 'Orta', 'heavy': 'Yoğun'};
 

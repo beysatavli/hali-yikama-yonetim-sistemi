@@ -112,6 +112,16 @@ def serialize_record(record):
     return {column.key: getattr(record, column.key) for column in record.__table__.columns}
 
 
+def serialize_evidence_stains(session: Session, stains):
+    type_ids = {stain.stain_type_id for stain in stains}
+    if not type_ids:
+        return []
+    names = dict(session.execute(
+        select(StainType.id, StainType.name).where(StainType.id.in_(type_ids))
+    ).all())
+    return [{**serialize_stain(stain), "stain_type_name": names[stain.stain_type_id]} for stain in stains]
+
+
 @router.get("/quote/{quote_id}")
 def get_quote_evidence(quote_id: int, user_id: int = Depends(get_current_user_id),
                        session: Session = Depends(get_db)):
@@ -120,7 +130,7 @@ def get_quote_evidence(quote_id: int, user_id: int = Depends(get_current_user_id
         return {"quote_id": quote_id, "items": [{
             "order_item_id": item_id, "inspection_id": inspection_id,
             "photos": [serialize_photo(photo, media) for photo, media in photos],
-            "stains": [serialize_stain(row) for row in stains],
+            "stains": serialize_evidence_stains(session, stains),
             "damages": [serialize_record(row) for row in damages],
             "links": [serialize_record(row) for row in links],
         } for item_id, inspection_id, photos, stains, damages, links in contexts]}
@@ -145,7 +155,7 @@ def list_evidence(item_id: int, user_id: int = Depends(get_current_user_id), ses
         photos, stains, damages, links = EvidenceService.list_evidence(session, user_id, item_id)
         return {
             "photos": [serialize_photo(photo, media) for photo, media in photos],
-            "stains": [serialize_stain(row) for row in stains],
+            "stains": serialize_evidence_stains(session, stains),
             "damages": [serialize_record(row) for row in damages],
             "links": [serialize_record(row) for row in links],
         }

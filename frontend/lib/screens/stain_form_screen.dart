@@ -5,8 +5,13 @@ import '../theme.dart';
 
 class StainFormScreen extends StatefulWidget {
   final String carpetName;
+  final List<StainType> catalog;
 
-  const StainFormScreen({super.key, required this.carpetName});
+  const StainFormScreen({
+    super.key,
+    required this.carpetName,
+    this.catalog = stainTypes,
+  });
 
   @override
   State<StainFormScreen> createState() => _StainFormScreenState();
@@ -20,6 +25,9 @@ class _StainFormScreenState extends State<StainFormScreen> {
   int? _typeId;
   int _quantity = 1;
   String? _severity;
+  bool get _requiresName => widget.catalog.any(
+    (type) => type.id == _typeId && type.requiresDescription,
+  );
 
   @override
   void dispose() {
@@ -37,7 +45,7 @@ class _StainFormScreenState extends State<StainFormScreen> {
     Navigator.of(context).pop(
       StainDraft(
         stainTypeId: _typeId!,
-        customTypeName: _typeId == otherStainTypeId ? customName : null,
+        customTypeName: _requiresName ? customName : null,
         quantity: _quantity,
         severity: _severity,
         position: position.isEmpty ? null : position,
@@ -67,17 +75,18 @@ class _StainFormScreenState extends State<StainFormScreen> {
               initialValue: _typeId,
               decoration: const InputDecoration(labelText: 'Leke türü'),
               items: [
-                for (final type in stainTypes)
+                for (final type in widget.catalog)
                   DropdownMenuItem(value: type.id, child: Text(type.name)),
               ],
               onChanged: (value) => setState(() => _typeId = value),
               validator: (value) =>
                   value == null ? 'Bir leke türü seçin.' : null,
             ),
-            if (_typeId == otherStainTypeId) ...[
+            if (_requiresName) ...[
               const SizedBox(height: 15),
               TextFormField(
                 controller: _customNameController,
+                maxLength: 150,
                 decoration: const InputDecoration(labelText: 'Leke adı'),
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Leke adını yazın.' : null,
@@ -95,7 +104,9 @@ class _StainFormScreenState extends State<StainFormScreen> {
                 ),
                 Text('$_quantity', style: const TextStyle(fontSize: 18)),
                 IconButton(
-                  onPressed: () => setState(() => _quantity++),
+                  onPressed: _quantity < 999999
+                      ? () => setState(() => _quantity++)
+                      : null,
                   icon: const Icon(Icons.add_circle_outline),
                 ),
               ],

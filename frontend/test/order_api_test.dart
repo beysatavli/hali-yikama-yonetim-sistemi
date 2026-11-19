@@ -19,6 +19,59 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
+    'photo links distinguish a stain and a damage with the same id',
+    () async {
+      final service = ApiService(
+        client: MockClient((request) async {
+          expect(request.headers['Authorization'], 'Bearer demo-token');
+          if (request.method == 'GET') {
+            expect(request.url.path, '/api/evidence/quote/4');
+            return jsonResponse({
+              'items': [
+                {
+                  'order_item_id': 8,
+                  'inspection_id': 3,
+                  'photos': [],
+                  'stains': [
+                    {
+                      'id': 1,
+                      'source': 'facility',
+                      'inspection_id': 3,
+                      'stain_type_name': 'Kahve',
+                      'quantity': 2,
+                    },
+                  ],
+                  'damages': [
+                    {
+                      'id': 1,
+                      'source': 'facility',
+                      'inspection_id': 3,
+                      'damage_type': 'tear',
+                    },
+                  ],
+                  'links': [
+                    {'photo_id': 7, 'stain_id': 1, 'damage_id': null},
+                  ],
+                },
+              ],
+            });
+          }
+          expect(request.url.path, '/api/evidence/photos/7/links');
+          expect(jsonDecode(request.body), {'damage_id': 1});
+          return jsonResponse({}, status: 201);
+        }),
+      )..token = 'demo-token';
+
+      final bundle = (await service.getEvidence(id: 4, quote: true)).single;
+      expect(bundle.itemId, 8);
+      expect(bundle.inspectionId, 3);
+      expect(bundle.isLinked(bundle.observations.first, photoId: 7), isTrue);
+      expect(bundle.isLinked(bundle.observations.last, photoId: 7), isFalse);
+      await service.linkEvidencePhoto(7, bundle.observations.last);
+    },
+  );
+
+  test(
     'saved customer session is restored through the configured client',
     () async {
       SharedPreferences.setMockInitialValues({'token': 'saved-token'});

@@ -112,7 +112,7 @@ export default function FacilityWorkspace({ session, vendor, onLogout, onBusyCha
         return <InspectionCard key={`${item.id}-${latest?.id || 0}`} item={item} history={history} types={types} editable={order.status === 'under_inspection'} busy={busy}
           save={body => act(() => request(`/api/inspections/order-item/${item.id}`, token, 'POST', body), 'Fiziksel kontrol yeni sürüm olarak kaydedildi.')}>
           <ItemEvidence token={token} itemId={item.id} inspectionId={order.status === 'under_inspection' ? latest?.id : undefined}
-            busy={busy} act={act} />
+            canRecord={latest?.inspected_by === session.user.id} busy={busy} act={act} />
         </InspectionCard>
       })}
       {canQuote ? <QuoteEditor key={order.id} details={details} services={services} token={token} busy={busy} act={act} /> : <section className="content-card"><p>Kesin teklif hazırlama ve gönderme yetkisi firma sahibi ve yöneticisindedir.</p></section>}

@@ -337,7 +337,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       builder: (_) => EvidencePhotosScreen(
         id: id,
         quote: quote,
-        canUpload: !quote && _canReportStains,
+        canEdit: !quote && _canReportStains,
       ),
     ));
   }

@@ -12,7 +12,7 @@ import '../models/order.dart';
 import '../models/appointment.dart';
 import '../models/estimate.dart';
 import '../models/extra_service.dart';
-import '../models/evidence_photo.dart';
+import '../models/evidence_observation.dart';
 import '../models/place.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
@@ -64,7 +64,7 @@ class ApiService {
     throw ApiException(fallback);
   }
 
-  Future<List<EvidencePhoto>> getEvidencePhotos({
+  Future<List<EvidenceBundle>> getEvidence({
     required int id,
     required bool quote,
   }) async {
@@ -73,10 +73,35 @@ class ApiService {
       http.Request('GET', Uri.parse('$baseUrl/api/evidence/$resource/$id')),
     );
     final result = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    final photos = quote
-        ? (result['items'] as List).expand((item) => item['photos'] as List)
-        : result['photos'] as List;
-    return photos.map((photo) => EvidencePhoto.fromJson(photo)).toList();
+    if (!quote) return [EvidenceBundle.fromJson(result, itemId: id)];
+    return [
+      for (final item in result['items'] as List)
+        EvidenceBundle.fromJson(item, itemId: item['order_item_id'] as int),
+    ];
+  }
+
+  Future<List<StainType>> getEvidenceStainTypes() async {
+    final response = await _evidenceRequest(http.Request(
+      'GET', Uri.parse('$baseUrl/api/evidence/stain-types'),
+    ));
+    final rows = jsonDecode(utf8.decode(response.bodyBytes)) as List;
+    return rows.map((row) => StainType.fromJson(row)).toList();
+  }
+
+  Future<void> addEvidenceStain(int itemId, StainDraft stain) =>
+      _postEvidence('order-item/$itemId/stains', stain.toJson());
+
+  Future<void> addEvidenceDamage(int itemId, Map<String, dynamic> damage) =>
+      _postEvidence('order-item/$itemId/damages', damage);
+
+  Future<void> linkEvidencePhoto(int photoId, EvidenceObservation entry) =>
+      _postEvidence('photos/$photoId/links', {entry.field: entry.id});
+
+  Future<void> _postEvidence(String path, Map<String, dynamic> body) async {
+    final request = http.Request('POST', Uri.parse('$baseUrl/api/evidence/$path'))
+      ..headers['Content-Type'] = 'application/json'
+      ..body = jsonEncode(body);
+    await _evidenceRequest(request);
   }
 
   Future<Uint8List> getEvidencePhoto(int id) async {
