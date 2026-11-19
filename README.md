@@ -65,6 +65,9 @@ kabulünde toplam tutarı veritabanı hesaplar ve sipariş `awaiting_payment` du
 ret durumunda `price_rejected` olur. Fiziksel kontrolü firma sahibi veya yetkili personel
 kaydetmelidir.
 
+Ödeme durumu, sipariş sahibine `GET /api/orders/{order_id}/payment` ile sunulur.
+Tahsilat için sağlayıcı adaptörü ve test hesabı gerekir. [Ödeme altyapısı](docs/payments.md).
+
 ## Sipariş ön fiyatı
 
 `POST /api/orders/preview` mevcut tarife, seçilen ek hizmet ve alım/teslim

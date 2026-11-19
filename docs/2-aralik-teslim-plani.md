@@ -102,8 +102,8 @@ Bu dalın tam backend paketi 428 testle geçti; yeni pakette 36 test bulunuyor.
 | Sıra | Beyza'nın teslim edeceği çıktı | Durum ve bağımlılık |
 | --- | --- | --- |
 | 1 | Fiziksel kontrol, teklif, karar ve fotoğraf/leke/hasar kanıtı API'leri | Tesis/teklif PR #38'de. Fotoğraf/kanıt API'si `feat/photo-evidence-api` dalında, #39 ile takip ediliyor. SQL 01–44 üzerinde 336 backend testi geçti. |
-| 2 | Ödeme başlatma ve doğrulanmış sonuç API'si | Ekip görüşmesi bekliyor. Kart işlemini yürütecek ödeme şirketi ve test hesabı seçilecek. Tutar kabul edilmiş tekliften alınacak, başarılı sonuç `paid` aşamasına tek işlemde yansıyacak. |
-| 3 | Tekrar ödeme bildirimi, başarısız ödeme/yeniden deneme ve iade | Ödeme paketiyle birlikte test edilecek. Aynı bildirim ikinci kez tutar veya durum değişikliği üretmemeli. Finans SQL sözleşmesi Gamze ile eşleştirilecek. |
+| 2 | Ödeme başlatma ve doğrulanmış sonuç API'si | Kabul edilmiş teklif tutarı, tek açık deneme ve atomik `paid` geçişi hazır. Ödeme sağlayıcısı ile test hesabı seçilecek ve HTTP tahsilat/bildirim bağlantısı kurulacak. [Ödeme altyapısı](payments.md). |
+| 3 | Tekrar ödeme bildirimi, başarısız ödeme/yeniden deneme ve iade | Bildirim tekilleştirme ve kesin başarısızlık/iptal sonrası yeniden deneme altyapıda hazır. Sağlayıcıyla uçtan uca doğrulama ve iade bekliyor. |
 | 4 | Halı bazında yıkama, leke işlemi, kurutma, kalite kontrol ve yeniden işlem API'leri | Ödeme ve onay koşulları doğrulanacak. QR, öncesi/sonrası fotoğraf ve operasyon geçmişi bağlanacak. Yeni SQL kayıtları için Gamze'nin veri modeliyle birlikte ilerleyecek. |
 | 5 | Teslimat ve teklif reddi sonrası geri teslimat API'leri | Mevcut randevu/kurye/araç tabanı kullanılacak. Kalıcı müşteri teslim onayı için Gamze'nin SQL modeli bekleniyor. Şema hazır olduğunda doğrulama ve sipariş kapanışı aynı akışta test edilecek. |
 | 6 | Admin/finans/yorum/şikâyet gibi kalan modüllerin API sözleşmeleri ve entegrasyonu | Word kabul maddeleriyle eşleştirilecek, Melike ve Selma'nın ekranlarına gerçek veri sağlanacak. |

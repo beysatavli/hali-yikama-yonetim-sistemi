@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
@@ -7,7 +7,9 @@ from app.database import get_db
 from app.enums.order_status import OrderStatus
 from app.repositories.order_repository import OrderRepository
 from app.schemas.order import OrderCreate
+from app.schemas.payment import CustomerPaymentStatus
 from app.services.order_service import OrderService
+from app.services.payment_service import PaymentService
 
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
@@ -131,6 +133,20 @@ def get_order(
     session: Session = Depends(get_db),
 ):
     return serialize_order(get_owned_order(session, order_id, user["user_id"]))
+
+
+@router.get("/{order_id}/payment", response_model=CustomerPaymentStatus)
+def get_order_payment(
+    order_id: int,
+    response: Response,
+    user: dict = Depends(require_role("customer")),
+    session: Session = Depends(get_db),
+):
+    payment = PaymentService.get_customer_payment(session, user["user_id"], order_id)
+    if payment is None:
+        raise HTTPException(status_code=404, detail="Ödeme kaydı bulunamadı.")
+    response.headers["Cache-Control"] = "no-store"
+    return payment
 
 
 @router.patch("/{order_id}/status")
