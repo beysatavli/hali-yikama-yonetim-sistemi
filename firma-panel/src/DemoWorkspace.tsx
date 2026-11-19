@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import FacilityWorkspace from './FacilityWorkspace'
 import FirmaProfilAyarlari from './FirmaProfilAyarlari'
 import ServiceAreaSettings from './ServiceAreaSettings'
+import HaliFiyatYonetimi from './HaliFiyatYonetimi'
 import type { FormEvent } from 'react'
 import { ApiError, dateLabel, label, request, vendorScopes } from './api'
 import type { Appointment, Context, Options, Order, Session, Slot, Staff, Task, Vehicle, Vendor } from './api'
@@ -94,7 +95,7 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
   const assigned = new Set(data.tasks.filter(task => task.status !== 'cancelled').map(task => task.appointment_id))
   const ready = data.appointments.filter(appointment => appointment.status === 'confirmed' && !assigned.has(appointment.id))
   const nav = dispatch ? pages.filter(item => item !== 'Personel Yönetimi' || manageStaff) : inspect ? ['Tesis ve Teklifler'] : ['Genel Bakış', 'Araç ve Teslimatlar']
-  if (manageStaff) nav.push('Hizmet Bölgeleri', 'Firma Ayarları')
+  if (manageStaff) nav.push('Halı ve Fiyat Yönetimi', 'Hizmet Bölgeleri', 'Firma Ayarları')
   const currentPage = nav.includes(page) ? page : nav[0]
   function submit(event: FormEvent, key: string, job: () => Promise<unknown>, success: string) { event.preventDefault(); void act(key, job, success) }
 
@@ -118,6 +119,8 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
               <a href={import.meta.env.VITE_CUSTOMER_URL || 'http://localhost:8080'} target="_blank" rel="noreferrer">Müşteri ekranını aç ↗</a></div></section></>}
 
         {currentPage === 'Tesis ve Teklifler' && inspect && <FacilityWorkspace key={vendorId} session={session} vendor={vendor} onLogout={onLogout} onBusyChange={setBusy} />}
+        {currentPage === 'Halı ve Fiyat Yönetimi' && manageStaff &&
+          <HaliFiyatYonetimi key={vendorId} vendorId={vendorId} token={session.token} onBusyChange={setBusy} />}
         {currentPage === 'Hizmet Bölgeleri' && manageStaff &&
           <ServiceAreaSettings key={vendorId} vendorId={vendorId} token={session.token} onBusyChange={setBusy} />}
         {currentPage === 'Firma Ayarları' && manageStaff && <FirmaProfilAyarlari key={vendorId} token={session.token} vendorId={vendorId}

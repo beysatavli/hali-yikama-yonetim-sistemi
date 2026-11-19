@@ -141,6 +141,12 @@ yeniden **Fiyatı Hesapla** seçilir. Önceki ön fiyatla sipariş gönderilirse
 yeniden hesaplama ister. Koşullu geri teslim ücreti ayrı görünür, ön fiyat
 toplamına katılmaz.
 
+**Halı ve Fiyat Yönetimi** ekranında firma sahibi veya yöneticisi halı türü,
+leke işlemi ve ek hizmet tarifelerini düzenleyebilir. Halı yıkama m² başına
+fiyatlandırılır. Halı tarifesi ve seçilen ek hizmetin tarifesi yeniden
+hesaplanan müşteri ön fiyatına yansır. Leke türü tarifesi ayrı kaydedilir.
+Müşteri leke beyanı otomatik leke işlem ücreti oluşturmaz.
+
 ## Veriler ve kapsam
 
 Başlatıcı yalnızca loopback üzerinden `55440` portunda ayrı PostgreSQL kümesi ve

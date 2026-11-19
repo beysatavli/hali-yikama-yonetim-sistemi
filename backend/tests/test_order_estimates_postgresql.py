@@ -118,6 +118,69 @@ def test_vendor_area_fee_update_changes_customer_preview(checkout, pg_client):
     assert pickup["line_total"] == "45.75"
 
 
+@pytest.mark.parametrize(
+    ("kind", "catalog_key", "unit"),
+    [("carpets", "wool", "per_sqm"), ("stains", "coffee", "per_stain"), ("extras", "odor_removal", "fixed")],
+)
+def test_vendor_tariff_management_uses_stored_catalog_and_active_membership(checkout, pg_client, pg_sessions, kind, catalog_key, unit):
+    data = checkout
+    owner = headers(data["owner"], "vendor_owner")
+    foreign = headers(data["second_owner"], "vendor_owner")
+    path = f"/api/vendor-pricing/{data['vendor']}/{kind}"
+    catalog_model = {"carpets": CarpetType, "stains": StainType, "extras": ExtraService}[kind]
+    with pg_sessions() as session:
+        catalog_id = session.scalar(select(catalog_model.id).where(catalog_model.code == catalog_key))
+    body = {"catalog_id": catalog_id, "unit_price": "12.34", "pricing_unit": unit}
+
+    assert pg_client.get(path, headers=foreign).status_code == 403
+    assert pg_client.post(path, headers=owner, json={**body, "unit_price": "1.001"}).status_code == 422
+    response = pg_client.post(path, headers=owner, json=body)
+    assert response.status_code == 201, response.text
+    created = response.json()
+    assert created["unit_price"] == 12.34 and created["pricing_unit"] == unit
+    assert pg_client.post(path, headers=owner, json=body).status_code == 409
+    price_path = f"{path}/{created['id']}"
+    assert pg_client.patch(price_path, headers=foreign, json={"unit_price": "0"}).status_code == 403
+    foreign_path = f"/api/vendor-pricing/{data['second_vendor']}/{kind}/{created['id']}"
+    assert pg_client.delete(foreign_path, headers=foreign).status_code == 404
+
+    updated = pg_client.patch(price_path, headers=owner, json={"unit_price": "13.50", "is_active": False})
+    assert updated.status_code == 200, updated.text
+    stored = pg_client.get(path, headers=owner).json()
+    assert catalog_id in {item["id"] for item in stored["catalog"]}
+    assert updated.json() in stored["prices"]
+    assert updated.json()["unit_price"] == 13.50 and not updated.json()["is_active"]
+    assert pg_client.patch(price_path, headers=owner, json={"is_active": True}).json()["is_active"]
+    assert pg_client.delete(price_path, headers=owner).status_code == 204
+    assert created["id"] not in {row["id"] for row in pg_client.get(path, headers=owner).json()["prices"]}
+
+
+def test_panel_tariffs_update_customer_estimate_without_automatic_stain_charge(checkout, pg_client):
+    data = checkout
+    body = deepcopy(data["body"])
+    body["items"][0].update(extra_services=[{"extra_service_id": data["extras"][2]}],
+                            stains=[{"stain_type_id": data["coffee"], "quantity": 2}])
+    original = preview(pg_client, data, body)
+    owner = headers(data["owner"], "vendor_owner")
+    path = f"/api/vendor-pricing/{data['vendor']}"
+    changes = [("carpets", data["type"], "60.00"), ("extras", data["extras"][2], "19.25")]
+    for kind, catalog_id, amount in changes:
+        rows = pg_client.get(f"{path}/{kind}", headers=owner).json()["prices"]
+        price_id = next(row["id"] for row in rows if row["catalog_id"] == catalog_id)
+        response = pg_client.patch(f"{path}/{kind}/{price_id}", headers=owner, json={"unit_price": amount})
+        assert response.status_code == 200, response.text
+    stain = pg_client.post(f"{path}/stains", headers=owner, json={
+        "catalog_id": data["coffee"], "unit_price": "35.00", "pricing_unit": "per_stain",
+    })
+    assert stain.status_code == 201, stain.text
+
+    assert submit(pg_client, data, body, original["preview_token"]).status_code == 409
+    renewed = preview(pg_client, data, body)
+    amounts = {row["line_type"]: row["line_total"] for row in renewed["items"]}
+    assert amounts == {"washing": "360.00", "extra_service": "19.25", "pickup_fee": "10.00", "delivery_fee": "20.00"}
+    assert renewed["total_amount"] == "409.25"
+
+
 def test_minimum_difference_is_never_automatically_added(checkout, pg_sessions, pg_client):
     data = checkout
     with pg_sessions() as session:

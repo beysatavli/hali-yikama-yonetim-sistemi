@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { request } from './api'
+import { money, normalizePrice } from './pricingMoney'
 
 type Place = { id: number; name: string }
 type FeeField = 'pickup_fee' | 'delivery_fee' | 'return_fee'
@@ -19,10 +20,7 @@ const feeFields: { field: FeeField; label: string }[] = [
   { field: 'delivery_fee', label: 'Teslim ücreti' },
   { field: 'return_fee', label: 'Geri teslim ücreti' },
 ]
-const money = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' })
 const message = (error: unknown) => error instanceof Error ? error.message : 'İşlem tamamlanamadı.'
-const feeValue = (text: string) => text.trim().replace(',', '.')
-const validFee = (value: string) => /^\d{1,10}(?:\.\d{1,2})?$/.test(value)
 
 async function listAll<T>(path: string, token?: string): Promise<T[]> {
   const limit = 200
@@ -175,8 +173,8 @@ function AreaFeesForm({ area, saving, onSave }: {
     if (saving) return
     const changes: AreaChanges = {}
     for (const { field, label } of feeFields) {
-      const fee = feeValue(fees[field])
-      if (!validFee(fee)) {
+      const fee = normalizePrice(fees[field])
+      if (fee === null) {
         setError(`${label} için sıfır ile 9.999.999.999,99 arasında, en fazla iki ondalıklı bir tutar girin.`)
         return
       }
@@ -193,10 +191,13 @@ function AreaFeesForm({ area, saving, onSave }: {
   }
 
   const unchanged = area && active === area.is_active &&
-    feeFields.every(({ field }) => validFee(feeValue(fees[field])) && Number(feeValue(fees[field])) === area[field])
+    feeFields.every(({ field }) => {
+      const fee = normalizePrice(fees[field])
+      return fee !== null && Number(fee) === area[field]
+    })
 
   return <form onSubmit={submit}>
-    <fieldset className="service-area-fees demo-form" disabled={saving}>
+    <fieldset className="pricing-fields demo-form" disabled={saving}>
       {feeFields.map(({ field, label }) => <label key={field}>{label} (₺)
         <input inputMode="decimal" required value={fees[field]} onChange={event => {
           setError('')
