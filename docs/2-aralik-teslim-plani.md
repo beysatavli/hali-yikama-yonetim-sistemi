@@ -105,7 +105,7 @@ Bu dalın tam backend paketi 428 testle geçti; yeni pakette 36 test bulunuyor.
 | 2 | Ödeme başlatma ve doğrulanmış sonuç API'si | Kabul edilmiş teklif tutarı, tek açık deneme ve atomik `paid` geçişi hazır. Ödeme sağlayıcısı ile test hesabı seçilecek ve HTTP tahsilat/bildirim bağlantısı kurulacak. [Ödeme altyapısı](payments.md). |
 | 3 | Tekrar ödeme bildirimi, başarısız ödeme/yeniden deneme ve iade | Bildirim tekilleştirme ve kesin başarısızlık/iptal sonrası yeniden deneme altyapıda hazır. Sağlayıcıyla uçtan uca doğrulama ve iade bekliyor. |
 | 4 | Halı bazında yıkama, leke işlemi, kurutma, kalite kontrol ve yeniden işlem API'leri | Ödeme ve onay koşulları doğrulanacak. QR, öncesi/sonrası fotoğraf ve operasyon geçmişi bağlanacak. Yeni SQL kayıtları için Gamze'nin veri modeliyle birlikte ilerleyecek. |
-| 5 | Teslimat ve teklif reddi sonrası geri teslimat API'leri | Mevcut randevu/kurye/araç tabanı kullanılacak. Kalıcı müşteri teslim onayı için Gamze'nin SQL modeli bekleniyor. Şema hazır olduğunda doğrulama ve sipariş kapanışı aynı akışta test edilecek. |
+| 5 | Teslimat ve teklif reddi sonrası geri teslimat API'leri | Normal teslimat ve geri teslim randevu, kurye ve araç adımları üç kullanıcı yüzeyine bağlandı. Kalıcı müşteri teslim onayı ve sipariş kapanışı için Gamze'nin SQL modeli bekleniyor. |
 | 6 | Admin/finans/yorum/şikâyet gibi kalan modüllerin API sözleşmeleri ve entegrasyonu | Word kabul maddeleriyle eşleştirilecek, Melike ve Selma'nın ekranlarına gerçek veri sağlanacak. |
 | 7 | İki tam yaşam döngüsü, hata yolları, temiz kurulum ve teknik teslim kanıtları | Kabul → ödeme → işlem → teslim ve ret → geri teslim senaryoları. 28 Kasım–1 Aralık test/prova dönemine hazırlanacak. |
 

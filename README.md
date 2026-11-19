@@ -118,7 +118,7 @@ kurye yalnızca kendisine atanmış görevleri görür ve ilerletir.
 - Atama: `POST /api/transport-tasks/`
 - Firma görevleri: `GET /api/transport-tasks/vendor/{vendor_id}` (`offset`, `limit`)
 - Görev detayı: `GET /api/transport-tasks/{task_id}`
-- Alım adresi ve bağlamı: `GET /api/transport-tasks/{task_id}/context`
+- Randevu adresi ve görev bağlamı: `GET /api/transport-tasks/{task_id}/context`
 - Durum: `PATCH /api/transport-tasks/{task_id}/status`
 - Durum geçmişi: `GET /api/transport-tasks/{task_id}/history` (`offset`, `limit`)
 - Fiziksel alım: `POST /api/transport-tasks/{task_id}/complete-pickup`
@@ -127,8 +127,9 @@ Görev tamamlandığında bağlı randevu da aynı transaction'da tamamlanır.
 Geçmişi SQL 43 tetikleyicisi kaydeder; API yalnızca yetkili firma personeline
 ve atanmış aktif kuryeye okuma erişimi verir. Fiziksel alım ucu görev ve
 randevuyu tamamlarken siparişi aynı transaction'da `picked_up` yapar.
-Geri teslimi başlatan atanmış kurye, siparişi `returning` aşamasına taşır.
-Görev ve randevu tamamlanınca sipariş kalıcı müşteri teslim onayını bekler.
+Atanmış kurye normal teslimatı başlattığında sipariş `out_for_delivery`,
+geri teslimi başlattığında `returning` olur. Görev ve randevu tamamlandığında
+sipariş kalıcı müşteri teslim onayını bekler.
 
 İstek örnekleri, veritabanı ön koşulları ve test komutları:
 [Backend lojistik uyarlaması](docs/backend-logistics.md).

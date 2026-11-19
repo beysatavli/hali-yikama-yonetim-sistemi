@@ -23,8 +23,6 @@ from app.services.order_service import OrderService
             OrderStatus.PACKAGED,
         ),
         (OrderStatus.PACKAGED, OrderStatus.READY_FOR_DELIVERY),
-        (OrderStatus.READY_FOR_DELIVERY, OrderStatus.OUT_FOR_DELIVERY),
-        (OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED),
     ],
 )
 def test_allowed_order_status_transitions(
@@ -55,7 +53,7 @@ def test_allowed_order_status_transitions(
 
 @pytest.mark.parametrize(
     ("current_status", "new_status"),
-        [
+    [
         (OrderStatus.DELIVERED, OrderStatus.WASHING),
         (OrderStatus.CANCELLED, OrderStatus.PICKUP_SCHEDULED),
         (OrderStatus.PRICE_REJECTED, OrderStatus.AWAITING_PAYMENT),
@@ -68,6 +66,8 @@ def test_allowed_order_status_transitions(
         (OrderStatus.AWAITING_PAYMENT, OrderStatus.PAID),
         (OrderStatus.PAID, OrderStatus.DELIVERED),
         (OrderStatus.QUALITY_CONTROL, OrderStatus.OUT_FOR_DELIVERY),
+        (OrderStatus.READY_FOR_DELIVERY, OrderStatus.OUT_FOR_DELIVERY),
+        (OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED),
     ],
 )
 def test_forbidden_order_status_transitions(

@@ -88,6 +88,23 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   String? get _bookingType => bookingTypeFor(_order.status);
 
+  String? get _handoffType => switch (_order.status) {
+    'ready_for_delivery' || 'out_for_delivery' => 'delivery',
+    'price_rejected' || 'return_scheduled' || 'returning' => 'return',
+    _ => null,
+  };
+
+  bool get _handoffCompleted =>
+      _handoffType != null &&
+      _appointments.any(
+        (entry) =>
+            entry.appointmentType == _handoffType &&
+            entry.status == 'completed',
+      );
+
+  bool get _handoffInTransit =>
+      _order.status == 'out_for_delivery' || _order.status == 'returning';
+
   bool get _canReportStains =>
       _order.status == 'pending' || _order.status == 'pickup_scheduled';
 
@@ -253,8 +270,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ],
             const SizedBox(height: 24),
             Text(
-              _order.status == 'returning'
-                  ? 'Geri teslim'
+              _handoffInTransit || _handoffCompleted
+                  ? appointmentTypeNames[_handoffType]!
                   : _bookingType == null
                   ? 'Randevu'
                   : '${appointmentTypeNames[_bookingType]} Randevusu',
@@ -317,7 +334,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           const Text('Durum', style: TextStyle(color: Colors.white70)),
           const SizedBox(height: 4),
           Text(
-            _order.statusText,
+            _handoffCompleted
+                ? 'Müşteri teslim onayı bekleniyor'
+                : _order.statusText,
             style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
@@ -413,15 +432,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Widget _buildAppointmentSection() {
-    if (_order.status == 'returning') {
-      final completed = _appointments.any(
-        (entry) =>
-            entry.appointmentType == 'return' && entry.status == 'completed',
-      );
+    if (_handoffInTransit || _handoffCompleted) {
+      final name = appointmentTypeNames[_handoffType]!;
       return Text(
-        completed
-            ? 'Kurye geri teslim görevini tamamladı. Müşteri teslim onayı henüz kaydedilmedi.'
-            : 'Geri teslim görevi başladı.',
+        _handoffCompleted
+            ? 'Kurye ${name.toLowerCase()} görevini tamamladı. Müşteri teslim onayı henüz kaydedilmedi.'
+            : '$name görevi başladı.',
       );
     }
     final type = _bookingType;

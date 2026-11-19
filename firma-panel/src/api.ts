@@ -15,7 +15,7 @@ export type Slot = { id: number; starts_at: string; ends_at: string; slot_type: 
 export type Staff = { id: number; user_id: number; full_name: string; is_active: boolean; left_at: string | null; roles: { id: number; role_code: string; revoked_at: string | null }[] }
 export type Vehicle = { id: number; license_plate: string; model: string | null; capacity_sqm: string | null; status: string }
 export type Task = { id: number; appointment_id: number; staff_id: number; vehicle_id: number; status: string }
-export type Context = { order_id: number; order_status: string; appointment_type: string; starts_at: string; address: Address; can_record_return: boolean }
+export type Context = { order_id: number; order_status: string; appointment_type: string; starts_at: string; address: Address; can_record_return: boolean; can_record_delivery: boolean }
 export type Options = { staff: { staff_id: number; full_name: string }[]; vehicles: { vehicle_id: number; license_plate: string }[] }
 export class ApiError extends Error {
   status: number
@@ -51,6 +51,7 @@ const labels: Record<string, string> = {
   pending: 'Talep alındı', pickup_scheduled: 'Alım planlandı', picked_up: 'Halılar teslim alındı', at_facility: 'Tesise ulaştı',
   under_inspection: 'Fiziksel kontrolde', awaiting_price_approval: 'Fiyat onayı bekleniyor', awaiting_payment: 'Ödeme bekleniyor', price_rejected: 'Fiyat reddedildi',
   return_scheduled: 'Geri teslim planlandı', returning: 'Geri teslim sürüyor', returned: 'Geri teslim edildi',
+  ready_for_delivery: 'Teslimata hazır', out_for_delivery: 'Dağıtımda', delivered: 'Teslim edildi',
   draft: 'Taslak', sent: 'Gönderildi', withdrawn: 'Geri çekildi', accepted: 'Kabul edildi', final: 'Kesin teklif', estimate: 'Ön fiyat',
   requested: 'Onay bekliyor', confirmed: 'Onaylandı', rejected: 'Reddedildi', cancelled: 'İptal edildi',
   assigned: 'Atandı', in_progress: 'Başladı', completed: 'Tamamlandı',

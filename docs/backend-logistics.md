@@ -130,10 +130,14 @@ SQL 41 ile görev `completed` olduğunda randevu da aynı transaction'da
 başlamış veya tamamlanmış görevin randevusunun iptalini reddeder. API sipariş,
 randevu ve görev kilitlerini bu sırayla alır ve güncel değerleri okur.
 
-Geri teslim görevini yalnızca atanmış aktif kurye başlatabilir ve tamamlayabilir.
-Başlatıldığında sipariş `returning` olur. Kurye tamamladığında görev ve
-randevu kapanır. Kalıcı müşteri onayı kaydedilene kadar sipariş `returning`
-aşamasında kalır.
+Normal teslimat ve geri teslim görevlerini yalnızca atanmış aktif kurye
+başlatabilir ve tamamlayabilir. Başlatıldığında sipariş normal teslimatta
+`out_for_delivery`, geri teslimde `returning` olur. Başlamış görevi firma
+yetkilisi iptal ederse sipariş sırasıyla `ready_for_delivery` veya
+`return_scheduled` durumuna döner. Onaylı randevu yeniden atama için kalır.
+Kurye tamamladığında görev ve randevu kapanır. Sipariş kalıcı müşteri teslim
+onayını bekler. Genel sipariş durum ucu bu çıkış ve kapanış geçişlerini kapalı tutar.
+
 İş kurallarına aykırı atamalar 409, yetkisiz işlemler 403, bulunamayan/gizlenen
 kayıtlar 404, geçersiz istek gövdeleri 422 döner. SQL iş kuralı (`P0001`),
 serialization (`40001`) ve deadlock (`40P01`) hatalarında transaction geri
@@ -141,8 +145,10 @@ alınır ve 409 döner; bilinmeyen veritabanı hataları gizlenmez.
 
 ## Fiziksel alım ve demo bağlamı
 
-`GET /api/transport-tasks/{task_id}/context` görev detayındaki yetkilerle alım
-adresini, siparişi ve saat aralığını döndürür.
+`GET /api/transport-tasks/{task_id}/context` görev detayındaki yetkilerle
+randevu adresini, siparişi ve saat aralığını döndürür. `can_record_delivery`
+ve `can_record_return` ilgili teslimat türünde yalnızca atanmış aktif kurye
+için doğru değerini alır.
 
 `POST /api/transport-tasks/{task_id}/complete-pickup` için görev `in_progress`,
 randevu `confirmed`/`pickup`, sipariş `pickup_scheduled` olmalıdır. Yetkili firma

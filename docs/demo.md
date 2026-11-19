@@ -148,6 +148,13 @@ Atanmış kurye kendi **Görevlerim** ekranında geri teslimi başlatır ve gör
 tamamlar. Kurye bildirimi randevuyu `completed` yapar. Sipariş, müşterinin
 kalıcı teslim onayı devreye alınana kadar `returning` aşamasında kalır.
 
+Yıkama ve kalite adımlarından sonra **Teslimata hazır** sipariş için firma
+**Randevular** ekranında **Teslimat** türüyle saat açar. Müşteri sipariş
+detayından saat ister. Karşılıklı onaydan sonra firma kurye ve araç atar.
+Kurye **Görevlerim** ekranında **Teslimatı başlat** ve **Teslimat görevini
+tamamla** işlemlerini yapar. Müşteri sipariş detayı kurye görevinden sonra
+**Müşteri teslim onayı bekleniyor** durumunu gösterir.
+
 **Halı ve Fiyat Yönetimi** ekranında firma sahibi veya yöneticisi halı türü,
 leke işlemi ve ek hizmet tarifelerini düzenleyebilir. Halı yıkama m² başına
 fiyatlandırılır. Halı tarifesi ve seçilen ek hizmetin tarifesi yeniden

@@ -138,8 +138,9 @@ class OrderService:
             OrderStatus.QUALITY_CONTROL: {OrderStatus.REWORK, OrderStatus.PACKAGED},
             OrderStatus.REWORK: {OrderStatus.WASHING, OrderStatus.STAIN_TREATMENT},
             OrderStatus.PACKAGED: {OrderStatus.READY_FOR_DELIVERY},
-            OrderStatus.READY_FOR_DELIVERY: {OrderStatus.OUT_FOR_DELIVERY},
-            OrderStatus.OUT_FOR_DELIVERY: {OrderStatus.DELIVERED},
+            # Dağıtıma çıkış taşıma görevinden, kapanış müşteri onayından gelir.
+            OrderStatus.READY_FOR_DELIVERY: set(),
+            OrderStatus.OUT_FOR_DELIVERY: set(),
             OrderStatus.DELIVERED: set(),
             OrderStatus.CANCELLED: set(),
         }

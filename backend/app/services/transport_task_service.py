@@ -14,6 +14,10 @@ from app.services.appointment_service import AppointmentService
 
 
 DISPATCH_ROLES = {"vendor_owner", "vendor_manager", "operations_staff"}
+HANDOFF_ORDER_STAGES = {
+    "delivery": ("ready_for_delivery", "out_for_delivery", "delivered"),
+    "return": ("return_scheduled", "returning", "returned"),
+}
 TASK_TRANSITIONS = {
     "assigned": {"in_progress", "cancelled"},
     "in_progress": {"completed", "cancelled"},
@@ -30,7 +34,8 @@ class TransportTaskService:
         order = session.get(Order, appointment.order_id)
         address = session.get(OrderAddress, appointment.address_id)
         slot = session.get(VendorTimeSlot, appointment.time_slot_id)
-        staff = session.get(VendorStaff, task.staff_id) if appointment.appointment_type == "return" else None
+        handoff = appointment.appointment_type
+        staff = session.get(VendorStaff, task.staff_id) if handoff in HANDOFF_ORDER_STAGES else None
         assigned_courier = (
             staff is not None
             and staff.user_id == user_id
@@ -39,7 +44,8 @@ class TransportTaskService:
         return {
             "task_id": task.id, "order_id": order.id, "order_number": order.order_number,
             "order_status": order.status, "appointment_type": appointment.appointment_type,
-            "can_record_return": assigned_courier,
+            "can_record_return": handoff == "return" and assigned_courier,
+            "can_record_delivery": handoff == "delivery" and assigned_courier,
             "starts_at": slot.starts_at, "ends_at": slot.ends_at,
             "address": {key: getattr(address, key) for key in (
                 "recipient_name", "recipient_phone", "city_name", "district_name", "neighborhood", "address_line",
@@ -191,25 +197,27 @@ class TransportTaskService:
         task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
         if status not in TASK_TRANSITIONS[task.status]:
             raise ValueError(f"{task.status} durumundan {status} durumuna geçiş yapılamaz.")
+        handoff_stages = HANDOFF_ORDER_STAGES.get(appointment.appointment_type)
         if status == "cancelled":
             require_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES)
-            if appointment.appointment_type == "return" and task.status == "in_progress" and order.status == "returning":
-                order.status = "return_scheduled"
         else:
             TransportTaskService._validate_appointment(session, appointment, completing=status == "completed")
             courier = TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
             TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)
-            if appointment.appointment_type == "return":
-                if courier.user_id != user_id:
-                    raise PermissionError("Geri teslim görevini yalnızca atanmış kurye ilerletebilir.")
-                if order.status != "returned":
-                    # Eski in_progress geri teslim görevlerinde sipariş
-                    # aşaması daha önce güncellenmemiş olabilir.
-                    order.status = "returning"
+            if handoff_stages and courier.user_id != user_id:
+                raise PermissionError("Teslim görevini yalnızca atanmış kurye ilerletebilir.")
+        if handoff_stages:
+            scheduled, in_transit, received = handoff_stages
+            if status == "cancelled":
+                if task.status == "in_progress" and order.status == in_transit:
+                    order.status = scheduled
+            elif order.status != received:
+                # Eski görevler sipariş aşaması güncellenmeden başlamış olabilir.
+                order.status = in_transit
         task.status = status
         if status == "completed":
-            # Geri teslimde kurye bildirimi randevuyu kapatır. Siparişin
-            # returned olması kalıcı müşteri teslim onayı adımına aittir.
+            # Kurye bildirimi randevuyu kapatır. Teslim siparişinin kapanışı
+            # kalıcı müşteri teslim onayı adımına aittir.
             # Önce görevi yaz: PostgreSQL SQL 41 randevuyu aynı transaction'da
             # tamamlar. Yenileme, ORM'nin eski confirmed değerini taşımasını önler.
             session.flush()

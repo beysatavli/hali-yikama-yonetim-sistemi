@@ -29,7 +29,7 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
   const [plate, setPlate] = useState('')
   const [model, setModel] = useState('')
   const [slotStart, setSlotStart] = useState('')
-  const [slotType, setSlotType] = useState<'pickup' | 'return'>('pickup')
+  const [slotType, setSlotType] = useState<'pickup' | 'delivery' | 'return'>('pickup')
   const [revision, setRevision] = useState(0)
   const vendor = vendors.find(item => item.id === vendorId)
   const roles = vendor?.roles || []
@@ -103,7 +103,7 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
   return <div className="firma-layout">
     <aside className="sidebar"><h2>Halı Yıkama</h2><p>Firma Yönetim Paneli<br /><small>Demo 0.1 · Yerel</small></p>
       <nav aria-label="Firma menüsü">{nav.map(item => <button key={item} className={currentPage === item ? 'active' : ''} disabled={!!busy} onClick={() => setPage(item)}>{!dispatch && item === 'Araç ve Teslimatlar' ? 'Görevlerim' : item}</button>)}</nav>
-      <div className="sidebar-note">Sipariş, alım, tesis kontrolü ve geri teslim.</div><button onClick={onLogout}>Çıkış yap</button>
+      <div className="sidebar-note">Sipariş, alım, tesis kontrolü ve teslimat.</div><button onClick={onLogout}>Çıkış yap</button>
     </aside>
     <main className="main-content"><header><div><h1>{!dispatch && currentPage === 'Araç ve Teslimatlar' ? 'Görevlerim' : currentPage}</h1><p>{session.user.full_name} · {roles.map(label).join(', ')}</p></div>
       <div className="toolbar">{vendors.length > 1 ? <select aria-label="Firma" disabled={!!busy} value={vendorId} onChange={event => { setData(empty); setLoading(true); setError(''); setNotice(''); setAppointmentId(''); setStaffId(''); setVehicleId(''); setVendorId(Number(event.target.value)) }}>{vendors.map(item => <option key={item.id} value={item.id}>{item.company_name}</option>)}</select> : <strong>{vendor?.company_name}</strong>}
@@ -114,7 +114,7 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
           ...(dispatch ? [['Siparişler', data.orders.length], ['Onay bekleyen', data.appointments.filter(item => item.status === 'requested').length]] : []),
           ['Açık taşıma görevi', data.tasks.filter(task => ['assigned', 'in_progress'].includes(task.status)).length], ['Tamamlanan görev', data.tasks.filter(task => task.status === 'completed').length],
         ].map(([name, count]) => <div className="stat-card" key={name}><h3>{name}</h3><p>{count}</p></div>)}</div>
-          <section className="content-card"><h2>Taşıma operasyonu</h2><p>{dispatch ? 'Müşterinin talebini onaylayın, uygun kurye ve aracı atayın.' : 'Atandığınız alım ve geri teslim görevlerini buradan takip edin.'}</p>
+          <section className="content-card"><h2>Taşıma operasyonu</h2><p>{dispatch ? 'Müşterinin talebini onaylayın, uygun kurye ve aracı atayın.' : 'Atandığınız taşıma görevlerini buradan takip edin.'}</p>
             <div className="toolbar"><button onClick={() => setPage(dispatch ? 'Randevular' : 'Araç ve Teslimatlar')}>{dispatch ? 'Randevulara git' : 'Görevlerimi gör'}</button>
               <a href={import.meta.env.VITE_CUSTOMER_URL || 'http://localhost:8080'} target="_blank" rel="noreferrer">Müşteri ekranını aç ↗</a></div></section></>}
 
@@ -134,7 +134,7 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
           {appointment.status === 'confirmed' && !assigned.has(appointment.id) && <button className="secondary" onClick={() => { setAppointmentId(String(appointment.id)); setPage('Araç ve Teslimatlar') }}>Görev ata</button>}</div></td></tr>)}</tbody></table></div>{!data.appointments.length && <p>Henüz randevu talebi yok.</p>}</section>
           <section className="content-card"><h2>Yeni saat aralığı</h2><form className="demo-form" onSubmit={event => submit(event, 'slot', async () => {
             const start = new Date(slotStart); await post(`/api/vendor-time-slots/vendor/${vendorId}`, { slot_type: slotType, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 2 * 3600000).toISOString(), max_appointments: 10 }); setSlotStart('')
-          }, `İki saatlik ${slotType === 'return' ? 'geri teslim' : 'alım'} aralığı açıldı.`)}><label>Randevu türü<select value={slotType} onChange={event => setSlotType(event.target.value as typeof slotType)}><option value="pickup">Alım</option><option value="return">Geri teslim</option></select></label><label>Başlangıç<input type="datetime-local" required value={slotStart} onChange={event => setSlotStart(event.target.value)} /></label><button disabled={!!busy}>Saat aralığı aç</button></form></section></>}
+          }, `İki saatlik ${slotType === 'return' ? 'geri teslim' : label(slotType).toLocaleLowerCase('tr-TR')} aralığı açıldı.`)}><label>Randevu türü<select value={slotType} onChange={event => setSlotType(event.target.value as typeof slotType)}><option value="pickup">Alım</option><option value="delivery">Teslimat</option><option value="return">Geri teslim</option></select></label><label>Başlangıç<input type="datetime-local" required value={slotStart} onChange={event => setSlotStart(event.target.value)} /></label><button disabled={!!busy}>Saat aralığı aç</button></form></section></>}
 
         {currentPage === 'Personel Yönetimi' && manageStaff && <><section className="content-card"><h2>Firma personeli</h2><div className="table-wrap"><table><thead><tr><th>Personel</th><th>Görev</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>{data.staff.map(staff => <tr key={staff.id}><td>{staff.full_name}<small>Kullanıcı #{staff.user_id}</small></td><td>{staff.roles.filter(item => !item.revoked_at).map(item => label(item.role_code)).join(', ')}</td><td>{staff.left_at ? 'Ayrılmış' : staff.is_active ? 'Aktif' : 'Pasif'}</td><td>{!staff.left_at && <button className="secondary" disabled={!!busy} onClick={() => void act(`staff-${staff.id}`, () => patch(`/api/vendor-staff/${staff.id}/status`, { status: staff.is_active ? 'inactive' : 'active' }), 'Personel durumu güncellendi.')}>{staff.is_active ? 'Pasifleştir' : 'Aktifleştir'}</button>}</td></tr>)}</tbody></table></div></section>
           <section className="content-card"><h2>Mevcut kullanıcıyı personel ekle</h2><p>Çalışanın Profil ekranındaki kullanıcı numarasını girin.</p><form className="demo-form" onSubmit={event => submit(event, 'staff-add', async () => { await post(`/api/vendor-staff/vendor/${vendorId}`, { user_id: Number(candidate), roles: [role] }); setCandidate('') }, 'Personel eklendi. Yeni görevi kullanmak için çalışan yeniden giriş yapmalı.')}>
@@ -148,16 +148,19 @@ export default function DemoWorkspace({ session, onLogout }: { session: Session;
           <section className="content-card"><h2>{dispatch ? 'Taşıma görevleri' : 'Bana atanan görevler'}</h2>{!data.tasks.length && <p>Henüz atanmış görev yok.</p>}<div className="task-grid">{data.tasks.map(task => {
             const context = data.contexts[task.id]
             const pickup = context.appointment_type === 'pickup'
-            const returning = context.appointment_type === 'return'
-            const canStartReturn = returning && context.can_record_return &&
-              ['price_rejected', 'return_scheduled', 'returning'].includes(context.order_status)
+            const delivery = context.appointment_type === 'delivery'
+            const handoffName = delivery ? 'Teslimat' : 'Geri teslim'
+            const canRecordHandoff = delivery ? context.can_record_delivery : context.can_record_return
+            const openOrderStages = delivery
+              ? ['ready_for_delivery', 'out_for_delivery'].includes(context.order_status)
+              : ['price_rejected', 'return_scheduled', 'returning'].includes(context.order_status)
             return <article className="task-card" key={task.id}><div className="toolbar"><strong>Sipariş #{context.order_id} · {label(context.appointment_type)}</strong><span className="badge">{label(task.status)}</span></div><p>{dateLabel(context.starts_at)}<br /><strong>{context.address.recipient_name}</strong><br />{context.address.address_line}<br />{context.address.neighborhood}, {context.address.district_name}</p><a href={`tel:${context.address.recipient_phone}`}>{context.address.recipient_phone}</a>
               <div className="toolbar task-actions">{task.status === 'assigned' && pickup && <button disabled={!!busy || context.order_status !== 'pickup_scheduled'} onClick={() => void act(`start-${task.id}`, () => patch(`/api/transport-tasks/${task.id}/status`, { status: 'in_progress' }), 'Alım görevi başlatıldı.')}>Alımı başlat</button>}
-                {task.status === 'assigned' && canStartReturn && <button disabled={!!busy} onClick={() => void act(`start-${task.id}`, () => patch(`/api/transport-tasks/${task.id}/status`, { status: 'in_progress' }), 'Geri teslim görevi başlatıldı.')}>Geri teslimi başlat</button>}
-                {task.status === 'in_progress' && returning && context.can_record_return && <button disabled={!!busy} onClick={() => void act(`complete-${task.id}`, () => patch(`/api/transport-tasks/${task.id}/status`, { status: 'completed' }), 'Kurye görevi tamamlandı. Müşteri teslim onayı bekleniyor.')}>Geri teslim görevini tamamla</button>}
+                {task.status === 'assigned' && canRecordHandoff && openOrderStages && <button disabled={!!busy} onClick={() => void act(`start-${task.id}`, () => patch(`/api/transport-tasks/${task.id}/status`, { status: 'in_progress' }), `${handoffName} görevi başlatıldı.`)}>{delivery ? 'Teslimatı başlat' : 'Geri teslimi başlat'}</button>}
+                {task.status === 'in_progress' && canRecordHandoff && <button disabled={!!busy} onClick={() => void act(`complete-${task.id}`, () => patch(`/api/transport-tasks/${task.id}/status`, { status: 'completed' }), 'Kurye görevi tamamlandı. Müşteri teslim onayı bekleniyor.')}>{handoffName} görevini tamamla</button>}
                 {task.status === 'in_progress' && pickup && canComplete && <button disabled={!!busy || context.order_status !== 'pickup_scheduled'} onClick={() => void act(`complete-${task.id}`, () => post(`/api/transport-tasks/${task.id}/complete-pickup`), 'Halılar teslim alındı. Müşteri siparişi güncellendi.')}>Halıları teslim aldım</button>}</div>
               {task.status === 'assigned' && pickup && context.order_status === 'pending' && <p>Firma siparişi alıma planlamalı.</p>}
-              {task.status === 'completed' && returning && context.order_status === 'returning' && <p>Müşteri teslim onayı bekleniyor.</p>}
+              {task.status === 'completed' && !pickup && openOrderStages && <p>Müşteri teslim onayı bekleniyor.</p>}
             </article>
           })}</div></section>
           {dispatch && <section className="content-card"><h2>Araçlar</h2><div className="table-wrap"><table><thead><tr><th>Plaka</th><th>Model</th><th>Kapasite</th><th>Durum</th></tr></thead><tbody>{data.vehicles.map(item => <tr key={item.id}><td>{item.license_plate}</td><td>{item.model || '—'}</td><td>{item.capacity_sqm || '—'} m²</td><td><select aria-label={`${item.license_plate} durumu`} value={item.status} disabled={!!busy} onChange={event => void act(`vehicle-${item.id}`, () => patch(`/api/vehicles/${item.id}`, { status: event.target.value }), 'Araç durumu güncellendi.')}>{['active', 'maintenance', 'inactive'].map(value => <option key={value} value={value}>{label(value)}</option>)}</select></td></tr>)}</tbody></table></div>
