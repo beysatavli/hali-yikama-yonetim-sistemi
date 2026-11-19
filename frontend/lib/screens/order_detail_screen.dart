@@ -7,6 +7,7 @@ import '../models/stain.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/quote_card.dart';
+import 'evidence_photos_screen.dart';
 import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
 
@@ -244,6 +245,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 onAccept: () => _acceptQuote(_quote!),
                 onReject: () => _rejectQuote(_quote!),
               ),
+              TextButton.icon(
+                onPressed: () => _openEvidence(_quote!.id, quote: true),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Kesin teklif fotoğrafları'),
+              ),
             ],
             const SizedBox(height: 24),
             Text(
@@ -326,6 +332,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  void _openEvidence(int id, {bool quote = false}) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => EvidencePhotosScreen(
+        id: id,
+        quote: quote,
+        canUpload: !quote && _canReportStains,
+      ),
+    ));
+  }
+
   Future<void> _openStainForm(OrderItem item) async {
     final stain = await Navigator.of(context).push<StainDraft>(
       MaterialPageRoute(builder: (_) => StainFormScreen(carpetName: item.name)),
@@ -372,6 +388,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       padding: const EdgeInsets.only(top: 4),
                       child: Text('${stain.typeName}  •  ${stain.detailText}'),
                     ),
+                  TextButton.icon(
+                    onPressed: () => _openEvidence(item.id),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Halı fotoğrafları'),
+                  ),
                   if (_canReportStains)
                     Align(
                       alignment: Alignment.centerRight,

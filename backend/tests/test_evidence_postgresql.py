@@ -97,6 +97,24 @@ def test_customer_photo_roundtrip_and_retry_preserve_one_file(
     assert len(list(media_store.root.iterdir())) == 1
 
 
+def test_upload_auth_and_request_limit_run_before_processing(facility, pg_client, media_store, monkeypatch):
+    data = facility
+    endpoint = f"/api/evidence/order-item/{data['items'][0]}/photos"
+    owner = headers(data["customer"], "customer")
+    monkeypatch.setattr("app.routes.evidence.MAX_UPLOAD_BODY_BYTES", 1024)
+    envelope = {"content-type": "multipart/form-data; boundary=sample", "content-length": "4096"}
+    assert pg_client.post(endpoint, headers=envelope, content=b"").status_code == 401
+    assert pg_client.post(endpoint, headers={**owner, **envelope}, content=b"").status_code == 413
+    streamed = pg_client.post(
+        endpoint, headers={**owner, "content-type": envelope["content-type"]},
+        content=iter([b"--sample\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n",
+                      b"x" * 1024, b"\r\n--sample--\r\n"]),
+    )
+    assert streamed.status_code == 413, streamed.text
+    assert streamed.headers["cache-control"] == "private, no-store"
+    assert not media_store.root.exists()
+
+
 @pytest.mark.parametrize("content,mime,status", [(b"", "image/png", 413),
     (b"not a picture", "image/png", 422), (b"<svg/>", "image/svg+xml", 415),
     (image_bytes(), "image/jpeg", 415), (image_bytes()[:25], "image/png", 422)])

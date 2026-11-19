@@ -36,6 +36,7 @@
 .facility-fieldset output { padding: 11px 0; min-height: 20px; }
 .facility-history { border-top: 1px solid #e2e8f0; padding: 16px 0; }
 .facility-history summary { cursor: pointer; line-height: 1.6; font-weight: 600; }
+.evidence-photo { display: block; max-width: 100%; max-height: 360px; object-fit: contain; margin: 12px 0; }
 
 .sidebar {
   width: 260px;

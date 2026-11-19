@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +12,7 @@ import '../models/order.dart';
 import '../models/appointment.dart';
 import '../models/estimate.dart';
 import '../models/extra_service.dart';
+import '../models/evidence_photo.dart';
 import '../models/place.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
@@ -24,6 +26,8 @@ class ApiException implements Exception {
 final api = ApiService(); //it's created once the first time it's used and every screen gets the same object, same token
 
 class ApiService {
+  static const maxPhotoBytes = 10 * 1024 * 1024;
+  static const photoTypes = {'image/jpeg', 'image/png', 'image/webp'};
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://localhost:8000',
@@ -42,6 +46,72 @@ class ApiService {
     'Content-Type': 'application/json',
     'Authorization': 'Bearer $token', //std way to show token. bearer -> whoever carries this pass
   };
+
+  Future<http.Response> _evidenceRequest(http.BaseRequest request) async {
+    request.followRedirects = false;
+    request.headers['Authorization'] = 'Bearer $token';
+    final response = await http.Response.fromStream(await _client.send(request));
+    if (response.statusCode >= 200 && response.statusCode < 300) return response;
+    const fallback = 'Fotoğraf işlemi tamamlanamadı.';
+    try {
+      final detail = (jsonDecode(utf8.decode(response.bodyBytes)) as Map)['detail'];
+      if (detail is String) throw ApiException(detail);
+    } on FormatException {
+      throw ApiException(fallback);
+    } on TypeError {
+      throw ApiException(fallback);
+    }
+    throw ApiException(fallback);
+  }
+
+  Future<List<EvidencePhoto>> getEvidencePhotos({
+    required int id,
+    required bool quote,
+  }) async {
+    final resource = quote ? 'quote' : 'order-item';
+    final response = await _evidenceRequest(
+      http.Request('GET', Uri.parse('$baseUrl/api/evidence/$resource/$id')),
+    );
+    final result = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final photos = quote
+        ? (result['items'] as List).expand((item) => item['photos'] as List)
+        : result['photos'] as List;
+    return photos.map((photo) => EvidencePhoto.fromJson(photo)).toList();
+  }
+
+  Future<Uint8List> getEvidencePhoto(int id) async {
+    final response = await _evidenceRequest(
+      http.Request('GET', Uri.parse('$baseUrl/api/evidence/photos/$id/content')),
+    );
+    if (!photoTypes.contains(response.headers['content-type']) ||
+        response.bodyBytes.isEmpty ||
+        response.bodyBytes.length > maxPhotoBytes) {
+      throw ApiException('Fotoğraf içeriği geçersiz.');
+    }
+    return response.bodyBytes;
+  }
+
+  Future<void> uploadCustomerPhoto(
+    int itemId,
+    Uint8List bytes,
+    String filename,
+    String mimeType,
+  ) async {
+    if (bytes.isEmpty || bytes.length > maxPhotoBytes || !photoTypes.contains(mimeType)) {
+      throw ApiException('En fazla 10 MiB boyutunda JPEG, PNG veya WebP seçin.');
+    }
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/evidence/order-item/$itemId/photos'),
+    )..fields['phase'] = 'customer';
+    request.files.add(http.MultipartFile.fromBytes(
+      'file',
+      bytes,
+      filename: filename,
+      contentType: http.MediaType.parse(mimeType),
+    ));
+    await _evidenceRequest(request);
+  }
 
   Future<AppUser> login(String phoneNumber, String password) async {
     final response = await _client.post(

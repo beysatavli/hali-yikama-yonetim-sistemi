@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, dateLabel, label, request } from './api'
 import type { CarpetType, ExtraServicePrice, Inspection, Order, OrderItem, Quote, Session, Vendor } from './api'
+import { ItemEvidence, PublishedEvidence } from './EvidencePhotos'
 
 const money = (value: number) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(value)
 const number = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 6 })
@@ -109,15 +110,18 @@ export default function FacilityWorkspace({ session, vendor, onLogout, onBusyCha
         const history = details.inspections[item.id] || []
         const latest = history.at(-1)
         return <InspectionCard key={`${item.id}-${latest?.id || 0}`} item={item} history={history} types={types} editable={order.status === 'under_inspection'} busy={busy}
-          save={body => act(() => request(`/api/inspections/order-item/${item.id}`, token, 'POST', body), 'Fiziksel kontrol yeni sürüm olarak kaydedildi.')} />
+          save={body => act(() => request(`/api/inspections/order-item/${item.id}`, token, 'POST', body), 'Fiziksel kontrol yeni sürüm olarak kaydedildi.')}>
+          <ItemEvidence token={token} itemId={item.id} inspectionId={order.status === 'under_inspection' ? latest?.id : undefined}
+            busy={busy} act={act} />
+        </InspectionCard>
       })}
       {canQuote ? <QuoteEditor key={order.id} details={details} services={services} token={token} busy={busy} act={act} /> : <section className="content-card"><p>Kesin teklif hazırlama ve gönderme yetkisi firma sahibi ve yöneticisindedir.</p></section>}
     </>}
   </>
 }
 
-function InspectionCard({ item, history, types, editable, busy, save }: {
-  item: OrderItem; history: Inspection[]; types: CarpetType[]; editable: boolean; busy: boolean; save: (body: unknown) => Promise<void>
+function InspectionCard({ item, history, types, editable, busy, save, children }: {
+  item: OrderItem; history: Inspection[]; types: CarpetType[]; editable: boolean; busy: boolean; save: (body: unknown) => Promise<void>; children: import('react').ReactNode
 }) {
   const latest = history.at(-1)
   const [typeId, setTypeId] = useState(String(latest?.carpet_type_id || item.declared_carpet_type_id || ''))
@@ -144,6 +148,7 @@ function InspectionCard({ item, history, types, editable, busy, save }: {
       <button>{latest ? 'Yeni kontrol sürümü kaydet' : 'Fiziksel kontrolü kaydet'}</button>
     </div></fieldset></form> : !latest && <p>Henüz fiziksel kontrol kaydı yok.</p>}
     {!!history.length && <details className="facility-history"><summary>Kontrol geçmişi ({history.length})</summary>{[...history].reverse().map(entry => <p key={entry.id}>v{entry.version_number} · {dateLabel(entry.inspected_at)} · {entry.length_m} × {entry.width_m} m · {entry.has_stains ? 'Leke var' : 'Leke yok'}<br />{entry.condition_description || 'Kondisyon notu yok'} · {entry.inspection_note || 'Kontrol notu yok'}</p>)}</details>}
+    {children}
   </section>
 }
 
@@ -186,6 +191,7 @@ function QuoteEditor({ details, services, token, busy, act }: {
       <summary>{label(quote.quote_type)} v{quote.version_number} · {label(quote.status)} · {money(quote.total_amount)}{quote.decision ? ` · ${label(quote.decision.decision)}` : ''}</summary>
       {quote.previous_quote_id && <p>Önceki teklif #{quote.previous_quote_id} · {quote.revision_reason}</p>}{quote.note && <p>{quote.note}</p>}
       <QuoteLines quote={quote} busy={busy} />{quote.expires_at && <p>Geçerlilik · {dateLabel(quote.expires_at)}</p>}
+      {quote.quote_type === 'final' && ['sent', 'withdrawn'].includes(quote.status) && <PublishedEvidence quoteId={quote.id} token={token} />}
       {quote.decision && <p>Müşteri kararı · {label(quote.decision.decision)} · {dateLabel(quote.decision.decided_at)} · {money(quote.decision.total_amount)}{quote.decision.reason && <><br />Gerekçe · {quote.decision.reason}</>}</p>}
     </details>)}</section>
   </>

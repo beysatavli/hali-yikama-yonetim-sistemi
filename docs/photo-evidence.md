@@ -20,6 +20,10 @@ Depo anahtarı ve sunucudaki dosya yolu yanıtta verilmez.
 JPEG, PNG ve WebP kabul edilir. Dosya başına sınır 10 MiB, görsel alan sınırı
 25 milyon pikseldir. Dosyanın içeriği, bildirilen MIME türü ve okunabilirliği
 doğrulanır. Orijinal adın dizin kısmı temizlenir, diskte rastgele ad kullanılır.
+Yükleme isteğinde token kontrolü multipart ayrıştırmasından önce yapılır.
+İstek gövdesi dosya sınırına ek olarak en fazla 64 KiB form yükü içerir ve
+her istekte tek dosya kabul edilir. Fotoğraf ve kanıt yanıtları
+`Cache-Control: private, no-store` ile gönderilir.
 `captured_at` isteğe bağlı, saat dilimli çekim zamanı beyanıdır.
 `created_at` sunucunun kayıt zamanıdır.
 
@@ -133,13 +137,19 @@ okuma boyutu doğrulanır, yeni yüklemelerde özet de doğrulanır.
 
 ## Doğrulama ve devam eden işler
 
+Ortak demo entegrasyonunda müşteri sipariş detayında **Halı fotoğrafları**
+sayfasından alımdan önce fotoğraf ekleyebilir. Firma, **Tesis ve Teklifler**
+ekranında son fiziksel kontrolü kaydettikten sonra aynı sürüme fotoğraf
+yükleyebilir. Kesin teklif fotoğrafları, iki panelde de gönderilmiş teklifin
+bağlı kontrol sürümünden okunur.
+
 16 Kasım 2026'da ayrı PostgreSQL 16 ve gerçek SQL 01–44 ile **336 passed,
 1 warning**. Yeni 27 test, dosya biçimleri ve sınırlarını, yetkileri, sürüm
 geçmişini, tekrarları, dosya/DB geri almasını ve üç eşzamanlılık senaryosunu kapsar.
 OpenAPI'de sekiz uç doğrulandı. Uyarı mevcut Starlette/httpx bildirimidir.
 
-Mobil ve firma ekranlarının bu uçlara bağlanması #9'da, doğrudan SQL üzerinden
-fotoğraf/dosya/bağlantı değişikliklerinin korunması #16'da takip edilir.
+Leke/hasar ve fotoğraf bağlantılarının ekranları #9'da, doğrudan SQL üzerinden
+kanıt bütünlüğü #16'da takip edilir.
 Bu sürüm `local-private` dosya deposunu kullanır. Harici depolama sağlayıcıları
 için ayrıca uyarlama gerekir. Sonraki backend paketi ödeme başlatma, doğrulanmış
 ödeme sonucu, tekrar bildirim, başarısızlık/yeniden deneme ve iade akışıdır.

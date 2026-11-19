@@ -23,10 +23,11 @@ export class ApiError extends Error {
 }
 export async function request<T>(path: string, token?: string, method = 'GET', body?: unknown): Promise<T> {
   let response: Response
+  const form = body instanceof FormData
   try {
     response = await fetch(`${API_URL}${path}`, { method,
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-      body: body !== undefined ? JSON.stringify(body) : undefined })
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}) },
+      body: form ? body : body !== undefined ? JSON.stringify(body) : undefined })
   } catch { throw new ApiError('Sunucuya ulaşılamadı. Demo servislerini kontrol edip tekrar deneyin.', 0) }
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
