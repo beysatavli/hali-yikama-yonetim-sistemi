@@ -12,6 +12,7 @@ import 'package:frontend/widgets/slot_picker.dart';
 import 'package:frontend/models/quote.dart';
 import 'package:frontend/screens/register_screen.dart';
 import 'package:frontend/models/stain.dart';
+import 'package:frontend/models/estimate.dart';
 
 void main() {
   test('only a sent, undecided, unexpired final quote allows a decision', () {
@@ -50,8 +51,8 @@ void main() {
     await tester.pumpWidget(const HaliApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Giris Yap'), findsOneWidget);
-    expect(find.text('Telefon Numarasi'), findsOneWidget);
+    expect(find.text('Giriş Yap'), findsOneWidget);
+    expect(find.text('Telefon Numarası'), findsOneWidget);
   });
 
   test('Vendor.fromJson reads the backend fields', () {
@@ -86,8 +87,8 @@ void main() {
 
     expect(find.text('02161112233'), findsOneWidget);
     expect(find.text('300 TL'), findsOneWidget);
-    expect(find.text('Min. siparis'), findsOneWidget);
-    expect(find.text('3 gun'), findsOneWidget);
+    expect(find.text('Min. sipariş'), findsOneWidget);
+    expect(find.text('3 gün'), findsOneWidget);
     expect(find.text('Tahmini teslim'), findsOneWidget);
   });
 
@@ -126,13 +127,13 @@ void main() {
       'status': 'pending',
       'created_at': '2026-11-10T14:30:00',
       'items': [
-        {'id': 1, 'declared_name': 'Salon'},
-        {'id': 2, 'declared_name': 'Yatak odasi'},
+        {'id': 1, 'carpet_id': 5, 'declared_name': 'Salon'},
+        {'id': 2, 'carpet_id': 6, 'declared_name': 'Yatak odasi'},
       ],
     });
 
     expect(order.itemCount, 2);
-    expect(order.statusText, 'Siparis alindi');
+    expect(order.statusText, 'Sipariş alındı');
     expect(order.dateText, '10-11-2026 14:30');
   });
 
@@ -185,8 +186,8 @@ void main() {
     });
 
     expect(appointment.isActive, false);
-    expect(appointment.statusText, 'Iptal edildi');
-    expect(appointment.sourceText, 'Firma onerisi');
+    expect(appointment.statusText, 'İptal edildi');
+    expect(appointment.sourceText, 'Firma önerisi');
   });
 
   test('quote reads items, total and decision', () {
@@ -224,16 +225,16 @@ void main() {
   testWidgets('register form checks the fields', (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
 
-    await tester.tap(find.text('Kayit Ol'));
+    await tester.tap(find.text('Kayıt Ol'));
     await tester.pump();
-    expect(find.text('Ad soyad en az 2 harf olmali.'), findsOneWidget);
-    expect(find.text('Gecerli bir telefon numarasi girin.'), findsOneWidget);
+    expect(find.text('Ad soyad en az 2 harf olmalı.'), findsOneWidget);
+    expect(find.text('Geçerli bir telefon numarası girin.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).at(3), 'gizli123');
     await tester.enterText(find.byType(TextFormField).at(4), 'gizli124');
-    await tester.tap(find.text('Kayit Ol'));
+    await tester.tap(find.text('Kayıt Ol'));
     await tester.pump();
-    expect(find.text('Sifreler ayni degil.'), findsOneWidget);
+    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
   });
 
   test('order status decides which appointment can be booked', () {
@@ -254,6 +255,49 @@ void main() {
     });
 
     expect(stain.typeName, 'Kahve');
-    expect(stain.detailText, '2 adet  •  Yogun  •  sol kose');
+    expect(stain.detailText, '2 adet  •  Yoğun  •  sol kose');
+  });
+
+  test('price estimate reads the backend text amounts', () {
+    final estimate = PriceEstimate.fromJson({
+      'total_amount': '840.00',
+      'conditional_return_fee': '75.00',
+      'preview_token': 'abc',
+      'warnings': [
+        {'code': 'final_inspection_required', 'message': 'Bu ön fiyattır.'},
+      ],
+      'items': [
+        {
+          'description': 'Makine Halisi yıkama',
+          'line_total': '570.00',
+          'item_index': 0,
+        },
+        {
+          'description': 'İstanbul / Kadıköy alım',
+          'line_total': '50.00',
+          'item_index': null,
+        },
+      ],
+    });
+
+    expect(estimate.total, 840);
+    expect(estimate.lines.length, 2);
+    expect(estimate.lines[1].itemIndex, null);
+    expect(estimate.warnings.first, 'Bu ön fiyattır.');
+  });
+
+  test('finished orders do not count as ongoing', () {
+    Order order(String status) => Order.fromJson({
+      'id': 1,
+      'vendor_id': 1,
+      'status': status,
+      'created_at': '2026-11-10T14:30:00',
+      'items': [],
+    });
+
+    expect(order('pending').isFinished, false);
+    expect(order('awaiting_payment').isFinished, false);
+    expect(order('delivered').isFinished, true);
+    expect(order('cancelled').isFinished, true);
   });
 }

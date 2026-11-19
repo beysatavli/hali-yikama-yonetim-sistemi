@@ -9,6 +9,9 @@ import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/appointment.dart';
+import '../models/estimate.dart';
+import '../models/extra_service.dart';
+import '../models/place.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
 
@@ -143,7 +146,7 @@ class ApiService {
     final response = await _client.get(Uri.parse('$baseUrl/api/carpet-types/'));
 
     if (response.statusCode != 200) {
-      throw ApiException('Hali turleri yuklenemedi.');
+      throw ApiException('Halı türleri yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -156,7 +159,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Fiyatlar yuklenemedi.');
+      throw ApiException('Fiyatlar yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -180,7 +183,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Halilar yuklenemedi.');
+      throw ApiException('Halılar yüklenemedi.');
     }
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
     return data.map((item) => Carpet.fromJson(item)).toList();
@@ -210,6 +213,36 @@ class ApiService {
       throw ApiException(data['detail'].toString());
     }
     return Carpet.fromJson(data);
+  }
+
+  Future<Carpet> updateCarpet(
+    int carpetId, {
+    required String name,
+    int? carpetTypeId,
+    double? widthM,
+    double? lengthM,
+    String? color,
+  }) async {
+    final response = await _client.put(
+      //POST creates, PATCH changes some fields, PUT replaces the whole thing
+      Uri.parse('$baseUrl/api/carpets/$carpetId'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'name': name,
+        'carpet_type_id': carpetTypeId,
+        'width_m': widthM,
+        'length_m': lengthM,
+        'color': color,
+      }),
+    );
+
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      //200 and not 201, because nothing new is created
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Halı güncellenemedi.');
+    }
+    return Carpet.fromJson(data); //returns updated carpet, backend recalculates sqm and we use its answer instead of computing it ourselves.
   }
 
   Future<Order> createOrder({
@@ -249,7 +282,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Siparisler yuklenemedi.');
+      throw ApiException('Siparişler yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -263,7 +296,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Siparis yuklenemedi.');
+      throw ApiException('Sipariş yüklenemedi.');
     }
     return Order.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
   }
@@ -276,7 +309,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Uygun saatler yuklenemedi.');
+      throw ApiException('Uygun saatler yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -312,7 +345,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Randevular yuklenemedi.');
+      throw ApiException('Randevular yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -345,7 +378,7 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Fiyat teklifleri yuklenemedi.');
+      throw ApiException('Fiyat teklifleri yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -368,7 +401,6 @@ class ApiService {
     }
   }
 
-
   Future<List<Stain>> getStains(int orderItemId) async {
     final response = await _client.get(
       Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
@@ -376,31 +408,18 @@ class ApiService {
     );
 
     if (response.statusCode != 200) {
-      throw ApiException('Leke bilgileri yuklenemedi.');
+      throw ApiException('Leke bilgileri yüklenemedi.');
     }
 
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
     return data.map((item) => Stain.fromJson(item)).toList();
   }
 
-  Future<void> addStain(
-    int orderItemId, {
-    required int stainTypeId,
-    String? customTypeName,
-    required int quantity,
-    String? severity,
-    String? position,
-  }) async {
+  Future<void> addStain(int orderItemId, StainDraft stain) async {
     final response = await _client.post(
       Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
       headers: _authHeaders,
-      body: jsonEncode({
-        'stain_type_id': stainTypeId,
-        'custom_type_name': ?customTypeName,
-        'quantity': quantity,
-        'severity': ?severity,
-        'position_description': ?position,
-      }),
+      body: jsonEncode(stain.toJson()),
     );
 
     if (response.statusCode != 201) {
@@ -410,4 +429,64 @@ class ApiService {
     }
   }
 
+  Future<List<Place>> getCities() async {
+    final response = await _client.get(Uri.parse('$baseUrl/api/locations/cities'));
+    if (response.statusCode != 200) throw ApiException('İller yüklenemedi.');
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Place.fromJson(item)).toList();
+  }
+
+  Future<List<Place>> getDistricts(int cityId) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/locations/cities/$cityId/districts?limit=200'),
+    );
+    if (response.statusCode != 200) throw ApiException('İlçeler yüklenemedi.');
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Place.fromJson(item)).toList();
+  }
+
+  Future<List<ExtraService>> getExtraServices(int vendorId) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/extra-services/vendor/$vendorId'),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Ek hizmetler yüklenemedi.');
+    }
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data
+        .where((item) => item['is_active'] == true)
+        .map((item) => ExtraService.fromJson(item))
+        .toList();
+  }
+
+  Future<PriceEstimate> previewOrder(Map<String, dynamic> body) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/orders/preview'),
+      headers: _authHeaders,
+      body: jsonEncode(body),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Fiyat hesaplanamadı.');
+    }
+    return PriceEstimate.fromJson(data);
+  }
+
+  Future<Order> createOrderWithEstimate(
+    Map<String, dynamic> body,
+    String previewToken,
+  ) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/orders/with-estimate'),
+      headers: _authHeaders,
+      body: jsonEncode({...body, 'preview_token': previewToken}),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Sipariş oluşturulamadı.');
+    }
+    return Order.fromJson(data['order']);
+  }
 }

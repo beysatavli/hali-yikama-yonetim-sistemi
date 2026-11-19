@@ -116,8 +116,8 @@ class QuoteCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     quote.decision == 'accepted'
-                        ? 'Fiyati onayladiniz'
-                        : 'Fiyati reddettiniz',
+                        ? 'Fiyatı onayladınız'
+                        : 'Fiyatı reddettiniz',
                   ),
                 ],
               ),

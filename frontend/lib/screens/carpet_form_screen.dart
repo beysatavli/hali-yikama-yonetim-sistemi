@@ -1,10 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
+import '../models/carpet.dart';
 import '../models/price.dart';
+import '../models/quote.dart' show formatNumber;
 import '../services/api_service.dart';
 
 class CarpetFormScreen extends StatefulWidget {
-  const CarpetFormScreen({super.key});
+  final Carpet? carpet;
+
+  const CarpetFormScreen({super.key, this.carpet});
 
   @override
   State<CarpetFormScreen> createState() => _CarpetFormScreenState();
@@ -25,6 +30,14 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
   @override
   void initState() {
     super.initState();
+    final carpet = widget.carpet;
+    if (carpet != null) {
+      _nameController.text = carpet.name;
+      _selectedTypeId = carpet.carpetTypeId;
+      _widthController.text = _numberText(carpet.widthM);
+      _lengthController.text = _numberText(carpet.lengthM);
+      _colorController.text = carpet.color ?? '';
+    }
     _loadTypes();
   }
 
@@ -33,9 +46,11 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
       final types = await api.getCarpetTypes();
       if (mounted) setState(() => _types = types);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Hali turleri yuklenemedi.');
+      if (mounted) setState(() => _error = 'Halı türleri yüklenemedi.');
     }
   }
+
+  String _numberText(double? value) => value == null ? '' : formatNumber(value);
 
   double? _parse(String text) {
     return double.tryParse(
@@ -60,7 +75,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
       return 'En ve boy birlikte girilmeli.';
     }
     final number = _parse(value);
-    if (number == null || number <= 0) return 'Gecerli bir olcu girin.';
+    if (number == null || number <= 0) return 'Geçerli bir ölçü girin.';
     return null;
   }
 
@@ -74,19 +89,33 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
 
     try {
       final color = _colorController.text.trim();
-      await api.createCarpet(
-        name: _nameController.text.trim(),
-        carpetTypeId: _selectedTypeId,
-        widthM: _parse(_widthController.text),
-        lenghtM: _parse(_lengthController.text),
-        color: color.isEmpty ? null : color,
-      );
+      final carpet = widget.carpet;
+      final Carpet saved;
+      if (carpet == null) {
+        saved = await api.createCarpet(
+          name: _nameController.text.trim(),
+          carpetTypeId: _selectedTypeId,
+          widthM: _parse(_widthController.text),
+          lenghtM: _parse(_lengthController.text),
+          color: color.isEmpty ? null : color,
+        );
+      } else {
+        saved = await api.updateCarpet(
+          carpet.id,
+          name: _nameController.text.trim(),
+          carpetTypeId: _selectedTypeId,
+          widthM: _parse(_widthController.text),
+          lengthM: _parse(_lengthController.text),
+          color: color.isEmpty ? null : color,
+        );
+      }
       if (!mounted) return;
+      Navigator.of(context).pop(saved);
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya baglanilamadi.');
+      setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -106,7 +135,10 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
     final sqm = _sqm;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Hali Ekle')),
+      appBar: AppBar(
+        title: Text(widget.carpet == null ? 'Halı Ekle' : 'Halıyı Düzenle'),
+        bottom: const SheetEdge(),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -118,7 +150,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 TextFormField(
                   controller: _nameController,
                   decoration: const InputDecoration(
-                    labelText: 'Hali adi (or. Salon halisi)',
+                    labelText: 'Halı adı (ör. Salon halısı)',
                     prefixIcon: Icon(Icons.label_outline),
                   ),
                   validator: (value) {
@@ -130,9 +162,12 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<int>(
-                  initialValue: _selectedTypeId,
+                  key: ValueKey(_types.length),
+                  initialValue: _types.any((t) => t.id == _selectedTypeId)
+                      ? _selectedTypeId
+                      : null,
                   decoration: const InputDecoration(
-                    labelText: 'Hali Turu',
+                    labelText: 'Halı Türü',
                     prefixIcon: Icon(Icons.category_outlined),
                   ),
                   items: [
@@ -174,7 +209,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 const SizedBox(height: 8),
                 Text(
                   sqm == null
-                      ? 'Alan: en ve boy girince hesaplanir'
+                      ? 'Alan: en ve boy girince hesaplanır'
                       : 'Alan: ${sqm.toStringAsFixed(2)} m²',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontWeight: FontWeight.bold),
@@ -183,7 +218,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 TextFormField(
                   controller: _colorController,
                   decoration: const InputDecoration(
-                    labelText: 'Renk (istege bagli)',
+                    labelText: 'Renk (isteğe bağlı)',
                     prefixIcon: Icon(Icons.palette_outlined),
                   ),
                 ),

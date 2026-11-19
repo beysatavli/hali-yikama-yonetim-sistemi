@@ -39,7 +39,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
           return Center(
             child: TextButton(
               onPressed: _refresh,
-              child: const Text('Siparisler yuklenemedi. Tekrar dene'),
+              child: const Text('Siparişler yüklenemedi. Tekrar dene'),
             ),
           );
         }
@@ -48,7 +48,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
         if (orders.isEmpty) {
           return const Center(
             child: Text(
-              'Henuz siparisiniz yok.\nFirmalar sekmesinden siparis verin.',
+              'Henüz siparişiniz yok.\nFirmalar sekmesinden sipariş verin.',
               textAlign: TextAlign.center,
             ),
           );
@@ -64,9 +64,9 @@ class _OrderListScreenState extends State<OrderListScreen> {
               return Card(
                 child: ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.receipt_long)),
-                  title: Text('Siparis #${order.id}'),
+                  title: Text('Sipariş #${order.id}'),
                   subtitle: Text(
-                    '${order.statusText}\n${order.itemCount} hali  •  ${order.dateText}',
+                    '${order.statusText}\n${order.itemCount} halı  •  ${order.dateText}',
                   ),
                   isThreeLine: true,
                   trailing: const Icon(Icons.chevron_right),

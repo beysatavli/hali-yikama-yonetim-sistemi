@@ -38,7 +38,7 @@ class _StartScreenState extends State<StartScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Hali Yikama',
+              'Halı Yıkama',
               style: TextStyle(
                 fontSize: 30,
                 fontWeight: FontWeight.bold,

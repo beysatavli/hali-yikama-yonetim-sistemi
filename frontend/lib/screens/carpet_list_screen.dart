@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/carpet.dart';
 import '../services/api_service.dart';
+import 'carpet_detail_screen.dart';
 import 'carpet_form_screen.dart';
 
 class CarpetListScreen extends StatefulWidget {
@@ -29,8 +30,15 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
   Future<void> _openForm() async {
     final added = await Navigator.of(
       context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const CarpetFormScreen()));
-    if (added == true) _refresh();
+    ).push<Carpet>(MaterialPageRoute(builder: (_) => const CarpetFormScreen()));
+    if (added != null) _refresh();
+  }
+
+  Future<void> _openDetail(Carpet carpet) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => CarpetDetailScreen(carpet: carpet)),
+    );
+    _refresh();
   }
 
   @override
@@ -39,7 +47,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openForm,
         icon: const Icon(Icons.add),
-        label: const Text('Hali Ekle'),
+        label: const Text('Halı Ekle'),
       ),
       body: FutureBuilder<List<Carpet>>(
         future: _carpetsFuture,
@@ -51,7 +59,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
             return Center(
               child: TextButton(
                 onPressed: _refresh,
-                child: const Text('Halilar yuklenemedi. Tekrar dene.'),
+                child: const Text('Halılar yüklenemedi. Tekrar dene.'),
               ),
             );
           }
@@ -60,7 +68,7 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
           if (carpets.isEmpty) {
             return const Center(
               child: Text(
-                'Henuz hali eklemediniz.',
+                'Henüz halı eklemediniz.',
                 textAlign: TextAlign.center,
               ),
             );
@@ -72,13 +80,15 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
             itemBuilder: (context, index) {
               final carpet = carpets[index];
               final size = carpet.sqm == null
-                  ? 'Olcu girilmedi'
+                  ? 'Ölçü girilmedi'
                   : '${carpet.widthM} x ${carpet.lengthM} m • ${carpet.sqm!.toStringAsFixed(2)} m²';
               return Card(
                 child: ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.texture)),
                   title: Text(carpet.name),
                   subtitle: Text(size),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openDetail(carpet),
                 ),
               );
             },

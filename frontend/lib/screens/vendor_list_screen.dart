@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/vendor.dart';
 import '../services/api_service.dart';
+import '../theme.dart';
 import 'vendor_detail_screen.dart';
 
 class VendorListScreen extends StatefulWidget {
-  const VendorListScreen({super.key});
+  final String userName;
+
+  const VendorListScreen({super.key, required this.userName});
 
   @override
   State<VendorListScreen> createState() => _VendorListScreenState();
@@ -13,6 +16,10 @@ class VendorListScreen extends StatefulWidget {
 
 class _VendorListScreenState extends State<VendorListScreen> {
   final _api = api;
+  final _pageController = PageController(viewportFraction: 0.82);
+  int _currentPage = 0;
+  final _scrollController = ScrollController();
+  bool _collapsed = false; // true once the photo has scrolled away
   late Future<List<Vendor>> _vendorsFuture; // late promises dart "I'll give this value before it's used just not on this line". gets its value in initState
 
   @override
@@ -20,6 +27,10 @@ class _VendorListScreenState extends State<VendorListScreen> {
     // runs once before build when the screen is first created
     super.initState();
     _vendorsFuture = _api.getVendors(); // getVendors is called here instead of build, so that it doesn't send a new request everytime the screen redraws
+    _scrollController.addListener(() {
+      final collapsed = _scrollController.offset > 300 - kToolbarHeight - 40;
+      if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
+    });
   }
 
   @override
@@ -59,45 +70,212 @@ class _VendorListScreenState extends State<VendorListScreen> {
 
         final vendors = snapshot.data!;
         if (vendors.isEmpty) {
-          return const Center(child: Text('Henuz firma yok.'));
+          return const Center(child: Text('Henüz firma yok.'));
         }
 
-        return ListView.builder(
-          //scrollable list
-          padding: const EdgeInsets.all(12),
-          itemCount: vendors.length, // # of rows
-          itemBuilder: (context, index) {
-            //called once for each visible row. only builds rows that are on the screen so stays fast even with more data
-            final vendor = vendors[index];
-            return Card(
-              // white box with rounded corners and a shadow
-              child: ListTile(
-                //ready made row layout
-                leading: const CircleAvatar(
-                  child: Icon(Icons.store),
-                ), // left icon
-                title: Text(vendor.companyName),
-                subtitle: Text(vendor.description ?? ''), //smaller gray text under title, ?? means if left side is null, use right side
-                trailing: Text(
-                  //right side
-                  'Min. ${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
+        return CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            SliverAppBar(
+              pinned: true, // the bar stays at the top when collapsed
+              expandedHeight: 200, // height of the photo area when fully open
+              backgroundColor: AppColors.green,
+              foregroundColor: Colors.white,
+              title: AnimatedOpacity(
+                opacity: _collapsed ? 1 : 0,
+                duration: const Duration(milliseconds: 50),
+                child: const Text(
+                  'Firmalar',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-                onTap: () {
-                  //making rows tappable
-                  Navigator.of(context).push(
-                    //push instead of replace, so the detail page's appbar gets a back arrow to the list
-                    MaterialPageRoute(
-                      builder: (_) => VendorDetailScreen(
-                        vendor: vendor,
-                      ), //passes the tapped company
+              ),
+              flexibleSpace: FlexibleSpaceBar(
+                background: Image.asset(
+                  'assets/images/home_header.jpg',
+                  fit: BoxFit.cover,
+                ),
+              ),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(25),
+                child: Container(
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(32),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                    child: Text(
+                      'Hoş geldin, ${widget.userName.split(' ').first}!',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 340,
+                    child: PageView.builder(
+                      controller: _pageController,
+                      itemCount: vendors.length,
+                      onPageChanged: (index) =>
+                          setState(() => _currentPage = index),
+                      itemBuilder: (context, index) => _buildVendorPage(
+                        vendors[index],
+                        index == _currentPage,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < vendors.length; i++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 250),
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          width: i == _currentPage ? 22 : 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: i == _currentPage
+                                ? AppColors.green
+                                : AppColors.green.withValues(alpha: 0.3),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(24, 32, 24, 8),
+                    child: Text(
+                      'Tüm Firmalar',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              sliver: SliverList.builder(
+                itemCount: vendors.length,
+                itemBuilder: (context, index) {
+                  final vendor = vendors[index];
+                  return Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.store)),
+                      title: Text(vendor.companyName),
+                      subtitle: Text(vendor.description ?? ''),
+                      trailing: Text(
+                        'Min. ${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => VendorDetailScreen(vendor: vendor),
+                        ),
+                      ),
                     ),
                   );
                 },
               ),
-            );
-          },
+            ),
+          ],
         );
       }),
     );
+  }
+
+  Widget _buildVendorPage(Vendor vendor, bool isCurrent) {
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 250),
+      padding: EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: isCurrent ? 0 : 24, //gives focus effect
+        // vertical: 0, //no focus effect
+      ),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => VendorDetailScreen(vendor: vendor),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  radius: 32,
+                  backgroundColor: AppColors.green,
+                  child: Text(
+                    vendor.companyName[0],
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  vendor.companyName,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  vendor.description ?? '',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.black54),
+                ),
+                const Spacer(),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.shopping_bag_outlined,
+                      color: AppColors.green,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Min. ${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const Spacer(),
+                    const Icon(Icons.arrow_forward, color: AppColors.green),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _scrollController.dispose();
+    super.dispose();
   }
 }

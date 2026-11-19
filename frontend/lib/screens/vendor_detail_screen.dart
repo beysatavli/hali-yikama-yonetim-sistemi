@@ -35,7 +35,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
 
     final result = <String, double>{};
     for (final price in prices) {
-      final name = typeNames[price.carpetTypeId] ?? 'Diger';
+      final name = typeNames[price.carpetTypeId] ?? 'Diğer';
       result[name] = price.pricePerSqm;
     }
     return result;
@@ -57,14 +57,15 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Firma Detayi'),
+        title: const Text('Firma Detayı'),
+        bottom: const SheetEdge(),
       ), //company's name moved into the big header card
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           child: FilledButton.icon(
             icon: const Icon(Icons.shopping_cart_checkout),
-            label: const Text('Siparis Ver'),
+            label: const Text('Sipariş Ver'),
             onPressed: _openOrderForm,
           ),
         ),
@@ -80,7 +81,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                 child: _infoTile(
                   Icons.shopping_bag_outlined,
                   '${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
-                  'Min. siparis',
+                  'Min. sipariş',
                 ),
               ),
               const SizedBox(width: 12),
@@ -89,7 +90,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                   Icons.schedule,
                   vendor.estimatedServiceDays == null
                       ? '-'
-                      : '${vendor.estimatedServiceDays} gun',
+                      : '${vendor.estimatedServiceDays} gün',
                   'Tahmini teslim',
                 ),
               ),
@@ -112,7 +113,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
               color: AppColors.green,
             ),
           ),
-          const Text('Fiyatlar metrekare basinadir.'),
+          const Text('Fiyatlar metrekare başınadır.'),
           const SizedBox(height: 8),
           FutureBuilder<Map<String, double>>(
             future: _pricesFuture,
@@ -124,12 +125,12 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                 );
               }
               if (snapshot.hasError) {
-                return const Text('Fiyatlar yuklenemedi.');
+                return const Text('Fiyatlar yüklenemedi.');
               }
 
               final prices = snapshot.data!;
               if (prices.isEmpty) {
-                return const Text('Bu firma henuz fiyat eklememis.');
+                return const Text('Bu firma henüz fiyat eklememiş.');
               }
 
               return Column(

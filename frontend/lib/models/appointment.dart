@@ -1,7 +1,7 @@
 const appointmentTypeNames = {
-  'pickup': 'Alim',
+  'pickup': 'Alım',
   'delivery': 'Teslimat',
-  'return': 'Iade',
+  'return': 'İade',
 };
 
 String? bookingTypeFor(String orderStatus) {
@@ -44,7 +44,7 @@ class TimeSlot {
     const days = [
       'Pzt',
       'Sal',
-      'Car',
+      'Çar',
       'Per',
       'Cum',
       'Cmt',
@@ -52,13 +52,13 @@ class TimeSlot {
     ]; //listed as lookup tables - you look things up by position number
     const months = [
       'Oca',
-      'Sub',
+      'Şub',
       'Mar',
       'Nis',
       'May',
       'Haz',
       'Tem',
-      'Agu',
+      'Ağu',
       'Eyl',
       'Eki',
       'Kas',
@@ -109,16 +109,16 @@ class Appointment {
   String get statusText {
     const labels = {
       'requested': 'Onay bekliyor',
-      'confirmed': 'Onaylandi',
+      'confirmed': 'Onaylandı',
       'rejected': 'Reddedildi',
-      'cancelled': 'Iptal edildi',
-      'completed': 'Tamamlandi',
+      'cancelled': 'İptal edildi',
+      'completed': 'Tamamlandı',
     };
     return labels[status] ?? status;
   }
 
   String get sourceText =>
-      proposalSource == 'vendor' ? 'Firma onerisi' : 'Sizin talebiniz';
+      proposalSource == 'vendor' ? 'Firma önerisi' : 'Sizin talebiniz';
 
   String get typeText =>
       appointmentTypeNames[appointmentType] ??

@@ -1,0 +1,262 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/order.dart';
+import '../models/user.dart';
+import '../services/api_service.dart';
+import '../theme.dart';
+import 'login_screen.dart';
+import 'order_detail_screen.dart';
+
+// MOVED from home_screen.dart lines 13–18
+typedef ProfileSummary = ({
+  int carpets,
+  int orders,
+  List<Order> active,
+  Map<int, String> vendorNames,
+});
+
+// NEW
+class ProfileScreen extends StatefulWidget {
+  final AppUser user;
+  final ValueChanged<int> onOpenTab;
+
+  const ProfileScreen({super.key, required this.user, required this.onOpenTab});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  late Future<ProfileSummary> _summary;
+
+  @override
+  void initState() {
+    super.initState();
+    _summary = _loadSummary();
+  }
+
+  Future<ProfileSummary> _loadSummary() async {
+    final carpets = await api.getMyCarpets();
+    final orders = await api.getMyOrders();
+    final vendors = await api.getVendors();
+    return (
+      carpets: carpets.length,
+      orders: orders.length,
+      active: orders.where((order) => !order.isFinished).toList(),
+      vendorNames: {
+        for (final vendor in vendors) vendor.id: vendor.companyName,
+      },
+    );
+  }
+
+  Future<void> _openOrder(Order order) async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => OrderDetailScreen(order: order)));
+    if (!mounted) return;
+    setState(() => _summary = _loadSummary());
+  }
+
+  Future<void> _confirmLogout() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Çıkış yapılsın mı?'),
+        content: const Text(
+          'Tekrar girmek için telefon ve şifreniz gerekecek.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Çıkış Yap'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+
+    await api.logout();
+    if (!mounted) return;
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = widget.user;
+    final initials = user.fullName
+        .split(' ')
+        .where((part) => part.isNotEmpty)
+        .map((part) => part[0])
+        .take(2)
+        .join();
+
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+            child: Column(
+              children: [
+                CircleAvatar(
+                  radius: 44,
+                  backgroundColor: AppColors.green,
+                  child: Text(
+                    initials,
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  user.fullName,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        FutureBuilder(
+          future: _summary,
+          builder: (context, snapshot) {
+            final summary = snapshot.data;
+            String count(int? value) => value == null ? '–' : '$value';
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Card(
+                  child: Row(
+                    children: [
+                      _buildStat(count(summary?.carpets), 'Kayıtlı Halılar', 1),
+                      Container(width: 1, height: 40, color: Colors.black12),
+                      _buildStat(count(summary?.orders), 'Sipariş', 2),
+                    ],
+                  ),
+                ),
+                if (summary != null) ...[
+                  const SizedBox(height: 8),
+                  _buildActiveOrders(summary.active, summary.vendorNames),
+                ],
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(
+            children: [
+              _buildInfoRow(Icons.phone_outlined, 'Telefon', user.phoneNumber),
+              const Divider(height: 1, indent: 72, endIndent: 16),
+              _buildInfoRow(Icons.mail_outline, 'E-posta', user.email ?? '-'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.logout),
+          label: const Text('Çıkış Yap'),
+          onPressed: _confirmLogout,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStat(String value, String label, int tab) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => widget.onOpenTab(tab),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.green,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label, style: const TextStyle(color: Colors.black54)),
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: Colors.black54,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveOrders(List<Order> orders, Map<int, String> vendorNames) {
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+            child: Text(
+              'Devam eden siparişler',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          if (orders.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Text(
+                'Devam eden siparişiniz yok.',
+                style: TextStyle(color: Colors.black54),
+              ),
+            ),
+          for (final order in orders)
+            ListTile(
+              dense: true,
+              title: Text('Sipariş #${order.id}'),
+              subtitle: Text(vendorNames[order.vendorId] ?? 'Firma'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openOrder(order),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoRow(IconData icon, String label, String value) {
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: AppColors.green.withValues(alpha: 0.15),
+        child: Icon(icon, color: AppColors.green),
+      ),
+      title: Text(
+        label,
+        style: const TextStyle(fontSize: 13, color: Colors.black54),
+      ),
+      subtitle: Text(
+        value,
+        style: const TextStyle(fontSize: 16, color: Colors.black87),
+      ),
+    );
+  }
+}

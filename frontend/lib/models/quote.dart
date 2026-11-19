@@ -36,7 +36,7 @@ class QuoteItem {
   String get amountText {
     const units = {'per_sqm': 'm²', 'per_carpet': 'adet', 'per_stain': 'leke'};
     final unit = units[pricingUnit];
-    if (unit == null) return 'Sabit ucret';
+    if (unit == null) return 'Sabit ücret';
     return '${formatNumber(quantity)} $unit x ${formatPrice(unitPrice)}';
   }
 }

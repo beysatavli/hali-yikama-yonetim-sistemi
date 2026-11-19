@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/models/order.dart';
+import 'package:frontend/models/stain.dart';
 import 'package:frontend/services/api_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -101,11 +102,13 @@ void main() {
       expect(stain.quantity, 2);
       await service.addStain(
         21,
-        stainTypeId: 16,
-        customTypeName: 'Çikolata',
-        quantity: 2,
-        severity: 'medium',
-        position: 'Sol köşe',
+        StainDraft(
+          stainTypeId: 16,
+          customTypeName: 'Çikolata',
+          quantity: 2,
+          severity: 'medium',
+          position: 'Sol köşe',
+        ),
       );
     },
   );
@@ -126,7 +129,16 @@ void main() {
       );
       await expectLater(failed.getStains(21), throwsA(isA<ApiException>()));
       await expectLater(
-        failed.addStain(21, stainTypeId: 1, quantity: 1),
+        failed.addStain(
+          21,
+          StainDraft(
+            stainTypeId: 1,
+            customTypeName: null,
+            quantity: 1,
+            severity: null,
+            position: null,
+          ),
+        ),
         throwsA(
           isA<ApiException>().having(
             (error) => error.message,
@@ -165,8 +177,8 @@ void main() {
             'status': 'pending',
             'created_at': '2026-11-15T10:00:00+03:00',
             'items': [
-              {'id': 1, 'declared_name': 'Salon'},
-              {'id': 2, 'declared_name': 'Koridor'},
+              {'id': 1, 'carpet_id': 7, 'declared_name': 'Salon'},
+              {'id': 2, 'carpet_id': 8, 'declared_name': 'Koridor'},
             ],
           }, status: 201);
         }),
@@ -180,7 +192,7 @@ void main() {
       expect(order, isA<Order>());
       expect(order.id, 15);
       expect(order.itemCount, 2);
-      expect(order.statusText, 'Siparis alindi');
+      expect(order.statusText, 'Sipariş alındı');
     },
   );
 

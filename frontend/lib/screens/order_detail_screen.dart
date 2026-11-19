@@ -60,7 +60,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Bilgiler yuklenemedi.');
+      if (mounted) setState(() => _error = 'Bilgiler yüklenemedi.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -90,12 +90,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool get _canReportStains =>
       _order.status == 'pending' || _order.status == 'pickup_scheduled';
 
-
   String _slotText(int slotId) {
     for (final slot in _slots) {
       if (slot.id == slotId) return '${slot.dayText}  ${slot.hourText}';
     }
-    return 'Secilen saat';
+    return 'Seçilen saat';
   }
 
   Future<void> _doAction(Future<void> Function() action, String message) async {
@@ -118,7 +117,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
       await _load();
-      if (mounted) setState(() => _error = 'Sunucuya baglanilamadi.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -133,11 +132,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Vazgec'),
+            child: const Text('Vazgeç'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Iptal Et'),
+            child: const Text('İptal Et'),
           ),
         ],
       ),
@@ -155,15 +154,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Fiyati onayliyor musunuz?'),
+        title: const Text('Fiyatı onaylıyor musunuz?'),
         content: Text(
           'Toplam: ${formatPrice(quote.totalAmount)}\n'
-          'Onaydan sonra odeme adimina gecilir.',
+          'Onaydan sonra ödeme adımına geçilir.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Vazgec'),
+            child: const Text('Vazgeç'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -176,7 +175,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     if (yes == true) {
       await _doAction(
         () => api.decideQuote(quote.id, true),
-        'Fiyat onaylandi.',
+        'Fiyat onaylandı.',
       );
     }
   }
@@ -186,16 +185,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Fiyati reddet'),
+        title: const Text('Fiyatı reddet'),
         content: TextField(
-          decoration: const InputDecoration(labelText: 'Neden? (istege bagli)'),
+          decoration: const InputDecoration(labelText: 'Neden? (isteğe bağlı)'),
           maxLines: 2,
           onChanged: (value) => reason = value,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Vazgec'),
+            child: const Text('Vazgeç'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -213,7 +212,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           false,
           reason: text.isEmpty ? null : text,
         ),
-        'Fiyat reddedildi. Firma size donus yapacak.',
+        'Fiyat reddedildi. Firma size dönüş yapacak.',
       );
     }
   }
@@ -221,7 +220,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Siparis #${_order.id}')),
+      appBar: AppBar(
+        title: Text('Sipariş #${_order.id}'),
+        bottom: const SheetEdge(),
+      ), //widget app bar
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -266,7 +268,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             if (!_loading && _pastAppointments.isNotEmpty) ...[
               const SizedBox(height: 24),
               const Text(
-                'Onceki Randevular',
+                'Önceki Randevular',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               const SizedBox(height: 8),
@@ -316,7 +318,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            '${_order.itemCount} hali  •  ${_order.dateText}',
+            '${_order.itemCount} halı  •  ${_order.dateText}',
             style: const TextStyle(color: Colors.white70),
           ),
         ],
@@ -325,16 +327,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Future<void> _openStainForm(OrderItem item) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => StainFormScreen(item: item)),
+    final stain = await Navigator.of(context).push<StainDraft>(
+      MaterialPageRoute(builder: (_) => StainFormScreen(carpetName: item.name)),
     );
-    if (saved == true) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Leke bilgisi kaydedildi.')));
-      await _load();
-    }
+    if (stain == null) return;
+    await _doAction(
+      () => api.addStain(item.id, stain),
+      'Leke bilgisi kaydedildi.',
+    );
   }
 
   Widget _buildCarpetsSection() {
@@ -342,7 +342,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Halilariniz',
+          'Halılarınız',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -389,11 +389,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
-
   Widget _buildAppointmentSection() {
     final type = _bookingType;
     if (type == null) {
-      return const Text('Bu asamada randevu gerekmiyor.');
+      return const Text('Bu aşamada randevu gerekmiyor.');
     }
 
     final appointment = _activeAppointment;
@@ -402,7 +401,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Henuz onayli bir randevu yok. Bir saat secin:'),
+          const Text('Henüz onaylı bir randevu yok. Bir saat seçin:'),
           const SizedBox(height: 12),
           SlotPicker(
             slots: _slots.where((slot) => slot.slotType == type).toList(),
@@ -432,7 +431,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Firma yeni bir saat onerdi',
+                'Firma yeni bir saat önerdi',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               const SizedBox(height: 4),
@@ -447,7 +446,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           : () => _doAction(
                               () =>
                                   api.answerAppointment(appointment.id, false),
-                              'Oneriyi reddettiniz.',
+                              'Öneriyi reddettiniz.',
                             ),
                       child: const Text('Reddet'),
                     ),
@@ -459,7 +458,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           ? null
                           : () => _doAction(
                               () => api.answerAppointment(appointment.id, true),
-                              'Randevu onaylandi.',
+                              'Randevu onaylandı.',
                             ),
                       child: const Text('Onayla'),
                     ),
@@ -482,7 +481,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               color: AppColors.green,
             ),
             title: Text(
-              confirmed ? 'Randevunuz onaylandi' : 'Firma onayi bekleniyor',
+              confirmed ? 'Randevunuz onaylandı' : 'Firma onayı bekleniyor',
             ),
             subtitle: Text(_slotText(appointment.timeSlotId)),
           ),

@@ -41,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = e.message);
     } catch (e) {
       // catches anything else
-      setState(() => _error = 'Sunucuya baglanilamadi.');
+      setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       // runs whether it worked or failed, spinner always turns off
       if (mounted) setState(() => _loading = false);
@@ -59,81 +59,119 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        //keep the content inside the safe area of the screen, not under the notch or status bar
-        child: Padding(
-          // adds # of pixels of space on all sides
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            //stacks widgets vertically
-            mainAxisAlignment:
-                MainAxisAlignment.center, // centers the column vertically
-            crossAxisAlignment: CrossAxisAlignment
-                .stretch, // makes the widgets fill the width of the column
-            children: [
-              const Text(
-                'Hali Yikama',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.green,
-                ),
-              ),
-
-              const SizedBox(height: 30), //empty space between widgets
-              TextField(
-                //text input box
-                controller: _phoneController, // links it to _phoneController
-                keyboardType: TextInputType.phone, //shows the number keyboard
-                decoration: const InputDecoration(
-                  //gives it a label and borders
-                  labelText: 'Telefon Numarasi',
-                  prefixIcon: Icon(Icons.phone_outlined),
-                ),
-              ), // textfield closed
-
-              const SizedBox(height: 15),
-              TextField(
-                controller: _passwordController,
-                obscureText: true, //hides the password as the user types
-                decoration: const InputDecoration(
-                  labelText: 'Sifre',
-                  prefixIcon: Icon(Icons.lock_outline),
-                ),
-              ), // textfield closed
-
-              const SizedBox(height: 15),
-              if (_error !=
-                  null) //only adds the error text widget if _error is not null
-                Text(_error!, style: const TextStyle(color: Colors.red)),
-              const SizedBox(height: 15),
-              FilledButton(
-                onPressed: _loading ? null : _login, // a ? b : c means if a then b, else c. while loading onpressed is null which disables the button so it cant be pressed again
-                child:
-                    _loading //shows a spinner while waiting for the server, else shows the text
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Giris Yap'),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _loading
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const RegisterScreen(),
-                        ),
-                      ),
-                child: const Text('Hesabin yok mu? Kayit ol'),
-              ),
-            ], //children closed
+      body: Stack(
+        //puts its children on top of each other
+        children: [
+          Positioned.fill(
+            //makes a stack child cover the whole stack/full screen
+            child: Image.asset(
+              'assets/images/login_header.jpg',
+              fit: BoxFit.cover, //makes the image fit the entire screen without stretching
+            ),
           ),
-        ),
-      ), // safe area closed
-    ); // scaffold closed
-  } // widget build closed
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                //keeping the card in place
+                padding: const EdgeInsets.all(24),
+                child: Card(
+                  color: Colors.white.withValues(alpha: 0.85),
+                  elevation: 12,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Halı Yıkama',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.green,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Row(
+                          children: [
+                            Expanded(child: Divider(color: AppColors.green)),
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 10),
+                              child: Text(
+                                'HİZMET PLATFORMU',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  letterSpacing: 3,
+                                  color: AppColors.green,
+                                ),
+                              ),
+                            ),
+                            Expanded(child: Divider(color: AppColors.green)),
+                          ],
+                        ),
+                        const SizedBox(height: 32),
+                        TextField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Telefon Numarası',
+                            prefixIcon: Icon(Icons.phone_outlined),
+                          ),
+                        ),
+                        const SizedBox(height: 15),
+                        TextField(
+                          controller: _passwordController,
+                          obscureText: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Şifre',
+                            prefixIcon: Icon(Icons.lock_outline),
+                          ),
+                        ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            _error!,
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                        ],
+                        const SizedBox(height: 24),
+                        FilledButton.icon(
+                          onPressed: _loading ? null : _login,
+                          iconAlignment: IconAlignment.end,
+                          icon: _loading
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.arrow_forward),
+                          label: const Text('Giriş Yap'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: _loading
+                              ? null
+                              : () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const RegisterScreen(),
+                                  ),
+                                ),
+                          child: const Text('Hesabın yok mu? Kayıt ol'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

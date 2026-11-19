@@ -7,43 +7,76 @@ class StainType {
 
 // same ids as Gamze's 08_stain_types.sql, the backend has no endpoint for this list yet
 const stainTypes = [
-  StainType(1, 'Cay'),
+  StainType(1, 'Çay'),
   StainType(2, 'Kahve'),
-  StainType(3, 'Yag'),
+  StainType(3, 'Yağ'),
   StainType(4, 'Yemek'),
   StainType(5, 'Meyve suyu'),
-  StainType(6, 'Murekkep'),
+  StainType(6, 'Mürekkep'),
   StainType(7, 'Boya'),
-  StainType(8, 'Camur'),
-  StainType(9, 'Sakiz'),
+  StainType(8, 'Çamur'),
+  StainType(9, 'Sakız'),
   StainType(10, 'Mum'),
   StainType(11, 'Evcil hayvan'),
-  StainType(12, 'Idrar'),
+  StainType(12, 'İdrar'),
   StainType(13, 'Kan'),
   StainType(14, 'Kozmetik'),
   StainType(15, 'Bilinmiyor'),
-  StainType(16, 'Diger'),
+  StainType(16, 'Diğer'),
 ];
 
 const otherStainTypeId = 16; //named constant instead of a magic number
 
-const severityNames = {'light': 'Hafif', 'medium': 'Orta', 'heavy': 'Yogun'};
+const severityNames = {'light': 'Hafif', 'medium': 'Orta', 'heavy': 'Yoğun'};
 
-class Stain {
-  final int id;
+class StainDraft {
   final int stainTypeId;
   final String? customTypeName;
   final int quantity;
   final String? severity;
   final String? position;
 
-  Stain({
-    required this.id,
+  StainDraft({
     required this.stainTypeId,
     required this.customTypeName,
     required this.quantity,
     required this.severity,
     required this.position,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'stain_type_id': stainTypeId,
+    'custom_type_name': ?customTypeName,
+    'quantity': quantity,
+    'severity': ?severity,
+    'position_description': ?position,
+  };
+
+  String get typeName {
+    if (customTypeName != null) return customTypeName!;
+    for (final type in stainTypes) {
+      if (type.id == stainTypeId) return type.name;
+    }
+    return 'Leke';
+  }
+
+  String get detailText => [
+    '$quantity adet',
+    if (severity != null) severityNames[severity] ?? severity!,
+    ?position,
+  ].join('  •  ');
+}
+
+class Stain extends StainDraft {
+  final int id;
+
+  Stain({
+    required this.id,
+    required super.stainTypeId,
+    required super.customTypeName,
+    required super.quantity,
+    required super.severity,
+    required super.position,
   });
 
   factory Stain.fromJson(Map<String, dynamic> json) {
@@ -56,18 +89,4 @@ class Stain {
       position: json['position_description'] as String?,
     );
   }
-
-  String get typeName {
-    if (customTypeName != null) return customTypeName!;
-    for (final type in stainTypes) {
-      if (type.id == stainTypeId) return type.name;
-    }
-    return 'Leke';
-  }
-
-  String get detailText => [ //builds a list and joins it with dot
-    '$quantity adet',
-    if (severity != null) severityNames[severity] ?? severity!, //only adds the element if it isn't null
-    ?position, //adds position only if it isn't null
-  ].join('  •  ');
 }

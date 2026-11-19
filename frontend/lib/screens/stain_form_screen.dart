@@ -1,14 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../models/order.dart';
 import '../models/stain.dart';
-import '../services/api_service.dart';
 import '../theme.dart';
 
 class StainFormScreen extends StatefulWidget {
-  final OrderItem item;
+  final String carpetName;
 
-  const StainFormScreen({super.key, required this.item});
+  const StainFormScreen({super.key, required this.carpetName});
 
   @override
   State<StainFormScreen> createState() => _StainFormScreenState();
@@ -22,8 +20,6 @@ class _StainFormScreenState extends State<StainFormScreen> {
   int? _typeId;
   int _quantity = 1;
   String? _severity;
-  bool _saving = false;
-  String? _error;
 
   @override
   void dispose() {
@@ -32,41 +28,30 @@ class _StainFormScreenState extends State<StainFormScreen> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  void _save() {
     if (!_formKey.currentState!.validate()) return;
-
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
 
     final customName = _customNameController.text.trim();
     final position = _positionController.text.trim();
 
-    try {
-      await api.addStain(
-        widget.item.id,
+    Navigator.of(context).pop(
+      StainDraft(
         stainTypeId: _typeId!,
         customTypeName: _typeId == otherStainTypeId ? customName : null,
         quantity: _quantity,
         severity: _severity,
         position: position.isEmpty ? null : position,
-      );
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-    } on ApiException catch (e) {
-      setState(() => _error = e.message);
-    } catch (e) {
-      setState(() => _error = 'Sunucuya baglanilamadi.');
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Leke Bildir')),
+      appBar: AppBar(
+        title: const Text('Leke Bildir'),
+        bottom: const SheetEdge(),
+      ), //widget app bar
       body: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -74,33 +59,32 @@ class _StainFormScreenState extends State<StainFormScreen> {
           padding: const EdgeInsets.all(24),
           children: [
             Text(
-              widget.item.name,
+              widget.carpetName,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 20),
             DropdownButtonFormField<int>(
               initialValue: _typeId,
-              decoration: const InputDecoration(labelText: 'Leke turu'),
+              decoration: const InputDecoration(labelText: 'Leke türü'),
               items: [
                 for (final type in stainTypes)
                   DropdownMenuItem(value: type.id, child: Text(type.name)),
               ],
               onChanged: (value) => setState(() => _typeId = value),
               validator: (value) =>
-                  value == null ? 'Bir leke turu secin.' : null,
+                  value == null ? 'Bir leke türü seçin.' : null,
             ),
             if (_typeId == otherStainTypeId) ...[
               const SizedBox(height: 15),
               TextFormField(
                 controller: _customNameController,
-                decoration: const InputDecoration(labelText: 'Leke adi'),
-                validator: (value) => (value ?? '').trim().isEmpty
-                    ? 'Leke adini yazin.'
-                    : null,
+                decoration: const InputDecoration(labelText: 'Leke adı'),
+                validator: (value) =>
+                    (value ?? '').trim().isEmpty ? 'Leke adını yazın.' : null,
               ),
             ],
             const SizedBox(height: 20),
-            const Text('Kac tane?'),
+            const Text('Kaç tane?'),
             Row(
               children: [
                 IconButton(
@@ -117,7 +101,7 @@ class _StainFormScreenState extends State<StainFormScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            const Text('Ne kadar belirgin? (istege bagli)'),
+            const Text('Ne kadar belirgin? (isteğe bağlı)'),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -133,9 +117,8 @@ class _StainFormScreenState extends State<StainFormScreen> {
                     ),
                     selectedColor: AppColors.green,
                     showCheckmark: false,
-                    onSelected: (selected) => setState(
-                      () => _severity = selected ? entry.key : null,
-                    ),
+                    onSelected: (selected) =>
+                        setState(() => _severity = selected ? entry.key : null),
                   ),
               ],
             ),
@@ -143,27 +126,15 @@ class _StainFormScreenState extends State<StainFormScreen> {
             TextFormField(
               controller: _positionController,
               decoration: const InputDecoration(
-                labelText: 'Nerede? (istege bagli)',
-                hintText: 'ornek: sol kose',
+                labelText: 'Nerede? (isteğe bağlı)',
+                hintText: 'örnek: sol köşe',
               ),
             ),
-            const SizedBox(height: 15),
-            if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 15),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Kaydet'),
-            ),
+            const SizedBox(height: 30),
+            FilledButton(onPressed: _save, child: const Text('Kaydet')),
             const SizedBox(height: 8),
             const Text(
-              'Kaydedilen leke bilgisi sonradan degistirilemez.',
+              'Kaydedilen leke bilgisi sonradan değiştirilemez.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Colors.black54),
             ),

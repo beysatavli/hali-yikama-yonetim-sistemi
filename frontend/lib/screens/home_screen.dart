@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../services/api_service.dart';
 import '../models/user.dart';
+import '../theme.dart';
 import 'carpet_list_screen.dart';
-import 'login_screen.dart';
 import 'vendor_list_screen.dart';
+import 'profile_screen.dart';
 import 'order_list_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -25,21 +25,29 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final pages = [
       //list of the three widgets, one per tab
-      const VendorListScreen(),
+      VendorListScreen(userName: widget.user.fullName),
       const CarpetListScreen(),
       const OrderListScreen(),
-      _buildProfile(),
+      ProfileScreen(
+        user: widget.user,
+        onOpenTab: (tab) => setState(() => _selectedTab = tab),
+      ),
     ];
 
     const titles = [
       'Firmalar',
-      'Halilarim',
-      'Siparislerim',
+      'Halılarım',
+      'Siparişlerim',
       'Profil',
     ]; //holds the appbar title for each tab
 
     return Scaffold(
-      appBar: AppBar(title: Text(titles[_selectedTab])),
+      appBar: _selectedTab == 0
+          ? null
+          : AppBar(
+              title: Text(titles[_selectedTab]),
+              bottom: const SheetEdge(),
+            ),
       body: pages[_selectedTab], //picks which tab to show
       bottomNavigationBar: NavigationBar(
         //tab bar at the bottom
@@ -50,47 +58,12 @@ class _HomeScreenState extends State<HomeScreen> {
         destinations: const [
           //tab buttons
           NavigationDestination(icon: Icon(Icons.store), label: 'Firmalar'),
-          NavigationDestination(icon: Icon(Icons.texture), label: 'Halilarim'),
+          NavigationDestination(icon: Icon(Icons.texture), label: 'Halılarım'),
           NavigationDestination(
             icon: Icon(Icons.receipt_long),
-            label: 'Siparislerim',
+            label: 'Siparişlerim',
           ),
           NavigationDestination(icon: Icon(Icons.person), label: 'Profil'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProfile() {
-    //helper method that builds the profile page (keeps build short and readable)
-    return Padding(
-      //returns widget (like build)
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.user.fullName,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          Text('Telefon: ${widget.user.phoneNumber}'),
-          Text(
-            'E-posta: ${widget.user.email ?? '-'}',
-          ), //shows a dash if no email
-          const SizedBox(height: 25),
-          OutlinedButton.icon(
-            //bordered button with an icon for logout
-            icon: const Icon(Icons.logout),
-            label: const Text('Cikis Yap'),
-            onPressed: () async {
-              await api.logout();
-              if (!mounted) return;
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
-              );
-            },
-          ),
         ],
       ),
     );
