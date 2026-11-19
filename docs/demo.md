@@ -133,6 +133,14 @@ telefonunu, e-postasını ve açıklamasını kaydedebilir. Yönetici hesabıyla
 panelindeki **Firma Yönetimi** ekranında başvurular listelenir ve bekleyen bir
 başvuru onaylanabilir veya reddedilebilir.
 
+Firma sahibi veya yöneticisi **Hizmet Bölgeleri** ekranında katalogdan il ve
+ilçe seçerek bölge ekleyebilir. Kayıtlı bir bölge için **Düzenle** ile alım,
+teslim ve koşullu geri teslim ücretleri veya hizmet durumu değiştirilebilir.
+Ücret değişikliğinin müşteri ön fiyatına yansımasını görmek için aynı ilçede
+yeniden **Fiyatı Hesapla** seçilir. Önceki ön fiyatla sipariş gönderilirse API
+yeniden hesaplama ister. Koşullu geri teslim ücreti ayrı görünür, ön fiyat
+toplamına katılmaz.
+
 ## Veriler ve kapsam
 
 Başlatıcı yalnızca loopback üzerinden `55440` portunda ayrı PostgreSQL kümesi ve

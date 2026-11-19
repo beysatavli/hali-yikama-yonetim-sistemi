@@ -94,6 +94,30 @@ def test_preview_calculates_tariffs_fees_without_writing(checkout, pg_sessions, 
     assert counts(pg_sessions) == before
 
 
+def test_vendor_area_fee_update_changes_customer_preview(checkout, pg_client):
+    data = checkout
+    original = preview(pg_client, data)
+    owner = headers(data["owner"], "vendor_owner")
+    area_id = data["areas"][0]
+
+    updated = pg_client.patch(
+        f"/api/vendor-service-areas/{area_id}", headers=owner, json={"pickup_fee": "45.75"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["pickup_fee"] == 45.75
+    listed = pg_client.get(f"/api/vendor-service-areas/vendor/{data['vendor']}", headers=owner)
+    assert listed.status_code == 200, listed.text
+    saved = next(area for area in listed.json() if area["id"] == area_id)
+    assert (saved["pickup_fee"], saved["delivery_fee"], saved["return_fee"]) == (45.75, 20, 30)
+
+    assert submit(pg_client, data, token=original["preview_token"]).status_code == 409
+    refreshed = preview(pg_client, data)
+    assert refreshed["total_amount"] == "365.75"
+    assert refreshed["conditional_return_fee"] == "30.00"
+    pickup = next(item for item in refreshed["items"] if item["line_type"] == "pickup_fee")
+    assert pickup["line_total"] == "45.75"
+
+
 def test_minimum_difference_is_never_automatically_added(checkout, pg_sessions, pg_client):
     data = checkout
     with pg_sessions() as session:

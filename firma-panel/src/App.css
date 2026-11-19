@@ -26,6 +26,7 @@
 .demo-form { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; margin-top: 20px; }
 .demo-form label { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 170px; font-size: 14px; }
 .demo-form button { min-height: 42px; }
+.service-area-fees { border: 0; padding: 0; min-width: 0; }
 .demo-steps { display: flex; flex-wrap: wrap; gap: 35px; padding-left: 20px; margin: 25px 0; }
 .task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
 .task-card { border: 1px solid #dbe5e8; padding: 20px; border-radius: 12px; }
