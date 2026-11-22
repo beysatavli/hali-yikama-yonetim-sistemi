@@ -281,7 +281,7 @@ def test_storage_and_database_failure_cleanup(facility, pg_sessions, pg_client, 
     data = facility
     set_status(pg_sessions, data, "pending")
     with monkeypatch.context() as patch:
-        patch.setattr("app.services.photo_storage.os.fsync", lambda _: (_ for _ in ()).throw(OSError("disk")))
+        patch.setattr("app.services.private_file_storage.os.fsync", lambda _: (_ for _ in ()).throw(OSError("disk")))
         assert upload(pg_client, data).status_code == 503
     assert list(media_store.root.iterdir()) == []
     engine = pg_sessions.kw["bind"]

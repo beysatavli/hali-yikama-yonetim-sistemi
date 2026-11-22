@@ -12,6 +12,7 @@ from app.auth.appointment_access import require_active_user
 from app.auth.dependencies import get_current_user_id, security
 from app.database import get_db
 from app.models.stain_type import StainType
+from app.routes.private_uploads import PRIVATE_HEADERS, bounded_multipart
 from app.routes.stain import serialize_stain
 from app.schemas.evidence import (
     DamageCreate, EvidenceStainCreate, ObservationPhotoCreate, PhotoCreate, PhotoPhase,
@@ -21,7 +22,6 @@ from app.services.photo_storage import MAX_PHOTO_BYTES, PhotoStorage, PhotoUploa
 
 
 MAX_UPLOAD_BODY_BYTES = MAX_PHOTO_BYTES + 64 * 1024
-PRIVATE_HEADERS = {"Cache-Control": "private, no-store"}
 
 
 class EvidenceRoute(APIRoute):
@@ -36,33 +36,9 @@ class EvidenceRoute(APIRoute):
                 else:
                     # FastAPI ordinarily parses multipart before resolving dependencies.
                     get_current_user_id(await security(request))
-                    length = request.headers.get("content-length")
-                    if length is not None:
-                        try:
-                            declared_length = int(length)
-                        except ValueError as error:
-                            raise HTTPException(400, "Geçersiz istek uzunluğu.") from error
-                        if declared_length < 0:
-                            raise HTTPException(400, "Geçersiz istek uzunluğu.")
-                    else:
-                        declared_length = 0
-                    if declared_length > MAX_UPLOAD_BODY_BYTES:
-                        raise HTTPException(413, "Fotoğraf isteği boyut sınırını aşıyor.")
-                    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "multipart/form-data":
-                        raise HTTPException(415, "Fotoğraf yüklemesi multipart/form-data olmalıdır.")
-
-                    received = 0
-
-                    async def receive():
-                        nonlocal received
-                        message = await request.receive()
-                        received += len(message.get("body", b""))
-                        if received > MAX_UPLOAD_BODY_BYTES:
-                            raise HTTPException(413, "Fotoğraf isteği boyut sınırını aşıyor.")
-                        return message
-
-                    bounded = Request(request.scope, receive=receive)
-                    async with bounded.form(max_files=1, max_fields=4, max_part_size=16 * 1024):
+                    async with bounded_multipart(
+                        request, limit=MAX_UPLOAD_BODY_BYTES, max_fields=4, label="Fotoğraf",
+                    ) as bounded:
                         response = await handler(bounded)
             except HTTPException as error:
                 error.headers = {**(error.headers or {}), **PRIVATE_HEADERS}

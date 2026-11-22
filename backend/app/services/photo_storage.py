@@ -1,11 +1,10 @@
 import hashlib
-import os
-import re
 from io import BytesIO
 from pathlib import Path
-from uuid import uuid4
 
 from PIL import Image, UnidentifiedImageError
+
+from app.services.private_file_storage import PrivateFileStorage, private_media_root
 
 
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
@@ -19,14 +18,19 @@ class PhotoUploadError(ValueError):
         self.status_code = status_code
 
 
+def clean_original_name(original_name: str) -> str:
+    name = original_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not name or len(name) > 255 or any(ord(char) < 32 or ord(char) == 127 for char in name):
+        raise PhotoUploadError("Geçerli bir dosya adı gerekiyor.")
+    return name
+
+
 def validate_photo(content: bytes, content_type: str, original_name: str):
     if not content or len(content) > MAX_PHOTO_BYTES:
         raise PhotoUploadError("Fotoğraf boş olamaz ve 10 MiB sınırını aşamaz.", 413)
     if content_type not in {mime for mime, _ in PHOTO_FORMATS.values()}:
         raise PhotoUploadError("JPEG, PNG veya WebP fotoğraf yükleyin.", 415)
-    name = original_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
-    if not name or len(name) > 255 or any(ord(char) < 32 or ord(char) == 127 for char in name):
-        raise PhotoUploadError("Geçerli bir dosya adı gerekiyor.")
+    name = clean_original_name(original_name)
     try:
         with Image.open(BytesIO(content), formats=list(PHOTO_FORMATS)) as image:
             mime, extension = PHOTO_FORMATS[image.format]
@@ -46,55 +50,11 @@ def validate_photo(content: bytes, content_type: str, original_name: str):
     }, extension
 
 
-class PhotoStorage:
-    bucket = "local-private"
-
+class PhotoStorage(PrivateFileStorage):
     def __init__(self, root: Path):
-        self.root = root.resolve()
-
-    def write(self, content: bytes, extension: str) -> str:
-        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        key = f"{uuid4().hex}.{extension}"
-        target = self.root / key
-        output = target.open("xb")
-        try:
-            with output:
-                target.chmod(0o600)
-                output.write(content)
-                output.flush()
-                os.fsync(output.fileno())
-        except OSError:
-            target.unlink(missing_ok=True)
-            raise
-        return key
-
-    def path(self, key: str) -> Path:
-        if not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|webp)", key):
-            raise FileNotFoundError("Fotoğraf dosyası bulunamadı.")
-        target = (self.root / key).resolve()
-        if not target.is_relative_to(self.root):
-            raise FileNotFoundError("Fotoğraf dosyası bulunamadı.")
-        return target
-
-    def remove(self, key: str):
-        self.path(key).unlink(missing_ok=True)
-
-    def read(self, media) -> bytes:
-        if (
-            media.storage_bucket != self.bucket
-            or media.size_bytes > MAX_PHOTO_BYTES
-            or media.mime_type not in {mime for mime, _ in PHOTO_FORMATS.values()}
-        ):
-            raise FileNotFoundError("Fotoğraf dosyası bu depoda bulunamadı.")
-        with self.path(media.storage_key).open("rb") as source:
-            content = source.read(MAX_PHOTO_BYTES + 1)
-        if len(content) != media.size_bytes or (
-            media.sha256 is not None and hashlib.sha256(content).hexdigest() != media.sha256
-        ):
-            raise OSError("Fotoğraf dosyasının bütünlüğü doğrulanamadı.")
-        return content
+        super().__init__(root, bucket="local-private", formats={ext: mime for mime, ext in PHOTO_FORMATS.values()},
+                         max_bytes=MAX_PHOTO_BYTES, label="Fotoğraf")
 
 
 def get_photo_storage():
-    default = Path(__file__).resolve().parents[2] / "private_media"
-    return PhotoStorage(Path(os.getenv("MEDIA_ROOT", str(default))))
+    return PhotoStorage(private_media_root())

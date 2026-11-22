@@ -18,6 +18,7 @@ from app.models.role import Role
 from app.models.stain_type import StainType
 from app.models.user import User
 from app.models.vendor import Vendor
+from app.models.vendor_document import VendorDocument
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_extra_service_price import VendorExtraServicePrice
 from app.models.vendor_service import VendorServiceModel
@@ -53,6 +54,7 @@ __all__ = [
     "StainType",
     "User",
     "Vendor",
+    "VendorDocument",
     "VendorStaff",
     "VendorStaffRole",
     "VendorExtraServicePrice",

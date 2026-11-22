@@ -89,3 +89,32 @@ limitini kontrol eder. Yanıt kuruş hassasiyetinde bilgilendirme amaçlı bir
 `projected_total_amount` verir. Mevcut kullanım kaydı
 `GET /api/orders/{order_id}/campaign-redemption` ile okunur.
 Kampanyanın kesin teklif ve ödeme tutarına uygulanması ortak entegrasyon adımıdır.
+
+## Firma evrakları
+
+Bu API, `database/65_vendor_documents.sql` uygulandıktan sonra kullanılabilir.
+Firma sahibi başvuru sırasında evrak yükleyebilir. Onaylı firmaların aktif
+yöneticileri de kendi firmalarının evraklarına erişebilir. İnceleme için aktif
+platform yöneticisi yetkisi gerekir.
+
+| İşlem | Yöntem ve yol |
+| --- | --- |
+| Evrak yükle | `POST /api/vendors/{vendor_id}/documents` |
+| Firma evraklarını listele | `GET /api/vendors/{vendor_id}/documents` |
+| Firma evrakını indir | `GET /api/vendors/{vendor_id}/documents/{document_id}/content` |
+| İnceleme listesini aç | `GET /api/admin/vendor-documents` |
+| İnceleme için evrak indir | `GET /api/admin/vendor-documents/{document_id}/content` |
+| Kararı kaydet | `PATCH /api/admin/vendor-documents/{document_id}/review` |
+
+Yükleme `multipart/form-data` ile `file`, `document_type` ve isteğe bağlı
+`valid_from` ile `valid_until` alanlarını alır. Tarih biçimi `YYYY-MM-DD`'dir.
+PDF, JPEG, PNG ve WebP için dosya sınırı 10 MiB'dir. Dosyalar
+`MEDIA_ROOT/vendor_documents` altında tutulur. Varsayılan kök
+`backend/private_media` dizinidir. İndirme için Bearer token gerekir.
+
+Yeni sürüm `pending` durumunda ve HTTP 201 ile döner. Son bekleyen sürüme ait
+aynı dosya ve bilgilerin aynı kullanıcı tarafından yeniden gönderilmesi HTTP 200
+ile mevcut sürümü döndürür. Liste isteklerinde `status`, `limit` ve `offset`
+kullanılabilir. Yönetici listesinde `vendor_id` de kullanılabilir. Karar gövdesi
+`status` olarak `approved` veya `rejected` alır. Ret için `review_note`
+zorunludur. Yeni yüklemede eski sürümler ve kararları geçmişte tutulur.
