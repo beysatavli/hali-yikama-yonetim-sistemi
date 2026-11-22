@@ -2,8 +2,8 @@
 
 TEST_POSTGRES_ADMIN_URL ayarlanırsa benzersiz, geçici bir veritabanı oluşturur
 ve yalnızca o veritabanını sonunda kaldırır. Uygulamanın DATABASE_URL'sini kullanmaz.
-SQL 01–61, BACKEND_SQL_DIR ile seçilen kaynak dizinden veya ortak database
-dizininden okunur. Backend'e ait SQL 62'nin kaynağı backend/sql dizinidir.
+SQL 01–62, BACKEND_SQL_DIR ile seçilen kaynak dizinden veya ortak database
+dizininden okunur. Sipariş bildirimi kurulumu backend/sql dizininden okunur.
 """
 
 import os
@@ -33,7 +33,7 @@ from app.models.vehicle import Vehicle
 from app.models.vendor import Vendor
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_time_slot import VendorTimeSlot
-from app.scripts.bootstrap_demo import SCHEMA_STEPS, SQL_ROOT, schema_files
+from app.scripts.bootstrap_demo import SQL_ROOT, schema_files
 from app.services.transport_task_service import TransportTaskService
 
 
@@ -51,8 +51,7 @@ def pg_sessions(request):
         engine = create_engine(test_url)
         try:
             with psycopg.connect(test_url.set(drivername="postgresql").render_as_string(hide_password=False), autocommit=True) as conn:
-                last_step = getattr(request, "param", SCHEMA_STEPS)
-                for migration in schema_files()[:last_step]:
+                for migration in schema_files()[:getattr(request, "param", None)]:
                     conn.execute(migration.read_text(encoding="utf-8"))
             yield sessionmaker(bind=engine, autoflush=False)
         finally:

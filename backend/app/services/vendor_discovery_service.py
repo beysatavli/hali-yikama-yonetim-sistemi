@@ -97,7 +97,7 @@ class ServiceAreaService:
         return serialize_area(*session.execute(area_query().where(VendorServiceArea.id == area.id)).one())
 
     @staticmethod
-    def patch_area(session: Session, user_id: int, area_id: int, data: dict):
+    def _lock_managed_area(session: Session, user_id: int, area_id: int) -> VendorServiceArea:
         vendor_id = session.scalar(select(VendorServiceArea.vendor_id).where(VendorServiceArea.id == area_id))
         if vendor_id is None:
             raise LookupError("Hizmet bölgesi bulunamadı.")
@@ -107,6 +107,11 @@ class ServiceAreaService:
         ).with_for_update())
         if area is None:
             raise LookupError("Hizmet bölgesi bulunamadı.")
+        return area
+
+    @staticmethod
+    def patch_area(session: Session, user_id: int, area_id: int, data: dict):
+        area = ServiceAreaService._lock_managed_area(session, user_id, area_id)
         # Kısmi değişiklik eski geçersiz bir ücreti gizleyemez.
         values = {field: data.get(field, getattr(area, field)) for field in FEES}
         if any(not value.is_finite() or not 0 <= value <= MAX_MONEY for value in values.values()):
@@ -116,6 +121,12 @@ class ServiceAreaService:
         area.updated_at = datetime.now(timezone.utc)
         session.commit()
         return serialize_area(*session.execute(area_query().where(VendorServiceArea.id == area.id)).one())
+
+    @staticmethod
+    def delete_area(session: Session, user_id: int, area_id: int):
+        area = ServiceAreaService._lock_managed_area(session, user_id, area_id)
+        session.delete(area)
+        session.commit()
 
 
 class VendorDiscoveryService:

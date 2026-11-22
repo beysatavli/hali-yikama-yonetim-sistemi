@@ -14,19 +14,20 @@ from app.scripts.seed_demo import require_demo_database, seed_demo
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 SQL_ROOT = Path(os.getenv("BACKEND_SQL_DIR", BACKEND_ROOT.parent / "database"))
 APP_SQL_ROOT = BACKEND_ROOT / "sql"
-SCHEMA_STEPS = 62
+MINIMUM_UPSTREAM_SQL_STEPS = 62
+NOTIFICATIONS_SQL = APP_SQL_ROOT / "order_customer_notifications.sql"
 
 
 def schema_files():
     pattern = "[0-9][0-9]_*.sql"
-    files = sorted(SQL_ROOT.glob(pattern)) + sorted(APP_SQL_ROOT.glob(pattern))
-    if [int(path.name[:2]) for path in files] != list(range(1, SCHEMA_STEPS + 1)):
+    files = sorted(SQL_ROOT.glob(pattern))
+    steps = [int(path.name[:2]) for path in files]
+    if len(steps) < MINIMUM_UPSTREAM_SQL_STEPS or steps != list(range(1, len(steps) + 1)):
         raise RuntimeError(
-            f"Demo için sıralı 01–{SCHEMA_STEPS} SQL dosyaları gerekiyor. "
-            "Gamze'nin SQL 01–61 dizinini BACKEND_SQL_DIR ile belirtin. "
+            f"Gamze'nin en az SQL 01–{MINIMUM_UPSTREAM_SQL_STEPS} içeren sıralı dizinini BACKEND_SQL_DIR ile belirtin. "
             "Kurulum adımları backend/README.md dosyasındadır."
         )
-    return files
+    return [*files, NOTIFICATIONS_SQL]
 
 
 def bootstrap():
@@ -52,7 +53,7 @@ def bootstrap():
                 continue
             connection.execute(source.decode("utf-8"))
             connection.execute("INSERT INTO demo_schema_state (filename, sha256) VALUES (%s, %s)", (path.name, digest))
-        print(f"Demo SQL 01–{SCHEMA_STEPS} hazır; kurulu adımlar yeniden çalıştırılmadı.")
+        print(f"Demo şeması hazır ({len(files)} adım). Kurulu adımlar atlandı.")
     seed_demo()
 
 

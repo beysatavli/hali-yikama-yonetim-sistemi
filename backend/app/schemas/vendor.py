@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
+from app.schemas.vendor_discovery import Money
+
 
 class VendorCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -18,6 +20,12 @@ class VendorReview(BaseModel):
 
     status: Literal["approved", "rejected"]
     review_note: str | None = None
+
+
+class VendorMinimumOrderUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    minimum_order_amount: Money
 
 
 class VendorUpdate(BaseModel):

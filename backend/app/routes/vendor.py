@@ -2,15 +2,17 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.admin import active_admin
 from app.auth.dependencies import get_current_user_id, require_role
-from app.auth.ownership import get_active_vendor_id_for_user
+from app.auth.ownership import get_active_vendor_id_for_user, list_active_vendor_ids_for_user
 from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.database import engine, get_db
+from app.models.vendor import Vendor
 from app.repositories.vendor_repository import VendorRepository
-from app.schemas.vendor import VendorCreate, VendorReview, VendorUpdate
+from app.schemas.vendor import VendorCreate, VendorMinimumOrderUpdate, VendorReview, VendorUpdate
 from app.schemas.vendor_discovery import VendorSearch
 from app.routes.vendor_resource_errors import vendor_resource_errors
 from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService
@@ -78,6 +80,17 @@ def get_admin_vendors(
 ):
     return [serialize_vendor(vendor) for vendor in VendorService.get_all_vendors(session)
             if vendor.deleted_at is None]
+
+
+@router.get("/accessible")
+def get_accessible_vendors(
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    roles = STAFF_MANAGERS | {"operations_staff", "quality_control"}
+    vendor_ids = list_active_vendor_ids_for_user(session, user["user_id"], roles)
+    vendors = session.scalars(select(Vendor).where(Vendor.id.in_(vendor_ids)).order_by(Vendor.company_name, Vendor.id))
+    return [serialize_vendor(vendor) for vendor in vendors]
 
 
 @router.get("/search")
@@ -176,4 +189,17 @@ def update_vendor_profile(
         vendor = resource_vendor(session, user_id, vendor_id, STAFF_MANAGERS, lock=True)
         for field, value in changes.model_dump(exclude_unset=True).items():
             setattr(vendor, field, value)
+        return serialize_vendor(VendorRepository.update(session, vendor))
+
+
+@router.patch("/{vendor_id}/minimum-order")
+def update_minimum_order(
+    vendor_id: int,
+    changes: VendorMinimumOrderUpdate,
+    user_id: int = Depends(get_current_user_id),
+    session: Session = Depends(get_db),
+):
+    with vendor_resource_errors(session):
+        vendor = resource_vendor(session, user_id, vendor_id, STAFF_MANAGERS, lock=True)
+        vendor.minimum_order_amount = changes.minimum_order_amount
         return serialize_vendor(VendorRepository.update(session, vendor))
