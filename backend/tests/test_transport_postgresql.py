@@ -2,14 +2,13 @@
 
 TEST_POSTGRES_ADMIN_URL ayarlanırsa benzersiz, geçici bir veritabanı oluşturur
 ve yalnızca o veritabanını sonunda kaldırır. Uygulamanın DATABASE_URL'sini kullanmaz.
-SQL kaynakları yerel Git nesnelerinden okunur; önce `git fetch origin` gerekir.
+SQL 01–60, BACKEND_SQL_DIR ile seçilen kaynak dizinden veya ortak database
+dizininden okunur. Backend'e ait SQL 61'in kaynağı backend/sql dizinidir.
 """
 
 import os
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
 
@@ -34,15 +33,12 @@ from app.models.vehicle import Vehicle
 from app.models.vendor import Vendor
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_time_slot import VendorTimeSlot
+from app.scripts.bootstrap_demo import SCHEMA_STEPS, SQL_ROOT, schema_files
 from app.services.transport_task_service import TransportTaskService
 
 
-SCHEMA_COMMIT = "60839d3488595e8c6542a796006917d40860a4ae"  # SQL 01–44
-REPOSITORY = Path(__file__).resolve().parents[2]
-
-
 @pytest.fixture(scope="module")
-def pg_sessions():
+def pg_sessions(request):
     admin_url = os.getenv("TEST_POSTGRES_ADMIN_URL")
     if not admin_url:
         pytest.skip("TEST_POSTGRES_ADMIN_URL ile ayrı PostgreSQL test ortamını etkinleştirin.")
@@ -54,13 +50,10 @@ def pg_sessions():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
         engine = create_engine(test_url)
         try:
-            files = subprocess.check_output(
-                ["git", "ls-tree", "-r", "--name-only", SCHEMA_COMMIT, "database/"], cwd=REPOSITORY, text=True,
-            ).splitlines()
             with psycopg.connect(test_url.set(drivername="postgresql").render_as_string(hide_password=False), autocommit=True) as conn:
-                for path in sorted(p for p in files if p.endswith(".sql")):
-                    source = subprocess.check_output(["git", "show", f"{SCHEMA_COMMIT}:{path}"], cwd=REPOSITORY, text=True)
-                    conn.execute(source)
+                last_step = getattr(request, "param", SCHEMA_STEPS)
+                for migration in schema_files()[:last_step]:
+                    conn.execute(migration.read_text(encoding="utf-8"))
             yield sessionmaker(bind=engine, autoflush=False)
         finally:
             engine.dispose()
@@ -88,9 +81,10 @@ def pg_logistics(pg_sessions):
         session.add(VendorStaffRole(staff_id=staff.id, role_code="courier", assigned_by=owner.id))
         appointments = []
         for _ in range(2):
-            order = Order(customer_id=customer.id, vendor_id=vendor.id, status="pickup_scheduled")
+            order = Order(customer_id=customer.id, vendor_id=vendor.id)
             session.add(order)
             session.flush()
+            order.status = "pickup_scheduled"
             address = OrderAddress(order_id=order.id, address_type="pickup", recipient_name="Müşteri",
                                    recipient_phone="5550000000", city_name="İstanbul", district_name="Kadıköy",
                                    neighborhood="Moda", address_line="Test Sokak No 1")
@@ -199,7 +193,7 @@ def test_new_models_match_sql_columns_and_catalog_seed_is_repeatable(pg_sessions
         for column in model.__table__.columns:
             assert actual[column.name]["nullable"] == column.nullable
             assert str(actual[column.name]["type"].compile(dialect=engine.dialect)) == str(column.type.compile(dialect=engine.dialect))
-    seed = subprocess.check_output(["git", "show", f"{SCHEMA_COMMIT}:database/36_seed_carpet_types.sql"], cwd=REPOSITORY, text=True)
+    seed = (SQL_ROOT / "36_seed_carpet_types.sql").read_text(encoding="utf-8")
     with engine.connect() as connection:
         before = connection.exec_driver_sql("SELECT id, code, name, is_active FROM carpet_types ORDER BY id").all()
     with psycopg.connect(engine.url.set(drivername="postgresql").render_as_string(hide_password=False), autocommit=True) as conn:
@@ -294,7 +288,8 @@ def test_appointment_cancel_and_task_start_are_serialized(pg_sessions, pg_logist
         assert (task.status, appointment.status) in [("in_progress", "confirmed"), ("cancelled", "cancelled")]
 
 
-def test_finish_failure_returns_409_and_rolls_back_task_appointment_and_history(pg_sessions, pg_logistics):
+@pytest.mark.parametrize("completion_endpoint", ["status", "complete-pickup"])
+def test_finish_failure_returns_409_and_rolls_back_task_appointment_and_history(pg_sessions, pg_logistics, completion_endpoint):
     data = pg_logistics
     with pg_sessions() as session:
         task_id = TransportTaskService.create_task(session, data["owner"], task_data(data)).id
@@ -316,12 +311,17 @@ def test_finish_failure_returns_409_and_rolls_back_task_appointment_and_history(
     try:
         client = TestClient(app)
         token = {"Authorization": "Bearer " + create_access_token({"user_id": data["courier"], "roles": ["courier"]})}
-        response = client.patch(f"/api/transport-tasks/{task_id}/status", headers=token, json={"status": "completed"})
+        if completion_endpoint == "status":
+            response = client.patch(f"/api/transport-tasks/{task_id}/status", headers=token, json={"status": "completed"})
+        else:
+            response = client.post(f"/api/transport-tasks/{task_id}/complete-pickup", headers=token)
         assert response.status_code == 409, response.text
         assert "test-only" not in response.text
         with pg_sessions() as session:
             assert session.get(TransportTask, task_id).status == "in_progress"
             assert session.get(Appointment, data["appointments"][0]).status == "confirmed"
+            appointment = session.get(Appointment, data["appointments"][0])
+            assert session.get(Order, appointment.order_id).status == "pickup_scheduled"
             assert [row.new_status for row in TransportTaskService.task_history(session, data["owner"], task_id)] == [
                 "assigned", "in_progress",
             ]

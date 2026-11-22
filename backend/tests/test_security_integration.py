@@ -32,6 +32,7 @@ from app.models.extra_service import ExtraService
 from app.models.role import Role
 from app.models.stain_type import StainType
 from app.models.user import User
+from app.models.vendor import Vendor
 from app.scripts.create_admin import create_or_promote_admin
 
 
@@ -122,6 +123,56 @@ def env(monkeypatch):
 
 
 PASSWORD = "test1234"
+
+
+def test_vendor_admin_review_rechecks_current_role(env):
+    client, sessions = env
+    register(client, "5554000001", "/api/users/vendor")
+    owner = login_headers(client, "5554000001")
+    profile = client.post("/api/vendors/", headers=owner, json={
+        "company_name": "Bekleyen Firma", "phone_number": "5554000001",
+    })
+    assert profile.status_code == 201
+    vendor_id = profile.json()["id"]
+    assert client.post("/api/vendors/me/submit", headers=owner).status_code == 200
+
+    admin = {"Authorization": "Bearer " + create_access_token({
+        "user_id": 99999, "roles": ["admin"],
+    })}
+    review_url = f"/api/vendors/{vendor_id}/review"
+    assert client.get("/api/vendors/admin", headers=owner).status_code == 403
+    listed = client.get("/api/vendors/admin", headers=admin)
+    assert listed.status_code == 200
+    assert [(row["id"], row["status"]) for row in listed.json()] == [(vendor_id, "pending")]
+
+    with sessions() as session:
+        session.get(User, 99999).is_active = False
+        session.commit()
+    assert client.get("/api/vendors/admin", headers=admin).status_code == 403
+    assert client.patch(review_url, headers=admin, json={"status": "approved"}).status_code == 403
+    with sessions() as session:
+        session.get(User, 99999).is_active = True
+        session.commit()
+    assert client.patch(review_url, headers=admin, json={"status": "approved"}).status_code == 200
+    assert client.patch(review_url, headers=admin, json={"status": "rejected"}).status_code == 409
+    with sessions() as session:
+        vendor = session.get(Vendor, vendor_id)
+        assert (vendor.status, vendor.reviewed_by) == ("approved", 99999)
+
+
+def test_vendor_profile_write_only_changes_the_selected_firm(env):
+    client, sessions = env
+    owner, vendor_id = make_vendor(client, "5554000003")
+    other_owner, other_id = make_vendor(client, "5554000004")
+    path = f"/api/vendors/{vendor_id}/profile"
+    assert client.patch(path, headers=other_owner, json={"company_name": "Başka"}).status_code == 403
+    assert client.patch(path, headers=owner, json={"company_name": None}).status_code == 422
+    result = client.patch(path, headers=owner, json={"company_name": "  Moda Halı  ", "email": None})
+    assert result.status_code == 200, result.text
+    with sessions() as session:
+        assert session.get(Vendor, vendor_id).company_name == "Moda Halı"
+        assert session.get(Vendor, vendor_id).phone_number == "5554000003"
+        assert session.get(Vendor, other_id).company_name == "Test Halı Yıkama"
 
 
 def register(client, phone, path="/api/users/"):

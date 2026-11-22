@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, select
 
 from app.models.vendor import Vendor
 from app.repositories.vendor_repository import VendorRepository
@@ -58,7 +58,7 @@ class VendorService:
     def review_application(
         session: Session, vendor_id: int, reviewer_id: int, status: str, note: str | None
     ):
-        vendor = VendorRepository.get_by_id(session, vendor_id)
+        vendor = session.scalar(select(Vendor).where(Vendor.id == vendor_id).with_for_update())
         if vendor is None or vendor.deleted_at is not None:
             raise ValueError("Firma bulunamadı.")
         if vendor.status != "pending":

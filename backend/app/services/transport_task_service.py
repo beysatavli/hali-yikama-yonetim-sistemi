@@ -4,14 +4,20 @@ from sqlalchemy.orm import Session
 from app.auth.vendor_access import has_vendor_role, require_vendor_role
 from app.models.appointment import Appointment
 from app.models.order import Order
+from app.models.order_address import OrderAddress
 from app.models.transport_task import TransportTask, TransportTaskStatusHistory
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_time_slot import VendorTimeSlot
+from app.services.appointment_service import AppointmentService
 
 
 DISPATCH_ROLES = {"vendor_owner", "vendor_manager", "operations_staff"}
+HANDOFF_ORDER_STAGES = {
+    "delivery": ("ready_for_delivery", "out_for_delivery", "delivered"),
+    "return": ("return_scheduled", "returning", "returned"),
+}
 TASK_TRANSITIONS = {
     "assigned": {"in_progress", "cancelled"},
     "in_progress": {"completed", "cancelled"},
@@ -21,6 +27,56 @@ TASK_TRANSITIONS = {
 
 
 class TransportTaskService:
+    @staticmethod
+    def task_context(session: Session, user_id: int, task_id: int):
+        task = TransportTaskService.get_task(session, user_id, task_id)
+        appointment = session.get(Appointment, task.appointment_id)
+        order = session.get(Order, appointment.order_id)
+        address = session.get(OrderAddress, appointment.address_id)
+        slot = session.get(VendorTimeSlot, appointment.time_slot_id)
+        handoff = appointment.appointment_type
+        staff = session.get(VendorStaff, task.staff_id) if handoff in HANDOFF_ORDER_STAGES else None
+        assigned_courier = (
+            staff is not None
+            and staff.user_id == user_id
+            and has_vendor_role(session, user_id, task.vendor_id, {"courier"})
+        )
+        return {
+            "task_id": task.id, "order_id": order.id, "order_number": order.order_number,
+            "order_status": order.status, "appointment_type": appointment.appointment_type,
+            "can_record_return": handoff == "return" and assigned_courier,
+            "can_record_delivery": handoff == "delivery" and assigned_courier,
+            "starts_at": slot.starts_at, "ends_at": slot.ends_at,
+            "address": {key: getattr(address, key) for key in (
+                "recipient_name", "recipient_phone", "city_name", "district_name", "neighborhood", "address_line",
+            )},
+        }
+
+    @staticmethod
+    def complete_pickup(session: Session, user_id: int, task_id: int) -> TransportTask:
+        task = TransportTaskService.get_task(session, user_id, task_id)
+        order, appointment = AppointmentService.lock_appointment(session, task.appointment_id)
+        task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
+        require_vendor_role(session, user_id, task.vendor_id, {"vendor_owner", "vendor_manager", "courier"})
+        if appointment.appointment_type != "pickup" or appointment.status != "confirmed":
+            raise ValueError("Bu işlem onaylı alım randevusu içindir.")
+        if task.status != "in_progress" or order.status != "pickup_scheduled":
+            raise ValueError("Alım görevi başlamış ve sipariş alıma planlanmış olmalıdır.")
+        TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
+        TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)
+        # Fiziksel alım bildirimi: görev, randevu ve sipariş birlikte kaydedilir.
+        # Kesin fiyat, ödeme veya yıkama aşamalarına geçiş sağlamaz.
+        task.status = "completed"
+        order.status = "picked_up"
+        # SQL 41 randevuyu görev güncellemesinde tamamlar. ORM'yi yenile;
+        # tetikleyicisiz test şemasında da aynı atomik sonucu sağla.
+        session.flush()
+        session.refresh(appointment)
+        appointment.status = "completed"
+        session.commit()
+        session.refresh(task)
+        return task
+
     @staticmethod
     def _require_courier(session: Session, staff_id: int, vendor_id: int) -> VendorStaff:
         staff = session.scalar(
@@ -136,25 +192,32 @@ class TransportTaskService:
     @staticmethod
     def update_status(session: Session, user_id: int, task_id: int, status: str) -> TransportTask:
         task = TransportTaskService.get_task(session, user_id, task_id)
-        # SQL 42 randevudan göreve kilit alır. Aynı sırayı izleyip beklerken
-        # değişmiş olabilecek satırları tekrar oku.
-        appointment = session.scalar(
-            select(Appointment).where(Appointment.id == task.appointment_id)
-            .execution_options(populate_existing=True).with_for_update()
-        )
-        if appointment is None:
-            raise LookupError("Randevu bulunamadı.")
+        # Sipariş, randevu ve görev, randevu iptaliyle aynı sırada kilitlenir.
+        order, appointment = AppointmentService.lock_appointment(session, task.appointment_id)
         task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
         if status not in TASK_TRANSITIONS[task.status]:
             raise ValueError(f"{task.status} durumundan {status} durumuna geçiş yapılamaz.")
+        handoff_stages = HANDOFF_ORDER_STAGES.get(appointment.appointment_type)
         if status == "cancelled":
             require_vendor_role(session, user_id, task.vendor_id, DISPATCH_ROLES)
         else:
             TransportTaskService._validate_appointment(session, appointment, completing=status == "completed")
-            TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
+            courier = TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
             TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)
+            if handoff_stages and courier.user_id != user_id:
+                raise PermissionError("Teslim görevini yalnızca atanmış kurye ilerletebilir.")
+        if handoff_stages:
+            scheduled, in_transit, received = handoff_stages
+            if status == "cancelled":
+                if task.status == "in_progress" and order.status == in_transit:
+                    order.status = scheduled
+            elif order.status != received:
+                # Eski görevler sipariş aşaması güncellenmeden başlamış olabilir.
+                order.status = in_transit
         task.status = status
         if status == "completed":
+            # Kurye bildirimi randevuyu kapatır. Teslim siparişinin kapanışı
+            # kalıcı müşteri teslim onayı adımına aittir.
             # Önce görevi yaz: PostgreSQL SQL 41 randevuyu aynı transaction'da
             # tamamlar. Yenileme, ORM'nin eski confirmed değerini taşımasını önler.
             session.flush()

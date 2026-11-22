@@ -34,7 +34,7 @@ class AppointmentService:
         return order
 
     @staticmethod
-    def _locked_appointment(session: Session, appointment_id: int):
+    def lock_appointment(session: Session, appointment_id: int):
         order_id = session.scalar(select(Appointment.order_id).where(Appointment.id == appointment_id))
         if order_id is None:
             raise LookupError("Randevu bulunamadı.")
@@ -43,6 +43,8 @@ class AppointmentService:
         appointment = session.scalar(select(Appointment).where(
             Appointment.id == appointment_id
         ).execution_options(populate_existing=True).with_for_update())
+        if appointment is None:
+            raise LookupError("Randevu bulunamadı.")
         return order, appointment
 
     @staticmethod
@@ -160,14 +162,33 @@ class AppointmentService:
         session.flush()
 
     @staticmethod
+    def cancel_order_pickup(session: Session, order: Order):
+        # The caller holds the order lock. Match the lock order used by booking and courier updates.
+        appointment = session.scalar(select(Appointment).where(
+            Appointment.order_id == order.id,
+            Appointment.appointment_type == "pickup",
+            Appointment.status.in_(OCCUPYING_STATUSES),
+        ).with_for_update())
+        if appointment is None:
+            return
+        if appointment.status == "completed":
+            raise ValueError("Tamamlanmış alımı olan sipariş iptal edilemez.")
+        AppointmentService._slots(session, appointment.time_slot_id)
+        AppointmentService._cancel_assigned_tasks(session, appointment.id)
+        appointment.status = "cancelled"
+        appointment.updated_at = datetime.now(timezone.utc)
+
+    @staticmethod
     def update_status(session: Session, user_id: int, appointment_id: int, status: str) -> Appointment:
-        order, appointment = AppointmentService._locked_appointment(session, appointment_id)
+        order, appointment = AppointmentService.lock_appointment(session, appointment_id)
         actor = order_actor(session, user_id, order)
         if appointment.status not in {"requested", "confirmed"}:
             raise ValueError("Sonuçlanmış randevu değiştirilemez.")
         slot = AppointmentService._slots(session, appointment.time_slot_id)[appointment.time_slot_id]
         if status == "cancelled":
             AppointmentService._cancel_assigned_tasks(session, appointment.id)
+            if appointment.appointment_type == "return" and order.status == "return_scheduled":
+                order.status = "price_rejected"
         else:
             if appointment.status != "requested":
                 raise ValueError("Yalnızca bekleyen randevu talebi onaylanabilir/reddedilebilir.")
@@ -179,6 +200,8 @@ class AppointmentService:
                 AppointmentService._validate_slot(session, slot, order, appointment.appointment_type, exclude_id=appointment.id)
                 appointment.confirmed_by = user_id
                 appointment.confirmed_at = datetime.now(timezone.utc)
+                if appointment.appointment_type == "return":
+                    order.status = "return_scheduled"
         appointment.status = status
         appointment.updated_at = datetime.now(timezone.utc)
         session.commit()
@@ -187,7 +210,7 @@ class AppointmentService:
 
     @staticmethod
     def reschedule(session: Session, user_id: int, appointment_id: int, data: dict) -> Appointment:
-        order, previous = AppointmentService._locked_appointment(session, appointment_id)
+        order, previous = AppointmentService.lock_appointment(session, appointment_id)
         actor = order_actor(session, user_id, order)
         if previous.status not in {"requested", "confirmed"}:
             raise ValueError("Sonuçlanmış randevu için alternatif önerilemez.")
@@ -195,6 +218,8 @@ class AppointmentService:
             raise ValueError("Alternatif için farklı bir saat aralığı seçin.")
         slots = AppointmentService._slots(session, previous.time_slot_id, data["time_slot_id"])
         AppointmentService._cancel_assigned_tasks(session, previous.id)
+        if previous.appointment_type == "return" and order.status == "return_scheduled":
+            order.status = "price_rejected"
         previous.status = "cancelled"
         previous.updated_at = datetime.now(timezone.utc)
         session.flush()

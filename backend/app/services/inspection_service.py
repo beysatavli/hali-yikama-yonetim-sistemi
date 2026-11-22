@@ -30,7 +30,11 @@ class InspectionService:
             order.vendor_id,
             {"vendor_owner", "vendor_manager", "operations_staff", "quality_control"},
         )
-        if order.status != OrderStatus.UNDER_INSPECTION.value:
+        if order.status not in {
+            OrderStatus.UNDER_INSPECTION.value,
+            OrderStatus.AWAITING_PRICE_APPROVAL.value,
+            OrderStatus.PRICE_REJECTED.value,
+        }:
             raise ValueError("Fiziksel kontrol için sipariş kontrol aşamasında olmalıdır.")
 
         version_number = session.scalar(
@@ -45,6 +49,9 @@ class InspectionService:
             **data,
         )
         try:
+            # A new control version reopens inspection. The previous offer and
+            # its evidence stay historical while a revised offer is prepared.
+            order.status = OrderStatus.UNDER_INSPECTION.value
             session.add(inspection)
             session.flush()
             session.commit()

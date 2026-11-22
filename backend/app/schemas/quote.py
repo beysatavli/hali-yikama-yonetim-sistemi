@@ -65,11 +65,24 @@ class QuoteSend(BaseModel):
     expires_at: datetime | None = None
 
 
+class QuoteStainItemsCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    inspection_id: int = Field(gt=0, le=2**63 - 1)
+
+
 class QuoteDecisionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision: Literal["accepted", "rejected"]
     reason: str | None = None
+    terms_version: str | None = Field(default=None, min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def terms_require_acceptance(self):
+        if self.terms_version is not None and self.decision != "accepted":
+            raise ValueError("Hizmet koşulları yalnızca teklif kabulünde gönderilebilir.")
+        return self
 
     @field_validator("reason")
     @classmethod

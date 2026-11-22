@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.order import Order
+from app.models.order_item import OrderItem
 
 
 class OrderRepository:
@@ -14,12 +15,14 @@ class OrderRepository:
         return order
 
     @staticmethod
-    def get_by_id(session: Session, order_id: int) -> Order | None:
+    def get_by_id(session: Session, order_id: int, *, lock: bool = False) -> Order | None:
         statement = (
             select(Order)
-            .options(selectinload(Order.items), selectinload(Order.addresses))
+            .options(selectinload(Order.items).selectinload(OrderItem.extra_service_requests), selectinload(Order.addresses))
             .where(Order.id == order_id)
         )
+        if lock:
+            statement = statement.execution_options(populate_existing=True).with_for_update()
         return session.scalar(statement)
 
     @staticmethod
@@ -27,7 +30,7 @@ class OrderRepository:
         return (
             session.scalars(
                 select(Order)
-                .options(selectinload(Order.items), selectinload(Order.addresses))
+                .options(selectinload(Order.items).selectinload(OrderItem.extra_service_requests), selectinload(Order.addresses))
                 .where(Order.customer_id == customer_id)
                 .order_by(Order.created_at.desc())
             ).all()
@@ -38,7 +41,7 @@ class OrderRepository:
         return (
             session.scalars(
                 select(Order)
-                .options(selectinload(Order.items), selectinload(Order.addresses))
+                .options(selectinload(Order.items).selectinload(OrderItem.extra_service_requests), selectinload(Order.addresses))
                 .where(Order.vendor_id == vendor_id)
                 .order_by(Order.created_at.desc())
             ).all()

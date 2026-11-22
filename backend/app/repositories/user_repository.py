@@ -1,5 +1,5 @@
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.user import User
 
@@ -8,7 +8,9 @@ class UserRepository:
 
     @staticmethod
     def get_all(session: Session):
-        return session.scalars(select(User)).all()
+        return session.scalars(
+            select(User).options(selectinload(User.roles)).where(User.deleted_at.is_(None))
+        ).all()
 
 
     @staticmethod

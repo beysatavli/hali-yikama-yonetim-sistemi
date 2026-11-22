@@ -12,6 +12,12 @@ from app.models.vendor_time_slot import VendorTimeSlot
 OCCUPYING_STATUSES = {"requested", "confirmed", "completed"}
 
 
+def slot_occupancy():
+    return select(
+        Appointment.time_slot_id, func.count(Appointment.id).label("occupied")
+    ).where(Appointment.status.in_(OCCUPYING_STATUSES)).group_by(Appointment.time_slot_id).subquery()
+
+
 def occupied_capacity(session: Session, slot_id: int, *, exclude_id: int | None = None) -> int:
     query = select(func.count(Appointment.id)).where(
         Appointment.time_slot_id == slot_id, Appointment.status.in_(OCCUPYING_STATUSES)
@@ -47,9 +53,7 @@ class TimeSlotService:
         require_approved_vendor(session, vendor_id)
         if include_unavailable:
             require_vendor_role(session, user_id, vendor_id, APPOINTMENT_MANAGER_ROLES)
-        counts = select(
-            Appointment.time_slot_id, func.count(Appointment.id).label("occupied")
-        ).where(Appointment.status.in_(OCCUPYING_STATUSES)).group_by(Appointment.time_slot_id).subquery()
+        counts = slot_occupancy()
         occupied = func.coalesce(counts.c.occupied, 0)
         query = select(VendorTimeSlot, occupied).outerjoin(
             counts, counts.c.time_slot_id == VendorTimeSlot.id

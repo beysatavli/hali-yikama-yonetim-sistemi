@@ -1,11 +1,19 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.auth.admin import active_admin
 from app.auth.dependencies import get_current_user_id, require_role
 from app.auth.ownership import get_active_vendor_id_for_user
+from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.database import engine, get_db
-from app.schemas.vendor import VendorCreate, VendorReview
+from app.repositories.vendor_repository import VendorRepository
+from app.schemas.vendor import VendorCreate, VendorReview, VendorUpdate
+from app.schemas.vendor_discovery import VendorSearch
+from app.routes.vendor_resource_errors import vendor_resource_errors
+from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService
 from app.services.vendor_service import VendorService
 
 
@@ -63,6 +71,36 @@ def get_my_vendor(
     return serialize_vendor(vendor)
 
 
+@router.get("/admin")
+def get_admin_vendors(
+    _: int = Depends(active_admin),
+    session: Session = Depends(get_db),
+):
+    return [serialize_vendor(vendor) for vendor in VendorService.get_all_vendors(session)
+            if vendor.deleted_at is None]
+
+
+@router.get("/search")
+def search_vendors(filters: Annotated[VendorSearch, Query()], session: Session = Depends(get_db)):
+    rows, areas, has_more = VendorDiscoveryService.search(session, filters)
+    return {
+        "items": [{
+            **serialize_vendor(vendor),
+            "price_per_sqm": float(price) if price is not None else None,
+            "next_available_pickup": next_pickup,
+            "service_areas": areas[vendor.id],
+        } for vendor, price, next_pickup in rows],
+        "offset": filters.offset, "limit": filters.limit, "has_more": has_more,
+    }
+
+
+@router.get("/{vendor_id}/service-areas")
+def get_public_service_areas(vendor_id: int, offset: int = Query(0, ge=0),
+                             limit: int = Query(100, ge=1, le=200), session: Session = Depends(get_db)):
+    with vendor_resource_errors(session):
+        return ServiceAreaService.list_areas(session, vendor_id, offset=offset, limit=limit)
+
+
 @router.get("/{vendor_id}")
 def get_vendor(vendor_id: int):
     with Session(engine) as session:
@@ -113,8 +151,7 @@ def submit_vendor_application(
 def review_vendor_application(
     vendor_id: int,
     review: VendorReview,
-    reviewer_id: int = Depends(get_current_user_id),
-    _: dict = Depends(require_role("admin")),
+    reviewer_id: int = Depends(active_admin),
     session: Session = Depends(get_db),
 ):
     try:
@@ -126,3 +163,17 @@ def review_vendor_application(
     except ValueError as error:
         status_code = 404 if str(error) == "Firma bulunamadı." else 409
         raise HTTPException(status_code=status_code, detail=str(error))
+
+
+@router.patch("/{vendor_id}/profile")
+def update_vendor_profile(
+    vendor_id: int,
+    changes: VendorUpdate,
+    user_id: int = Depends(get_current_user_id),
+    session: Session = Depends(get_db),
+):
+    with vendor_resource_errors(session):
+        vendor = resource_vendor(session, user_id, vendor_id, STAFF_MANAGERS, lock=True)
+        for field, value in changes.model_dump(exclude_unset=True).items():
+            setattr(vendor, field, value)
+        return serialize_vendor(VendorRepository.update(session, vendor))

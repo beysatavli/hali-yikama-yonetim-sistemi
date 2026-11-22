@@ -227,6 +227,7 @@ def test_alternative_keeps_old_confirmation_and_requires_other_side(pg_sessions,
 
 
 @pytest.mark.parametrize("kind,stage", [("delivery", "ready_for_delivery"), ("return", "price_rejected")])
+@pytest.mark.parametrize("pg_sessions", [53], indirect=True)
 def test_real_sql_delivery_and_return_address_contract(pg_sessions, pg_booking, kind, stage):
     data = pg_booking
     slot_id = new_slot(pg_sessions, data, kind=kind)

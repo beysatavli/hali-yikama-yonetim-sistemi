@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.orm import Session
 
 from app.auth.vendor_access import has_vendor_role
@@ -11,7 +11,7 @@ from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
 from app.repositories.quote_repository import QuoteRepository
-from app.schemas.quote import QuoteCreate, QuoteDecisionCreate, QuoteItemCreate, QuoteSend
+from app.schemas.quote import QuoteCreate, QuoteDecisionCreate, QuoteItemCreate, QuoteSend, QuoteStainItemsCreate
 from app.services.quote_service import QuoteService
 
 
@@ -103,6 +103,36 @@ def add_quote_item(
     except Exception as error:
         session.rollback()
         raise translate_error(error)
+
+
+@router.delete("/{quote_id}/items/{item_id}")
+def remove_quote_item(
+    quote_id: int,
+    item_id: int,
+    user: dict = Depends(require_role("vendor")),
+    session: Session = Depends(get_db),
+):
+    try:
+        quote = QuoteService.remove_item(session, user["user_id"], quote_id, item_id)
+        return serialize_quote(session, quote)
+    except Exception as error:
+        session.rollback()
+        raise translate_error(error)
+
+
+@router.post("/{quote_id}/stain-treatment-items", status_code=201)
+def add_stain_treatment_items(
+    data: QuoteStainItemsCreate,
+    quote_id: int = Path(gt=0, le=2**63 - 1),
+    user: dict = Depends(require_role("vendor")),
+    session: Session = Depends(get_db),
+):
+    try:
+        quote = QuoteService.add_stain_treatment_items(session, user["user_id"], quote_id, data.inspection_id)
+        return serialize_quote(session, quote)
+    except Exception as error:
+        session.rollback()
+        raise translate_error(error) from error
 
 
 @router.patch("/{quote_id}/send")

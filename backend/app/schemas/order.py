@@ -1,10 +1,14 @@
+from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.enums.order_status import OrderStatus
+
 
 class OrderAddressCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     recipient_name: str = Field(min_length=2, max_length=100)
     recipient_phone: str = Field(min_length=1, max_length=20)
@@ -25,7 +29,7 @@ class OrderAddressCreate(BaseModel):
 
 
 class OrderItemCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     carpet_id: int = Field(gt=0)
     declared_name: str | None = Field(default=None, min_length=1, max_length=100)
@@ -52,3 +56,30 @@ class OrderCreate(BaseModel):
     pickup_address: OrderAddressCreate
     delivery_address: OrderAddressCreate
     items: list[OrderItemCreate] = Field(min_length=1)
+
+
+class OperationCarpetRead(BaseModel):
+    order_item_id: int
+    declared_name: str
+    tracking_code: UUID
+    qr_url: str
+    has_before_photo: bool
+    has_after_photo: bool
+
+
+class OrderOperationRead(BaseModel):
+    order_id: int
+    order_number: str
+    status: OrderStatus
+    updated_at: datetime
+    quote_accepted: bool
+    payment_verified: bool
+    allowed_next_statuses: list[OrderStatus]
+    carpets: list[OperationCarpetRead]
+
+
+class OperationQueueRead(BaseModel):
+    items: list[OrderOperationRead]
+    offset: int
+    limit: int
+    has_more: bool
