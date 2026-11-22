@@ -14,7 +14,7 @@ from app.scripts.seed_demo import require_demo_database, seed_demo
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 SQL_ROOT = Path(os.getenv("BACKEND_SQL_DIR", BACKEND_ROOT.parent / "database"))
 APP_SQL_ROOT = BACKEND_ROOT / "sql"
-SCHEMA_STEPS = 61
+SCHEMA_STEPS = 62
 
 
 def schema_files():
@@ -23,7 +23,7 @@ def schema_files():
     if [int(path.name[:2]) for path in files] != list(range(1, SCHEMA_STEPS + 1)):
         raise RuntimeError(
             f"Demo için sıralı 01–{SCHEMA_STEPS} SQL dosyaları gerekiyor. "
-            "Gamze'nin SQL 01–60 dizinini BACKEND_SQL_DIR ile belirtin. "
+            "Gamze'nin SQL 01–61 dizinini BACKEND_SQL_DIR ile belirtin. "
             "Kurulum adımları backend/README.md dosyasındadır."
         )
     return files

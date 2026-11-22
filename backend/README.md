@@ -1,8 +1,9 @@
 # Backend ve API
 
-`beyza` dalındaki backend, [Gamze'nin SQL 01–60 şemasını](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/19)
-kullanır. Uygulama içi sipariş bildirimlerini yazan SQL 61 kaynağı `backend/sql`
-dizinindedir. Ortak sürümde SQL 01–60 kökteki `database/` dizininde bulunabilir.
+`beyza` dalındaki backend, Gamze'nin kalite kontrol tablosunu da içeren SQL
+01–61 şemasını kullanır. Uygulama içi sipariş bildirimlerini yazan SQL 62
+kaynağı `backend/sql` dizinindedir. Ortak sürümde SQL 01–61 kökteki
+`database/` dizininde bulunabilir. [SQL PR #19](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/19)
 
 Bu dalda PostgreSQL testini çalıştırmak için SQL kaynağını ayrı bir geçici
 dizine çıkarın. Aşağıdaki yama, sabitlenen kaynak commit'inde SQL 51 kurulumunu
@@ -13,7 +14,7 @@ durduran fazla virgülü çıkarır.
 repo_dir=$(pwd)
 schema_copy=$(mktemp -d)
 git fetch origin gamze
-git archive 9fac697915dc9946d213cc0f86f9efad0de0c536 database | tar -x -C "$schema_copy"
+git archive 6d0ba6115d34acc6271c721ba6fdbaa712003c19 database | tar -x -C "$schema_copy"
 git -C "$schema_copy" apply --unidiff-zero "$repo_dir/backend/sql/gamze_51_payout_syntax.patch"
 export BACKEND_SQL_DIR="$schema_copy/database"
 ```

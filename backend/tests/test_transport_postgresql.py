@@ -2,8 +2,8 @@
 
 TEST_POSTGRES_ADMIN_URL ayarlanırsa benzersiz, geçici bir veritabanı oluşturur
 ve yalnızca o veritabanını sonunda kaldırır. Uygulamanın DATABASE_URL'sini kullanmaz.
-SQL 01–60, BACKEND_SQL_DIR ile seçilen kaynak dizinden veya ortak database
-dizininden okunur. Backend'e ait SQL 61'in kaynağı backend/sql dizinidir.
+SQL 01–61, BACKEND_SQL_DIR ile seçilen kaynak dizinden veya ortak database
+dizininden okunur. Backend'e ait SQL 62'nin kaynağı backend/sql dizinidir.
 """
 
 import os

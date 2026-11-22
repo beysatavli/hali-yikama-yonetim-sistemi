@@ -14,11 +14,19 @@ from app.services.transport_task_service import TransportTaskService
 from test_transport_postgresql import pg_logistics, pg_sessions, task_data  # noqa: F401
 
 
-@pytest.mark.parametrize(("pg_sessions", "old_step"), [(40, 40), (44, 44)], indirect=["pg_sessions"])
+@pytest.mark.parametrize(("pg_sessions", "old_step"), [(40, 40), (44, 44), (60, 60)], indirect=["pg_sessions"])
 def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, pg_logistics, monkeypatch, old_step):
     data = pg_logistics
-    old_files = bootstrap_demo.schema_files()[:old_step]
+    schema_files = bootstrap_demo.schema_files()
+    old_files = schema_files[:old_step]
     old_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in old_files}
+    if old_step == 60:
+        # Kalite tablosu eklenmeden önce uygulama bildirimi 61 numarasıyla kuruluyordu.
+        notification_sql = schema_files[-1].read_bytes()
+        engine = pg_sessions.kw["bind"]
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            connection.exec_driver_sql(notification_sql.decode("utf-8"))
+        old_hashes["61_order_customer_notifications.sql"] = hashlib.sha256(notification_sql).hexdigest()
     with pg_sessions() as session:
         task_id = TransportTaskService.create_task(session, data["owner"], task_data(data)).id
         before_users = session.execute(select(User.id, User.phone_number).order_by(User.id)).all()
@@ -39,8 +47,12 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
 
     with pg_sessions() as session:
         installed = dict(session.execute(text("SELECT filename, sha256 FROM demo_schema_state")).all())
-        assert len(installed) == bootstrap_demo.SCHEMA_STEPS
+        assert len(installed) == bootstrap_demo.SCHEMA_STEPS + (old_step == 60)
         assert {name: installed[name] for name in old_hashes} == old_hashes
+        assert session.scalar(text("SELECT to_regclass('public.quality_control_records')")) == "quality_control_records"
+        assert session.scalar(text(
+            "SELECT count(*) FROM pg_trigger WHERE tgname = 'orders_notify_customer'"
+        )) == 1
         assert session.execute(select(User.id, User.phone_number).order_by(User.id)).all() == before_users
         assert session.execute(select(Order.id, Order.status).order_by(Order.id)).all() == before_orders
         assert session.get(TransportTask, task_id).status == "assigned"
