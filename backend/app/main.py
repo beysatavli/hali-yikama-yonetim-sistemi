@@ -3,6 +3,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.routes.admin_audit_logs import router as admin_audit_logs_router
 from app.routes.admin_finance import router as admin_finance_router
 from app.routes.admin_orders import router as admin_orders_router
 from app.routes.admin_overview import router as admin_overview_router
@@ -67,6 +68,7 @@ app.add_middleware(
 )
 
 app.include_router(users_router)
+app.include_router(admin_audit_logs_router)
 app.include_router(admin_orders_router)
 app.include_router(admin_finance_router)
 app.include_router(admin_overview_router)

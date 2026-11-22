@@ -1,8 +1,11 @@
+from uuid import UUID
+
 from sqlalchemy.orm import Session
 from sqlalchemy import func, select
 
 from app.models.vendor import Vendor
 from app.repositories.vendor_repository import VendorRepository
+from app.services.admin_audit_service import record_admin_action
 
 
 class VendorService:
@@ -56,7 +59,8 @@ class VendorService:
 
     @staticmethod
     def review_application(
-        session: Session, vendor_id: int, reviewer_id: int, status: str, note: str | None
+        session: Session, vendor_id: int, reviewer_id: int, status: str, note: str | None,
+        *, request_id: UUID | None = None,
     ):
         vendor = session.scalar(select(Vendor).where(Vendor.id == vendor_id).with_for_update())
         if vendor is None or vendor.deleted_at is not None:
@@ -67,4 +71,9 @@ class VendorService:
         vendor.reviewed_at = func.now()
         vendor.reviewed_by = reviewer_id
         vendor.review_note = note
+        record_admin_action(
+            session, actor_id=reviewer_id, action_type="vendor_application_reviewed",
+            resource_type="vendor", resource_id=vendor.id, summary="Firma başvurusu incelendi.",
+            details={"previous_status": "pending", "status": status}, request_id=request_id,
+        )
         return VendorRepository.update(session, vendor)

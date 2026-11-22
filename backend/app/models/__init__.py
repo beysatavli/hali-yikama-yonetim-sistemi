@@ -1,4 +1,5 @@
 from app.models.address import Address
+from app.models.admin_audit_log import AdminAuditLog
 from app.models.appointment import Appointment
 from app.models.carpet import Carpet
 from app.models.carpet_inspection import CarpetInspection
@@ -30,6 +31,7 @@ from app.models.vendor_time_slot import VendorTimeSlot
 
 __all__ = [
     "Address",
+    "AdminAuditLog",
     "Appointment",
     "Carpet",
     "CarpetInspection",

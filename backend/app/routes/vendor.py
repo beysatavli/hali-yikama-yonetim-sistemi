@@ -14,6 +14,7 @@ from app.models.vendor import Vendor
 from app.repositories.vendor_repository import VendorRepository
 from app.schemas.vendor import VendorCreate, VendorMinimumOrderUpdate, VendorReview, VendorUpdate
 from app.schemas.vendor_discovery import VendorSearch
+from app.routes.audit_request import AuditRequestId
 from app.routes.vendor_resource_errors import vendor_resource_errors
 from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService
 from app.services.vendor_service import VendorService
@@ -164,13 +165,14 @@ def submit_vendor_application(
 def review_vendor_application(
     vendor_id: int,
     review: VendorReview,
+    request_id: AuditRequestId,
     reviewer_id: int = Depends(active_admin),
     session: Session = Depends(get_db),
 ):
     try:
         return serialize_vendor(
             VendorService.review_application(
-                session, vendor_id, reviewer_id, review.status, review.review_note
+                session, vendor_id, reviewer_id, review.status, review.review_note, request_id=request_id,
             )
         )
     except ValueError as error:

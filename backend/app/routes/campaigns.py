@@ -9,6 +9,7 @@ from app.auth.admin import active_admin
 from app.auth.dependencies import require_role
 from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.database import get_db
+from app.routes.audit_request import AuditRequestId
 from app.schemas.campaign import (
     AdminCampaignCreate, CampaignPreviewRead, CampaignPreviewRequest, CampaignRead, CampaignRedemptionRead,
     CampaignStatusUpdate, CampaignWrite, PublicCampaignRead,
@@ -93,21 +94,29 @@ def admin_campaigns(_: Admin, session: Db, response: Response, offset: Offset = 
 
 
 @router.post("/admin/campaigns", response_model=CampaignRead, status_code=201)
-def create_admin_campaign(body: AdminCampaignCreate, actor: Admin, session: Db):
+def create_admin_campaign(body: AdminCampaignCreate, actor: Admin, session: Db, request_id: AuditRequestId):
     with campaign_errors(session):
-        return campaign_service.create_campaign(session, actor, body.vendor_id, body, platform_admin=True)
+        return campaign_service.create_campaign(
+            session, actor, body.vendor_id, body, platform_admin=True, request_id=request_id,
+        )
 
 
 @router.put("/admin/campaigns/{campaign_id}", response_model=CampaignRead)
-def edit_admin_campaign(campaign_id: ResourceId, body: CampaignWrite, _: Admin, session: Db):
+def edit_admin_campaign(
+    campaign_id: ResourceId, body: CampaignWrite, admin_id: Admin, session: Db, request_id: AuditRequestId,
+):
     with campaign_errors(session):
-        return campaign_service.edit_campaign(session, campaign_id, None, body)
+        return campaign_service.edit_campaign(session, campaign_id, None, body, admin_id=admin_id, request_id=request_id)
 
 
 @router.patch("/admin/campaigns/{campaign_id}/status", response_model=CampaignRead)
-def update_admin_campaign_status(campaign_id: ResourceId, body: CampaignStatusUpdate, _: Admin, session: Db):
+def update_admin_campaign_status(
+    campaign_id: ResourceId, body: CampaignStatusUpdate, admin_id: Admin, session: Db, request_id: AuditRequestId,
+):
     with campaign_errors(session):
-        return campaign_service.change_campaign_status(session, campaign_id, None, body.status)
+        return campaign_service.change_campaign_status(
+            session, campaign_id, None, body.status, admin_id=admin_id, request_id=request_id,
+        )
 
 
 @router.post("/orders/{order_id}/campaign-preview", response_model=CampaignPreviewRead)

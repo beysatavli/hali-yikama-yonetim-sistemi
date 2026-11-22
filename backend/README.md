@@ -118,3 +118,19 @@ ile mevcut sürümü döndürür. Liste isteklerinde `status`, `limit` ve `offse
 kullanılabilir. Yönetici listesinde `vendor_id` de kullanılabilir. Karar gövdesi
 `status` olarak `approved` veya `rejected` alır. Ret için `review_note`
 zorunludur. Yeni yüklemede eski sürümler ve kararları geçmişte tutulur.
+
+## Yönetici işlem geçmişi
+
+SQL 66 kurulduğunda aktif platform yöneticileri
+`GET /api/admin/audit-logs` ile işlem geçmişini, `GET /api/admin/audit-logs/{log_id}`
+ile tek bir kaydı okuyabilir. Liste en yeni kayıttan başlar ve
+`actor_user_id`, `action_type`, `resource_type`, `resource_id`, `request_id`,
+`occurred_from`, `occurred_before`, `offset` ve `limit` ile filtrelenebilir.
+Zaman filtreleri saat dilimi içermelidir. Alt sınır dahildir ve üst sınır hariçtir.
+
+Firma başvurusu ve evrak kararları, şikâyet durum değişiklikleri ve platform
+yöneticisinin kampanya oluşturma, düzenleme ve durum değişiklikleri kayıt
+oluşturur. API, başarılı değişiklik yanıtındaki `X-Request-ID` ile kaydı
+eşleştirir. Kayıt iş değişikliğiyle aynı veritabanı işlemi içinde yazılır.
+Önceki işlemler geriye dönük kaydedilmez. Karar, şikâyet ve kampanya metinleri
+yerine işlem ve durum bilgileri kaydedilir.

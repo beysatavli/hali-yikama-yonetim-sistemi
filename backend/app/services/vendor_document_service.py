@@ -1,4 +1,5 @@
 import re
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,6 +10,7 @@ from app.models.evidence import MediaFile
 from app.models.vendor import Vendor
 from app.models.vendor_document import VendorDocument
 from app.schemas.vendor_document import DocumentPage, DocumentRead, DocumentReview, DocumentStatus, DocumentSubmission
+from app.services.admin_audit_service import record_admin_action
 from app.services.vendor_document_storage import VendorDocumentStorage, validate_document
 
 
@@ -110,7 +112,9 @@ def upload_document(
     return result, True
 
 
-def review_document(session: Session, reviewer_id: int, document_id: int, data: DocumentReview) -> DocumentRead:
+def review_document(
+    session: Session, reviewer_id: int, document_id: int, data: DocumentReview, *, request_id: UUID | None = None,
+) -> DocumentRead:
     document = get_document(session, document_id, lock=True)
     if document.status != "pending":
         if (document.status, document.reviewed_by, document.review_note) == (
@@ -121,6 +125,12 @@ def review_document(session: Session, reviewer_id: int, document_id: int, data: 
     document.status = data.status
     document.reviewed_by = reviewer_id
     document.review_note = data.review_note
+    record_admin_action(
+        session, actor_id=reviewer_id, action_type="vendor_document_reviewed",
+        resource_type="vendor_document", resource_id=document.id, summary="Firma evrakı incelendi.",
+        details={"vendor_id": document.vendor_id, "previous_status": "pending", "status": data.status},
+        request_id=request_id,
+    )
     session.flush()
     session.refresh(document)
     result = DocumentRead.model_validate(document)

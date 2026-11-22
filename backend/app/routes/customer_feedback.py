@@ -11,10 +11,12 @@ from app.database import get_db
 from app.enums.order_status import OrderStatus
 from app.models.customer_feedback import CustomerComplaint, UserNotification, VendorReview
 from app.models.vendor import Vendor
+from app.routes.audit_request import AuditRequestId
 from app.schemas.customer_feedback import (
     ComplaintCreate, ComplaintRead, ComplaintStatus, ComplaintUpdate, FeedbackPage,
     NotificationRead, PublicReviewRead, ReviewCreate, ReviewRead,
 )
+from app.services.admin_audit_service import record_admin_action
 from app.services.order_policy_service import customer_order
 
 
@@ -111,7 +113,9 @@ def admin_complaints(response: Response, db: Db, status: ComplaintStatus | None 
 
 
 @router.patch("/admin/complaints/{complaint_id}", response_model=ComplaintRead)
-def update_complaint(complaint_id: ResourceId, body: ComplaintUpdate, admin: AdminId, db: Db):
+def update_complaint(
+    complaint_id: ResourceId, body: ComplaintUpdate, admin: AdminId, db: Db, request_id: AuditRequestId,
+):
     complaint = db.get(CustomerComplaint, complaint_id, with_for_update=True)
     if complaint is None:
         raise HTTPException(404, detail="Şikâyet bulunamadı.")
@@ -119,10 +123,16 @@ def update_complaint(complaint_id: ResourceId, body: ComplaintUpdate, admin: Adm
         return complaint
     if complaint.status in {"resolved", "rejected"}:
         raise HTTPException(409, detail="Şikâyet daha önce sonuçlandırılmış.")
+    previous_status = complaint.status
     complaint.status = body.status
     complaint.resolution = body.resolution
     if body.status in {"resolved", "rejected"}:
         complaint.resolved_by = admin
+    record_admin_action(
+        db, actor_id=admin, action_type="complaint_status_changed", resource_type="customer_complaint",
+        resource_id=complaint.id, summary="Şikâyet durumu güncellendi.",
+        details={"previous_status": previous_status, "status": body.status}, request_id=request_id,
+    )
     db.add(UserNotification(
         user_id=complaint.customer_id, order_id=complaint.order_id, notification_type="complaint",
         title="Şikâyet durumu güncellendi", message="Güncel durumu siparişin şikâyetleri bölümünden inceleyebilirsiniz.",

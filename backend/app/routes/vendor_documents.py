@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.auth.admin import active_admin
 from app.auth.dependencies import require_role, security
 from app.database import get_db
+from app.routes.audit_request import AuditRequestId
 from app.routes.private_uploads import PRIVATE_HEADERS, bounded_multipart
 from app.schemas.vendor_document import DocumentPage, DocumentRead, DocumentReview, DocumentStatus, DocumentSubmission, DocumentType
 from app.services.photo_storage import PhotoUploadError
@@ -151,9 +152,11 @@ def download_admin_vendor_document(document_id: int, admin_id: AdminActor, sessi
 
 
 @router.patch("/admin/vendor-documents/{document_id}/review", response_model=DocumentRead)
-def review_admin_vendor_document(document_id: int, data: DocumentReview, admin_id: AdminActor, session: Database):
+def review_admin_vendor_document(
+    document_id: int, data: DocumentReview, admin_id: AdminActor, session: Database, request_id: AuditRequestId,
+):
     with document_errors():
         try:
-            return review_document(session, admin_id, document_id, data)
+            return review_document(session, admin_id, document_id, data, request_id=request_id)
         except ValueError as error:
             raise HTTPException(409, detail=str(error)) from error

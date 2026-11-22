@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
+from uuid import UUID
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -12,6 +13,7 @@ from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
 from app.schemas.campaign import CampaignPreviewRead, CampaignPreviewRequest, CampaignWrite
+from app.services.admin_audit_service import record_admin_action
 from app.services.order_policy_service import customer_order
 from app.services.vendor_discovery_service import MAX_MONEY
 
@@ -43,33 +45,55 @@ def _get_managed_campaign(session: Session, campaign_id: int, vendor_id: int | N
     return campaign
 
 
-def create_campaign(session: Session, actor_id: int, vendor_id: int | None,
-                    data: CampaignWrite, *, platform_admin: bool = False) -> Campaign:
+def create_campaign(
+    session: Session, actor_id: int, vendor_id: int | None, data: CampaignWrite,
+    *, platform_admin: bool = False, request_id: UUID | None = None,
+) -> Campaign:
     if vendor_id is not None:
         require_approved_vendor(session, vendor_id)
     if data.campaign_type == "featured_vendor" and (not platform_admin or vendor_id is None):
         raise PermissionError("Firma öne çıkarma kampanyası yönetici ve onaylı firma gerektirir.")
     campaign = Campaign(vendor_id=vendor_id, created_by=actor_id, **data.model_dump(exclude={"vendor_id"}))
     session.add(campaign)
+    if platform_admin:
+        session.flush()
+        record_admin_action(
+            session, actor_id=actor_id, action_type="campaign_created", resource_type="campaign",
+            resource_id=campaign.id, summary="Kampanya oluşturuldu.",
+            details={"vendor_id": vendor_id, "campaign_type": campaign.campaign_type}, request_id=request_id,
+        )
     session.commit()
     session.refresh(campaign)
     return campaign
 
 
-def edit_campaign(session: Session, campaign_id: int, vendor_id: int | None, data: CampaignWrite) -> Campaign:
+def edit_campaign(
+    session: Session, campaign_id: int, vendor_id: int | None, data: CampaignWrite,
+    *, admin_id: int | None = None, request_id: UUID | None = None,
+) -> Campaign:
     campaign = _get_managed_campaign(session, campaign_id, vendor_id)
     if campaign.status != "draft":
         raise ValueError("Kampanya koşulları yalnızca taslak aşamasında düzenlenebilir.")
     if data.campaign_type == "featured_vendor" and (vendor_id is not None or campaign.vendor_id is None):
         raise PermissionError("Firma öne çıkarma kampanyası yönetici ve onaylı firma gerektirir.")
-    for field, value in data.model_dump().items():
+    changes = {field: value for field, value in data.model_dump().items() if getattr(campaign, field) != value}
+    for field, value in changes.items():
         setattr(campaign, field, value)
+    if admin_id is not None and changes:
+        record_admin_action(
+            session, actor_id=admin_id, action_type="campaign_updated", resource_type="campaign",
+            resource_id=campaign.id, summary="Kampanya düzenlendi.",
+            details={"vendor_id": campaign.vendor_id, "changed_fields": sorted(changes)}, request_id=request_id,
+        )
     session.commit()
     session.refresh(campaign)
     return campaign
 
 
-def change_campaign_status(session: Session, campaign_id: int, vendor_id: int | None, status: str) -> Campaign:
+def change_campaign_status(
+    session: Session, campaign_id: int, vendor_id: int | None, status: str,
+    *, admin_id: int | None = None, request_id: UUID | None = None,
+) -> Campaign:
     campaign = _get_managed_campaign(session, campaign_id, vendor_id)
     if campaign.status == status:
         return campaign
@@ -80,7 +104,15 @@ def change_campaign_status(session: Session, campaign_id: int, vendor_id: int | 
             require_approved_vendor(session, campaign.vendor_id)
         if campaign.ends_at <= datetime.now(timezone.utc):
             raise ValueError("Süresi dolmuş kampanya etkinleştirilemez.")
+    previous_status = campaign.status
     campaign.status = status
+    if admin_id is not None:
+        record_admin_action(
+            session, actor_id=admin_id, action_type="campaign_status_changed", resource_type="campaign",
+            resource_id=campaign.id, summary="Kampanya durumu güncellendi.",
+            details={"vendor_id": campaign.vendor_id, "previous_status": previous_status, "status": status},
+            request_id=request_id,
+        )
     session.commit()
     session.refresh(campaign)
     return campaign
