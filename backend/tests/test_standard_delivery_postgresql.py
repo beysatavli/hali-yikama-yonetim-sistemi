@@ -1,23 +1,34 @@
+from datetime import timedelta
+from hashlib import sha256
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
+from app.auth import delivery_qr
+from app.models.delivery_confirmation import DeliveryConfirmation
 from app.models.order_address import OrderAddress
+from app.models.role import Role
 from app.models.user import User
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from test_appointments_postgresql import new_slot, pg_booking, pg_client  # noqa: F401
 from test_facility_quotes_postgresql import checked, facility  # noqa: F401
-from test_payments_postgresql import apply, begin, bind, decide_quote, provider_result
+from test_payments_postgresql import apply, begin, bind, decide_quote, in_parallel, provider_result
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
 
 
-def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(facility, pg_client, pg_sessions):
+def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(
+    facility, pg_client, pg_sessions, monkeypatch,
+):
     data, client = facility, pg_client
     customer = headers(data["customer"], "customer")
     owner = headers(data["owner"], "vendor_owner")
     courier = headers(data["courier"], "courier")
     order_path = f"/api/orders/{data['order']}"
+    first_item_qr = f"/api/order-items/{data['items'][0]}/delivery-qr"
+    second_item_qr = f"/api/order-items/{data['items'][1]}/delivery-qr"
 
     def order_status():
         return checked(client.get(order_path, headers=customer))["status"]
@@ -33,6 +44,7 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(faci
             address_line="Kurgusal normal teslimat adresi",
         ))
         other = User(full_name="Atanmamış kurye", phone_number=uuid4().hex[:20], password_hash="unused")
+        other.roles.append(session.scalar(select(Role).where(Role.code == "customer")))
         session.add(other)
         session.flush()
         staff = VendorStaff(vendor_id=data["vendor"], user_id=other.id)
@@ -40,6 +52,7 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(faci
         session.flush()
         session.add(VendorStaffRole(staff_id=staff.id, role_code="courier", assigned_by=data["owner"]))
         other_courier = headers(other.id, "courier")
+        other_customer = headers(other.id, "customer")
         session.commit()
 
     decide_quote(client, data)
@@ -69,6 +82,7 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(faci
         return client.patch(path + "/status", headers=actor, json={"status": status})
 
     first_task = assign()
+    assert client.post(first_item_qr, headers=customer).status_code == 409
     assert not checked(client.get(first_task + "/context", headers=owner))["can_record_delivery"]
     context = checked(client.get(first_task + "/context", headers=courier))
     assert context["can_record_delivery"] and not context["can_record_return"]
@@ -78,6 +92,7 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(faci
     assert change_task(first_task, owner, "in_progress").status_code == 403
     checked(change_task(first_task, courier, "in_progress"))
     assert order_status() == "out_for_delivery"
+    old_qr = checked(client.post(first_item_qr, headers=customer))["qr_payload"]
     assert client.patch(appointment_path + "/status", headers=customer, json={"status": "cancelled"}).status_code == 409
 
     checked(change_task(first_task, owner, "cancelled"))
@@ -86,10 +101,55 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(faci
 
     second_task = assign()
     checked(change_task(second_task, courier, "in_progress"))
+    confirmation_path = second_task + "/delivery-confirmations"
+    assert client.post(first_item_qr, headers=headers(data["owner"], "customer")).status_code == 403
+    assert client.post(first_item_qr, headers=other_customer).status_code == 404
+    assert client.get(confirmation_path, headers=other_courier).status_code == 404
+    assert checked(client.get(confirmation_path, headers=customer)) == []
+    assert client.post(confirmation_path, headers=courier, json={"qr_payload": old_qr}).status_code == 409
+    assert client.post(first_task + "/delivery-confirmations", headers=courier,
+                       json={"qr_payload": old_qr}).status_code == 409
+
+    with monkeypatch.context() as expired:
+        expired.setattr(delivery_qr, "QR_LIFETIME", timedelta(minutes=-1))
+        expired_payload = checked(client.post(first_item_qr, headers=customer))["qr_payload"]
+    assert client.post(confirmation_path, headers=courier, json={"qr_payload": expired_payload}).status_code == 409
+    access_token = customer["Authorization"].split(" ", 1)[1]
+    assert client.post(confirmation_path, headers=courier, json={
+        "qr_payload": delivery_qr.QR_PREFIX + access_token,
+    }).status_code == 409
+
+    qr_response = client.post(first_item_qr, headers=customer)
+    qr = checked(qr_response)
+    assert qr_response.headers["Cache-Control"] == "private, no-store"
+    assert qr["transport_task_id"] == int(second_task.rsplit("/", 1)[1])
+    assert qr["order_item_id"] == data["items"][0] and qr["expires_at"]
+    unauthenticated = {"Authorization": "Bearer " + qr["qr_payload"].removeprefix(delivery_qr.QR_PREFIX)}
+    assert client.get("/api/users/me", headers=unauthenticated).status_code == 401
+    body = {"qr_payload": qr["qr_payload"]}
+    alternate_qr = checked(client.post(first_item_qr, headers=customer))["qr_payload"]
+    remaining_qr = checked(client.post(second_item_qr, headers=customer))["qr_payload"]
+    assert client.post(confirmation_path, headers=owner, json=body).status_code == 403
+    assert client.post(confirmation_path, headers=other_courier, json=body).status_code == 404
+
+    replies = in_parallel(lambda: client.post(confirmation_path, headers=courier, json=body))
+    assert sorted(response.status_code for response in replies) == [200, 201]
+    record = replies[0].json()
+    assert replies[1].json() == record
+    assert record["delivery_type"] == "delivery" and record["confirmation_method"] == "qr"
+    assert record["order_item_id"] == data["items"][0]
+    assert "proof_reference" not in record and "qr_payload" not in record
+    assert client.post(confirmation_path, headers=courier, json={"qr_payload": alternate_qr}).status_code == 409
+    assert client.post(first_item_qr, headers=customer).status_code == 409
+    for reader in (customer, owner, courier):
+        assert checked(client.get(confirmation_path, headers=reader)) == [record]
     assert client.put(order_path + "/receipt", headers=customer).status_code == 409
     assert change_task(second_task, owner, "completed").status_code == 403
     assert change_task(second_task, other_courier, "completed").status_code == 404
     checked(change_task(second_task, courier, "completed"))
+    assert client.post(confirmation_path, headers=courier, json={"qr_payload": remaining_qr}).status_code == 409
+    assert checked(client.post(confirmation_path, headers=courier, json=body)) == record
+    assert client.post(second_item_qr, headers=customer).status_code == 409
     assert change_task(second_task, courier, "completed").status_code == 409
     assert checked(client.get(appointment_path, headers=customer))["status"] == "completed"
     for actor in (owner, courier):
@@ -116,3 +176,9 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(faci
         assert session.scalar(text(
             "SELECT count(*) FROM order_status_history WHERE order_id = :order_id AND new_status = 'delivered'"
         ), {"order_id": data["order"]}) == 1
+        evidence = session.get(DeliveryConfirmation, record["id"])
+        assert evidence.recipient_user_id == data["customer"]
+        assert evidence.proof_reference == "sha256:" + sha256(qr["qr_payload"].encode()).hexdigest()
+        with pytest.raises(DBAPIError, match="Teslimat doğrulama kaydı değiştirilemez"):
+            session.execute(text("DELETE FROM delivery_confirmations WHERE id = :id"), {"id": evidence.id})
+        session.rollback()

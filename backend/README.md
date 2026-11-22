@@ -56,3 +56,19 @@ kullanıcı ve kayıt zamanı sistemden alınır.
 firmanın yetkili personeline yeni kayıttan eskiye kontrol geçmişini verir.
 Her deneme ayrı kayıt oluşturur. Yeniden işlemden sonraki kontrol önceki
 sonucu korur. Sipariş aşamalarını mevcut sipariş durum API'si yönetir.
+
+## Halı bazında teslim kanıtı
+
+1. Sipariş sahibi `POST /api/order-items/{order_item_id}/delivery-qr` ile
+   aktif teslim veya geri teslim görevi için 5 dakika geçerli bir QR üretir.
+   Yanıtta `transport_task_id`, `qr_payload` ve `expires_at` bulunur.
+2. Atanmış aktif kurye `POST /api/transport-tasks/{task_id}/delivery-confirmations`
+   isteğinde okuduğu `qr_payload` değerini gönderir. API imzayı, süreyi, görevi,
+   müşteriyi ve halıyı doğrular. SQL 62 her görev ve halı için bir kanıt saklar.
+   Süresi içinde aynı kodla tekrar istek mevcut kaydı `200` ile döndürür.
+3. Sipariş sahibi veya göreve erişebilen firma yetkilisi
+   `GET /api/transport-tasks/{task_id}/delivery-confirmations` üzerinden kanıtı
+   okuyabilir. Veritabanında taranan kodun özeti saklanır.
+
+Teslim veya geri teslim sonrası sipariş kapanışı mevcut müşteri onayıyla
+gerçekleşir.
