@@ -14,7 +14,7 @@ from app.scripts.seed_demo import require_demo_database, seed_demo
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 SQL_ROOT = Path(os.getenv("BACKEND_SQL_DIR", BACKEND_ROOT.parent / "database"))
 APP_SQL_ROOT = BACKEND_ROOT / "sql"
-MINIMUM_UPSTREAM_SQL_STEPS = 62
+MINIMUM_UPSTREAM_SQL_STEPS = 67
 NOTIFICATIONS_SQL = APP_SQL_ROOT / "order_customer_notifications.sql"
 
 

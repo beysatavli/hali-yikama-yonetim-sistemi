@@ -1,0 +1,178 @@
+from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.auth.appointment_access import require_approved_vendor
+from app.enums.order_status import OrderStatus
+from app.models.campaign import Campaign, CampaignRedemption
+from app.models.order import Order
+from app.models.quote import Quote
+from app.models.quote_decision import QuoteDecision
+from app.models.quote_item import QuoteItem
+from app.schemas.campaign import CampaignPreviewRead, CampaignPreviewRequest, CampaignWrite
+from app.services.order_policy_service import customer_order
+from app.services.vendor_discovery_service import MAX_MONEY
+
+
+TRANSITIONS = {"draft": {"active", "ended"}, "active": {"paused", "ended"},
+               "paused": {"active", "ended"}, "ended": set()}
+ESTIMATE_STAGES = {
+    OrderStatus.PENDING, OrderStatus.PICKUP_SCHEDULED, OrderStatus.PICKED_UP,
+    OrderStatus.AT_FACILITY, OrderStatus.UNDER_INSPECTION,
+}
+
+
+def _managed_campaigns(vendor_id: int | None):
+    statement = select(Campaign)
+    if vendor_id is not None:
+        statement = statement.where(Campaign.vendor_id == vendor_id, Campaign.campaign_type == "discount")
+    return statement
+
+
+def list_managed_campaigns(session: Session, vendor_id: int | None, *, offset: int, limit: int) -> list[Campaign]:
+    return list(session.scalars(_managed_campaigns(vendor_id)
+                               .order_by(Campaign.created_at.desc(), Campaign.id.desc()).offset(offset).limit(limit)))
+
+
+def _get_managed_campaign(session: Session, campaign_id: int, vendor_id: int | None) -> Campaign:
+    campaign = session.scalar(_managed_campaigns(vendor_id).where(Campaign.id == campaign_id).with_for_update())
+    if campaign is None:
+        raise LookupError("Kampanya bulunamadı.")
+    return campaign
+
+
+def create_campaign(session: Session, actor_id: int, vendor_id: int | None,
+                    data: CampaignWrite, *, platform_admin: bool = False) -> Campaign:
+    if vendor_id is not None:
+        require_approved_vendor(session, vendor_id)
+    if data.campaign_type == "featured_vendor" and (not platform_admin or vendor_id is None):
+        raise PermissionError("Firma öne çıkarma kampanyası yönetici ve onaylı firma gerektirir.")
+    campaign = Campaign(vendor_id=vendor_id, created_by=actor_id, **data.model_dump(exclude={"vendor_id"}))
+    session.add(campaign)
+    session.commit()
+    session.refresh(campaign)
+    return campaign
+
+
+def edit_campaign(session: Session, campaign_id: int, vendor_id: int | None, data: CampaignWrite) -> Campaign:
+    campaign = _get_managed_campaign(session, campaign_id, vendor_id)
+    if campaign.status != "draft":
+        raise ValueError("Kampanya koşulları yalnızca taslak aşamasında düzenlenebilir.")
+    if data.campaign_type == "featured_vendor" and (vendor_id is not None or campaign.vendor_id is None):
+        raise PermissionError("Firma öne çıkarma kampanyası yönetici ve onaylı firma gerektirir.")
+    for field, value in data.model_dump().items():
+        setattr(campaign, field, value)
+    session.commit()
+    session.refresh(campaign)
+    return campaign
+
+
+def change_campaign_status(session: Session, campaign_id: int, vendor_id: int | None, status: str) -> Campaign:
+    campaign = _get_managed_campaign(session, campaign_id, vendor_id)
+    if campaign.status == status:
+        return campaign
+    if status not in TRANSITIONS[campaign.status]:
+        raise ValueError("Bu kampanya durum geçişine izin verilmiyor.")
+    if status == "active":
+        if campaign.vendor_id is not None:
+            require_approved_vendor(session, campaign.vendor_id)
+        if campaign.ends_at <= datetime.now(timezone.utc):
+            raise ValueError("Süresi dolmuş kampanya etkinleştirilemez.")
+    campaign.status = status
+    session.commit()
+    session.refresh(campaign)
+    return campaign
+
+
+def _visible_campaigns(vendor_id: int):
+    now = datetime.now(timezone.utc)
+    return select(Campaign).where(
+        or_(Campaign.vendor_id == vendor_id, Campaign.vendor_id.is_(None)),
+        Campaign.status == "active", Campaign.starts_at <= now, Campaign.ends_at > now,
+    )
+
+
+def list_public_campaigns(session: Session, vendor_id: int, *, offset: int, limit: int) -> list[Campaign]:
+    require_approved_vendor(session, vendor_id)
+    return list(session.scalars(_visible_campaigns(vendor_id).where(Campaign.campaign_code.is_(None))
+                               .order_by(Campaign.starts_at.desc(), Campaign.id.desc()).offset(offset).limit(limit)))
+
+
+def _quote_amount(session: Session, order: Order) -> tuple[Quote, Decimal]:
+    if order.status == OrderStatus.AWAITING_PAYMENT:
+        accepted = session.execute(
+            select(Quote, QuoteDecision.total_amount)
+            .join(QuoteDecision, QuoteDecision.quote_id == Quote.id)
+            .where(Quote.order_id == order.id, Quote.quote_type == "final", Quote.status == "sent",
+                   QuoteDecision.order_id == order.id, QuoteDecision.customer_id == order.customer_id,
+                   QuoteDecision.decision == "accepted")
+            .order_by(Quote.version_number.desc()).limit(1)
+        ).first()
+        if accepted is None:
+            raise ValueError("Kabul edilmiş kesin teklif bulunamadı.")
+        return accepted[0], accepted[1]
+
+    if order.status == OrderStatus.AWAITING_PRICE_APPROVAL:
+        quote_type = "final"
+    elif order.status in ESTIMATE_STAGES:
+        quote_type = "estimate"
+    else:
+        raise ValueError("Sipariş bu aşamada kampanya önizlemesine uygun değil.")
+
+    total = select(func.sum(QuoteItem.line_total)).where(QuoteItem.quote_id == Quote.id).correlate(Quote)
+    row = session.execute(select(Quote, total.scalar_subquery()).where(
+        Quote.order_id == order.id, Quote.quote_type == quote_type, Quote.status == "sent",
+    ).order_by(Quote.version_number.desc()).limit(1)).first()
+    if row is None or row[1] is None:
+        raise ValueError("Önizleme için sunucu tarafından gönderilmiş teklif bulunamadı.")
+    quote, amount = row
+    if quote.expires_at is not None and quote.expires_at <= datetime.now(timezone.utc):
+        raise ValueError("Teklifin süresi doldu; güncel teklifi bekleyin.")
+    return quote, amount
+
+
+def preview_campaign(session: Session, order_id: int, customer_id: int,
+                     choice: CampaignPreviewRequest) -> CampaignPreviewRead:
+    order = customer_order(session, order_id, customer_id)
+    require_approved_vendor(session, order.vendor_id)
+    statement = _visible_campaigns(order.vendor_id).where(Campaign.campaign_type == "discount")
+    if choice.campaign_id is not None:
+        statement = statement.where(Campaign.id == choice.campaign_id, Campaign.campaign_code.is_(None))
+    else:
+        statement = statement.where(Campaign.campaign_code == choice.campaign_code)
+    campaign = session.scalar(statement)
+    if campaign is None:
+        raise LookupError("Kullanılabilir indirim kampanyası bulunamadı.")
+    if session.scalar(select(CampaignRedemption.id).where(CampaignRedemption.order_id == order.id)) is not None:
+        raise ValueError("Bu sipariş için kampanya kullanım kaydı zaten var.")
+    if campaign.maximum_redemptions is not None:
+        used = session.scalar(select(func.count()).select_from(CampaignRedemption).where(
+            CampaignRedemption.campaign_id == campaign.id, CampaignRedemption.status.in_(("reserved", "applied")),
+        ))
+        if used >= campaign.maximum_redemptions:
+            raise ValueError("Kampanyanın kullanım limiti dolmuştur.")
+    quote, base = _quote_amount(session, order)
+    if not base.is_finite() or base <= 0 or base < campaign.minimum_order_amount:
+        raise ValueError("Teklif tutarı kampanyanın asgari tutar koşulunu karşılamıyor.")
+
+    discount = campaign.discount_value
+    if campaign.discount_type == "percentage":
+        discount = base * discount / 100
+        if campaign.maximum_discount_amount is not None:
+            discount = min(discount, campaign.maximum_discount_amount)
+    discount = min(discount, base).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if not 0 < discount <= MAX_MONEY:
+        raise ValueError("İndirim tutarı desteklenen para sınırlarının dışında.")
+    return CampaignPreviewRead(
+        order_id=order.id, campaign_id=campaign.id, quote_id=quote.id, quote_type=quote.quote_type, currency=quote.currency,
+        base_amount=base, discount_amount=discount, projected_total_amount=base - discount,
+    )
+
+
+def get_redemption(session: Session, order_id: int, customer_id: int) -> CampaignRedemption | None:
+    order = customer_order(session, order_id, customer_id)
+    return session.scalar(select(CampaignRedemption).where(
+        CampaignRedemption.order_id == order.id, CampaignRedemption.customer_id == customer_id,
+    ))

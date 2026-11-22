@@ -1,10 +1,9 @@
 # Backend ve API
 
-`beyza` dalındaki backend, Gamze'nin kalite ve teslim kanıtı tablolarını içeren
-SQL 01–62 şemasını kullanır. `backend/sql/order_customer_notifications.sql`
+`beyza` dalındaki backend, Gamze'nin kampanya kullanım tablosunu da içeren
+SQL 01–67 şemasını kullanır. `backend/sql/order_customer_notifications.sql`
 uygulama içi sipariş bildirimleri için bu şemanın ardından çalışır. Ortak sürümde
-SQL 01–62 kökteki
-`database/` dizininde bulunabilir. [SQL PR #19](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/19)
+SQL dosyaları kökteki `database/` dizininde bulunabilir. [SQL PR #19](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/19)
 
 Bu dalda PostgreSQL testini çalıştırmak için SQL kaynağını ayrı bir geçici
 dizine çıkarın. Aşağıdaki yama, sabitlenen kaynak commit'inde SQL 51 kurulumunu
@@ -15,7 +14,7 @@ durduran fazla virgülü çıkarır.
 repo_dir=$(pwd)
 schema_copy=$(mktemp -d)
 git fetch origin gamze
-git archive 4f2bfcad8f2497e31ce40a97cc01ae9f6ed9d4fd database | tar -x -C "$schema_copy"
+git archive 2df363bd7d37c784a9732d71d1adedda709cd71d database | tar -x -C "$schema_copy"
 git -C "$schema_copy" apply --unidiff-zero "$repo_dir/backend/sql/gamze_51_payout_syntax.patch"
 export BACKEND_SQL_DIR="$schema_copy/database"
 ```
@@ -72,3 +71,21 @@ sonucu korur. Sipariş aşamalarını mevcut sipariş durum API'si yönetir.
 
 Teslim veya geri teslim sonrası sipariş kapanışı mevcut müşteri onayıyla
 gerçekleşir.
+
+## Kampanyalar ve indirim önizlemesi
+
+Firma sahibi ve yöneticisi `/api/vendors/{vendor_id}/campaigns` üzerinden
+kendi indirim kampanyalarını yönetir. Aktif platform yöneticisi
+`/api/admin/campaigns` üzerinden platform veya firma kampanyaları oluşturabilir,
+onaylı firmaları öne çıkarabilir. Taslak `PUT /{campaign_id}` ile düzenlenir.
+Yayınlama, duraklatma ve bitirme işlemleri `PATCH /{campaign_id}/status` üzerinden
+yapılır. Kodsuz ve geçerli kampanyalar `GET /api/vendors/{vendor_id}/campaigns/active`
+ile listelenir.
+
+Sipariş sahibi `POST /api/orders/{order_id}/campaign-preview` isteğinde
+`campaign_code` veya kodsuz kampanya için `campaign_id` gönderir. Sunucu
+kayıtlı teklif tutarını, asgari koşulu, indirim üst sınırını ve SQL 67 kullanım
+limitini kontrol eder. Yanıt kuruş hassasiyetinde bilgilendirme amaçlı bir
+`projected_total_amount` verir. Mevcut kullanım kaydı
+`GET /api/orders/{order_id}/campaign-redemption` ile okunur.
+Kampanyanın kesin teklif ve ödeme tutarına uygulanması ortak entegrasyon adımıdır.

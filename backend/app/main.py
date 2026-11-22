@@ -22,6 +22,7 @@ from app.routes.extra_services import router as extra_services_router
 from app.routes.orders import router as orders_router
 from app.routes.order_policy import router as order_policy_router
 from app.routes.customer_feedback import router as customer_feedback_router
+from app.routes.campaigns import router as campaigns_router
 from app.routes.quotes import router as quotes_router
 from app.routes.inspections import router as inspections_router
 from app.routes.quality_control import router as quality_control_router
@@ -83,6 +84,7 @@ app.include_router(extra_services_router)
 app.include_router(orders_router)
 app.include_router(order_policy_router)
 app.include_router(customer_feedback_router)
+app.include_router(campaigns_router)
 app.include_router(quotes_router)
 app.include_router(inspections_router)
 app.include_router(quality_control_router)
