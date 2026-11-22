@@ -72,8 +72,6 @@ CREATE TABLE IF NOT EXISTS public.order_status_history (
             )
         ),
 
-    CONSTRAINT order_status_history_initial_status_check
-        CHECK (old_status IS NOT NULL OR new_status = 'pending'),
 
     CONSTRAINT order_status_history_changed_status_check
         CHECK (old_status IS NULL OR old_status <> new_status)
