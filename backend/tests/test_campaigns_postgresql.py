@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import MetaData, Table, func, select
 
 from app.models.campaign import CampaignRedemption
 from test_admin_orders_postgresql import admin  # noqa: F401
@@ -101,11 +101,15 @@ def test_discount_preview_uses_saved_final_quote_and_counts_existing_reservation
     assert client.post(path, headers=customer, json={"campaign_id": high_minimum["id"]}).status_code == 409
     with pg_sessions() as session:
         assert session.scalar(select(func.count()).select_from(CampaignRedemption)) == 0
-        earlier = CampaignRedemption(campaign_id=code["id"], order_id=data["orders"][1],
-                                     customer_id=data["customer"], discount_amount=Decimal("20.00"))
-        session.add(earlier)
+        table = Table("campaign_redemptions", MetaData(), autoload_with=session.connection())
+        values = {
+            "campaign_id": code["id"], "order_id": data["orders"][1], "customer_id": data["customer"],
+            "discount_amount": Decimal(result["discount_amount"]),
+        }
+        if "eligible_amount" in table.c:
+            values["eligible_amount"] = Decimal(result["base_amount"])
+        earlier_id = session.scalar(table.insert().values(**values).returning(table.c.id))
         session.commit()
-        earlier_id = earlier.id
     assert client.post(path, headers=customer, json=payload).status_code == 409
 
     with pg_sessions() as session:
@@ -114,7 +118,7 @@ def test_discount_preview_uses_saved_final_quote_and_counts_existing_reservation
     assert checked(client.post(path, headers=customer, json=payload)) == result
     previous = checked(client.get(f"/api/orders/{data['orders'][1]}/campaign-redemption", headers=customer))
     assert previous["status"] == "released" and previous["released_at"]
-    assert Decimal(previous["discount_amount"]) == Decimal("20.00")
+    assert Decimal(previous["discount_amount"]) == Decimal(result["discount_amount"])
 
 
 def test_order_estimate_preview_clamps_fixed_discount_to_stored_total(checkout, pg_client):
