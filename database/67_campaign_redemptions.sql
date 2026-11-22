@@ -8,6 +8,7 @@ CREATE TABLE public.campaign_redemptions (
     order_id BIGINT NOT NULL,
     customer_id BIGINT NOT NULL,
 
+    eligible_amount NUMERIC(12, 2) NOT NULL,
     discount_amount NUMERIC(12, 2) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'reserved',
     reserved_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
@@ -28,6 +29,12 @@ CREATE TABLE public.campaign_redemptions (
         CHECK (
             discount_amount > 0
             AND discount_amount <> 'NaN'::NUMERIC
+        ),
+
+    CONSTRAINT campaign_redemptions_eligible_amount_check
+        CHECK (
+            eligible_amount > 0
+            AND eligible_amount <> 'NaN'::NUMERIC
         ),
 
     CONSTRAINT campaign_redemptions_status_check
@@ -57,6 +64,7 @@ DECLARE
     selected_campaign public.campaigns%ROWTYPE;
     selected_order public.orders%ROWTYPE;
     active_redemption_count BIGINT;
+    expected_discount_amount NUMERIC(12, 2);
 BEGIN
     IF TG_OP = 'INSERT' THEN
         -- Aynı kampanya için eşzamanlı kullanım sayımlarını sıraya alır.
@@ -99,15 +107,39 @@ BEGIN
             RAISE EXCEPTION 'Bu kampanya siparişin firmasına ait değil.';
         END IF;
 
+        IF NEW.eligible_amount < selected_campaign.minimum_order_amount THEN
+            RAISE EXCEPTION 'Sipariş tutarı kampanyanın alt limitini karşılamıyor.';
+        END IF;
+
         IF NEW.status <> 'reserved'
            OR NEW.applied_at IS NOT NULL
            OR NEW.released_at IS NOT NULL THEN
             RAISE EXCEPTION 'Yeni kampanya kullanımı reserved durumunda başlamalıdır.';
         END IF;
 
-        IF selected_campaign.discount_type = 'fixed_amount'
-           AND NEW.discount_amount > selected_campaign.discount_value THEN
-            RAISE EXCEPTION 'İndirim tutarı kampanyanın sabit indirimini aşamaz.';
+        IF selected_campaign.discount_type = 'fixed_amount' THEN
+            expected_discount_amount := LEAST(
+                selected_campaign.discount_value,
+                NEW.eligible_amount
+            );
+        ELSE
+            expected_discount_amount := ROUND(
+                NEW.eligible_amount * selected_campaign.discount_value / 100,
+                2
+            );
+
+            IF selected_campaign.maximum_discount_amount IS NOT NULL THEN
+                expected_discount_amount := LEAST(
+                    expected_discount_amount,
+                    selected_campaign.maximum_discount_amount
+                );
+            END IF;
+        END IF;
+
+        IF NEW.discount_amount <> expected_discount_amount THEN
+            RAISE EXCEPTION
+                'İndirim tutarı kampanya kuralına göre hesaplanmalıdır. Beklenen tutar: %',
+                expected_discount_amount;
         END IF;
 
         IF selected_campaign.maximum_redemptions IS NOT NULL THEN
@@ -126,11 +158,11 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    IF (NEW.campaign_id, NEW.order_id, NEW.customer_id, NEW.discount_amount,
-        NEW.reserved_at)
+    IF (NEW.campaign_id, NEW.order_id, NEW.customer_id, NEW.eligible_amount,
+        NEW.discount_amount, NEW.reserved_at)
        IS DISTINCT FROM
-       (OLD.campaign_id, OLD.order_id, OLD.customer_id, OLD.discount_amount,
-        OLD.reserved_at) THEN
+       (OLD.campaign_id, OLD.order_id, OLD.customer_id, OLD.eligible_amount,
+        OLD.discount_amount, OLD.reserved_at) THEN
         RAISE EXCEPTION 'Kampanya kullanımının siparişi ve indirim tutarı değiştirilemez.';
     END IF;
 
