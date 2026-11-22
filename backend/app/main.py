@@ -24,6 +24,7 @@ from app.routes.order_policy import router as order_policy_router
 from app.routes.customer_feedback import router as customer_feedback_router
 from app.routes.quotes import router as quotes_router
 from app.routes.inspections import router as inspections_router
+from app.routes.quality_control import router as quality_control_router
 from app.routes.transport_tasks import router as transport_tasks_router
 from app.routes.appointments import router as appointments_router
 from app.routes.vendor_time_slots import router as vendor_time_slots_router
@@ -83,6 +84,7 @@ app.include_router(order_policy_router)
 app.include_router(customer_feedback_router)
 app.include_router(quotes_router)
 app.include_router(inspections_router)
+app.include_router(quality_control_router)
 app.include_router(transport_tasks_router)
 app.include_router(appointments_router)
 app.include_router(vendor_time_slots_router)

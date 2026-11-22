@@ -34,3 +34,25 @@ uvicorn app.main:app --reload
 OpenAPI sözleşmesi `/docs` adresindedir. Müşteri teslim onayı normal siparişi
 `delivered`, ret sonrası geri teslimi `returned` durumuna taşır. Komisyon ve
 hakediş API uçları yöneticiye okuma erişimi sağlar.
+
+## Halı bazında kalite kontrol
+
+`POST /api/order-items/{order_item_id}/quality-checks` kalite aşamasında halının
+kontrol sonucunu SQL 61'deki `quality_control_records` tablosuna ekler. Aktif
+firma sahibi, yönetici veya kalite kontrol görevlisi kayıt açabilir. İşlemi yapan
+kullanıcı ve kayıt zamanı sistemden alınır.
+
+```json
+{
+  "overall_result": "rework_required",
+  "odor_result": "acceptable",
+  "moisture_result": "damp",
+  "physical_condition_result": "unchanged",
+  "rework_reason": "Halı yeniden kurutulmalı."
+}
+```
+
+`GET /api/order-items/{order_item_id}/quality-checks?offset=0&limit=25` aynı
+firmanın yetkili personeline yeni kayıttan eskiye kontrol geçmişini verir.
+Her deneme ayrı kayıt oluşturur. Yeniden işlemden sonraki kontrol önceki
+sonucu korur. Sipariş aşamalarını mevcut sipariş durum API'si yönetir.
