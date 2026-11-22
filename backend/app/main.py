@@ -20,6 +20,7 @@ from app.routes.vendor_services import router as vendor_services_router
 from app.routes.carpet import router as carpet_router
 from app.routes.carpet_types import router as carpet_types_router
 from app.routes.stain import router as stain_router
+from app.routes.subscriptions import router as subscriptions_router
 from app.routes.extra_services import router as extra_services_router
 from app.routes.orders import router as orders_router
 from app.routes.order_policy import router as order_policy_router
@@ -81,6 +82,7 @@ app.include_router(admin_users_router)
 app.include_router(addresses_router)
 app.include_router(auth_router)
 app.include_router(vendor_router)
+app.include_router(subscriptions_router)
 app.include_router(vendor_documents_router)
 app.include_router(vendor_services_router)
 app.include_router(carpet_router)

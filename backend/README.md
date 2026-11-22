@@ -164,3 +164,31 @@ Dolar işareti için `$$` yazın. Örneğin `{"variables": {"ad": "Deniz"}}`
 önizleme isteğinde `Merhaba $ad`, `Merhaba Deniz` olarak döner.
 Önizleme başlık ve gövdeyi düz metin olarak döndürür. Bildirim gönderimi
 mevcut sipariş ve şikâyet akışları üzerinden devam eder.
+
+## Firma abonelikleri
+
+SQL 64 üzerindeki abonelik paketlerini aktif platform yöneticisi yönetir.
+Onaylı firmanın sahibi ve aktif firma yöneticisi etkin paketleri ve kendi
+firmasının abonelik geçmişini görebilir. Abonelik başlatma ve iptal işlemleri
+firma sahibine açıktır.
+
+| İşlem | Yöntem ve yol |
+| --- | --- |
+| Paketleri listele veya yeni paket oluştur | `GET` veya `POST /api/admin/subscription-plans` |
+| Paketi oku veya güncelle | `GET` veya `PUT /api/admin/subscription-plans/{plan_id}` |
+| Paket etkinliğini değiştir | `PATCH /api/admin/subscription-plans/{plan_id}/status` |
+| Firma aboneliklerini incele | `GET /api/admin/vendor-subscriptions` |
+| Etkin paketleri listele | `GET /api/vendors/{vendor_id}/subscription-plans` |
+| Abonelik geçmişini oku veya abonelik başlat | `GET` veya `POST /api/vendors/{vendor_id}/subscriptions` |
+| Aboneliği iptal et | `POST /api/vendors/{vendor_id}/subscriptions/{subscription_id}/cancel` |
+
+Başlatma isteğinde `plan_id` ve `billing_interval` (`monthly` veya `annual`)
+gönderilir. Etkin ücretsiz paket için abonelik açılır. Ücretli pakette her firma
+aynı paket kimliğiyle bir kez, pakette tanımlı süre kadar deneme başlatabilir.
+Abonelik açıldığında paket kodu, adı ve seçilen dönem fiyatı kaydedilir.
+Aynı açık abonelik yeniden istenirse API mevcut kaydı `200` ile döndürür.
+
+İptalde `{"at_period_end": true}` dönem sonunu, `{"at_period_end": false}`
+hemen iptali seçer. Yerel dönem bitince API geçmişte son durumu gösterir.
+Ödeme tahsilatı, yenileme ve paket limitlerinin uygulanması ticarileştirme
+aşamasında ele alınır.

@@ -18,6 +18,7 @@ from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
 from app.models.role import Role
 from app.models.stain_type import StainType
+from app.models.subscription import SubscriptionPlan, VendorSubscription
 from app.models.user import User
 from app.models.vendor import Vendor
 from app.models.vendor_document import VendorDocument
@@ -56,11 +57,13 @@ __all__ = [
     "QuoteItem",
     "Role",
     "StainType",
+    "SubscriptionPlan",
     "User",
     "Vendor",
     "VendorDocument",
     "VendorStaff",
     "VendorStaffRole",
+    "VendorSubscription",
     "VendorExtraServicePrice",
     "VendorServiceModel",
     "VendorStainPrice",
