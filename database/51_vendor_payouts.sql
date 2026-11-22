@@ -73,9 +73,6 @@ CREATE TABLE IF NOT EXISTS public.vendor_payouts (
                 AND CHAR_LENGTH(TRIM(failure_reason)) > 0
             )
         ),
-
-    CONSTRAINT vendor_payouts_idempotency_unique
-        UNIQUE (idempotency_key)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS vendor_payouts_provider_id_unique
