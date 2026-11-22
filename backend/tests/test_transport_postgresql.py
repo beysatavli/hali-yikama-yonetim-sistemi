@@ -2,7 +2,7 @@
 
 TEST_POSTGRES_ADMIN_URL ayarlanırsa benzersiz, geçici bir veritabanı oluşturur
 ve yalnızca o veritabanını sonunda kaldırır. Uygulamanın DATABASE_URL'sini kullanmaz.
-SQL 01–67, BACKEND_SQL_DIR ile seçilen kaynak dizinden veya ortak database
+SQL 01–68, BACKEND_SQL_DIR ile seçilen kaynak dizinden veya ortak database
 dizininden okunur. Sipariş bildirimi kurulumu backend/sql dizininden okunur.
 """
 

@@ -1,7 +1,7 @@
 # Backend ve API
 
-`beyza` dalındaki backend, Gamze'nin kampanya kullanım tablosunu da içeren
-SQL 01–67 şemasını kullanır. `backend/sql/order_customer_notifications.sql`
+`beyza` dalındaki backend, Gamze'nin bildirim şablonlarını da içeren
+SQL 01–68 şemasını kullanır. `backend/sql/order_customer_notifications.sql`
 uygulama içi sipariş bildirimleri için bu şemanın ardından çalışır. Ortak sürümde
 SQL dosyaları kökteki `database/` dizininde bulunabilir. [SQL PR #19](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/19)
 
@@ -14,10 +14,13 @@ durduran fazla virgülü çıkarır.
 repo_dir=$(pwd)
 schema_copy=$(mktemp -d)
 git fetch origin gamze
-git archive 2df363bd7d37c784a9732d71d1adedda709cd71d database | tar -x -C "$schema_copy"
+git archive b5ab8b0658f392b66f04d368bb064f65011c7f9d database | tar -x -C "$schema_copy"
 git -C "$schema_copy" apply --unidiff-zero "$repo_dir/backend/sql/gamze_51_payout_syntax.patch"
 export BACKEND_SQL_DIR="$schema_copy/database"
 ```
+
+Mevcut demo kurulumunu yükseltirken daha önce uygulanan SQL dosyalarını aynı
+içerikle kullanıp SQL 68'i kaynak dizine ekleyin.
 
 `backend/.env.example` dosyasındaki API ayarlarını yerel ortama uygulayın.
 `TEST_POSTGRES_ADMIN_URL` için veritabanı oluşturma yetkisi olan ayrı bir
@@ -134,3 +137,30 @@ oluşturur. API, başarılı değişiklik yanıtındaki `X-Request-ID` ile kayd�
 eşleştirir. Kayıt iş değişikliğiyle aynı veritabanı işlemi içinde yazılır.
 Önceki işlemler geriye dönük kaydedilmez. Karar, şikâyet ve kampanya metinleri
 yerine işlem ve durum bilgileri kaydedilir.
+
+## Bildirim şablonları
+
+SQL 68 kurulduğunda aktif platform yöneticileri
+`/api/admin/notification-templates` üzerinden uygulama içi bildirim, e-posta,
+SMS ve push şablonlarını yönetebilir. Anahtar, kanal ve dil birlikte benzersizdir.
+Şablon değişiklikleri yönetici işlem geçmişine eklenir.
+
+| İşlem | Yöntem ve yol |
+| --- | --- |
+| Listele ve filtrele | `GET /api/admin/notification-templates` |
+| Oluştur | `POST /api/admin/notification-templates` |
+| Tek şablonu oku | `GET /api/admin/notification-templates/{id}` |
+| İçeriği ve tanımı güncelle | `PUT /api/admin/notification-templates/{id}` |
+| Etkinliği değiştir | `PATCH /api/admin/notification-templates/{id}/status` |
+| Metni önizle | `POST /api/admin/notification-templates/{id}/preview` |
+
+Liste `template_key`, `notification_type`, `channel`, `locale`, `is_active`,
+`offset` ve `limit` alır. Oluşturmada dilin varsayılanı `tr-TR`'dir.
+Güncellemede dili de gönderin. Etkinlik isteği `{"is_active": false}`
+gibi bir gövde alır. SMS için başlık isteğe bağlıdır.
+
+Başlık ve gövde içinde `$ad` veya `${ad}` ile değişken kullanılabilir.
+Dolar işareti için `$$` yazın. Örneğin `{"variables": {"ad": "Deniz"}}`
+önizleme isteğinde `Merhaba $ad`, `Merhaba Deniz` olarak döner.
+Önizleme başlık ve gövdeyi düz metin olarak döndürür. Bildirim gönderimi
+mevcut sipariş ve şikâyet akışları üzerinden devam eder.
