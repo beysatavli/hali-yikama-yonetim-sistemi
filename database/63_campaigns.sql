@@ -56,6 +56,7 @@ CREATE TABLE public.campaigns (
         CHECK (
             (
                 campaign_type = 'discount'
+                AND discount_type IS NOT NULL
                 AND discount_type IN ('percentage', 'fixed_amount')
                 AND discount_value IS NOT NULL
                 AND discount_value > 0
