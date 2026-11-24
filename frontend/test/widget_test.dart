@@ -13,6 +13,7 @@ import 'package:frontend/models/quote.dart';
 import 'package:frontend/screens/register_screen.dart';
 import 'package:frontend/models/stain.dart';
 import 'package:frontend/models/estimate.dart';
+import 'package:frontend/models/passport.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -268,5 +269,38 @@ void main() {
     expect(order('awaiting_payment').isFinished, false);
     expect(order('delivered').isFinished, true);
     expect(order('cancelled').isFinished, true);
+  });
+
+  test('passport entry reads one wash of the carpet', () {
+    final entry = PassportEntry.fromJson({
+      'order_id': 7,
+      'vendor_id': 1,
+      'status': 'delivered',
+      'created_at': '2026-11-10T22:17:41+03:00',
+      'company_name': 'Kadıköy Temiz Halı',
+      'stains': [{}, {}],
+      'inspections': [
+        {'sqm': 5.8},
+        {'sqm': 6.1},
+      ],
+      'quotes': [
+        {'quote_type': 'final', 'carpet_total_amount': 610.0},
+        {'quote_type': 'estimate', 'carpet_total_amount': 570.0},
+      ],
+    });
+
+    expect(entry.order.id, 7);
+    expect(entry.order.statusText, 'Teslim edildi');
+    expect(entry.stainCount, 2);
+    expect(entry.measuredSqm, 6.1);
+    expect(entry.price, 610);
+  });
+
+  test('carpets without is_active count as active', () {
+    expect(Carpet.fromJson({'id': 1, 'name': 'Salon'}).isActive, true);
+    expect(
+      Carpet.fromJson({'id': 1, 'name': 'Salon', 'is_active': false}).isActive,
+      false,
+    );
   });
 }

@@ -11,6 +11,7 @@ import '../models/order.dart';
 import '../models/appointment.dart';
 import '../models/estimate.dart';
 import '../models/extra_service.dart';
+import '../models/passport.dart';
 import '../models/place.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
@@ -167,10 +168,10 @@ class ApiService {
     await prefs.remove('token');
   }
 
-  Future<List<Carpet>> getMyCarpets() async {
+  Future<List<Carpet>> getMyCarpets({bool includeArchived = false}) async {
     final response = await http.get(
       Uri.parse(
-        '$baseUrl/api/carpets/customer/${currentUser!.id}',
+        '$baseUrl/api/carpets/customer/${currentUser!.id}?include_inactive=$includeArchived',
       ), //puts the user id into the address
       headers: _authHeaders,
     );
@@ -501,5 +502,33 @@ class ApiService {
       throw ApiException(detail is String ? detail : 'Sipariş oluşturulamadı.');
     }
     return Order.fromJson(data['order']);
+  }
+
+  Future<Carpet> setCarpetArchived(int carpetId, bool archived) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/api/carpets/$carpetId/active'),
+      headers: _authHeaders,
+      body: jsonEncode({'is_active': !archived}),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Halı güncellenemedi.');
+    }
+    return Carpet.fromJson(data);
+  }
+
+  Future<List<PassportEntry>> getCarpetPassport(int carpetId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/carpets/$carpetId/passport?limit=100'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Halı geçmişi yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return (data['history'] as List)
+        .map((entry) => PassportEntry.fromJson(entry))
+        .toList();
   }
 }

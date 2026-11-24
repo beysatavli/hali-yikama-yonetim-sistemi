@@ -6,6 +6,7 @@ class Carpet {
   final double? lengthM;
   final double? sqm;
   final String? color;
+  final bool isActive;
 
   Carpet({
     required this.id,
@@ -15,6 +16,7 @@ class Carpet {
     this.lengthM,
     this.sqm,
     this.color,
+    this.isActive = true,
   });
 
   factory Carpet.fromJson(Map<String, dynamic> json) {
@@ -27,6 +29,7 @@ class Carpet {
           ?.toDouble(), //optional, null aware call
       sqm: (json['sqm'] as num?)?.toDouble(), //optional, null aware call
       color: json['color'] as String?, //optional
+      isActive: json['is_active'] as bool? ?? true,
     );
   }
 
