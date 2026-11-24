@@ -12,11 +12,13 @@ import 'damage_form_screen.dart';
 class CarpetEvidenceScreen extends StatefulWidget {
   final OrderItem item;
   final bool canReport;
+  final bool photoAllowed;
 
   const CarpetEvidenceScreen({
     super.key,
     required this.item,
     required this.canReport,
+    required this.photoAllowed,
   });
 
   @override
@@ -217,11 +219,19 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
                 for (final photo in evidence.photos) _buildThumbnail(photo),
               ],
             ),
-            if (widget.canReport)
+            if (widget.canReport && widget.photoAllowed)
               _addButton(
                 'Fotoğraf ekle',
                 Icons.add_a_photo_outlined,
                 _addPhoto,
+              ),
+            if (widget.canReport && !widget.photoAllowed)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Fotoğraf eklemek için sipariş ekranında fotoğraf saklama iznini açın.',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
               ),
             const SizedBox(height: 24),
             _sectionTitle('Hasarlar'),
@@ -244,7 +254,7 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
               const Padding(
                 padding: EdgeInsets.only(top: 16),
                 child: Text(
-                  'Halı teslim alındıktan sonra yeni kayıt eklenemez.',
+                  'Bu siparişe artık yeni kayıt eklenemez.',
                   style: TextStyle(fontSize: 12, color: Colors.black54),
                 ),
               ),

@@ -17,6 +17,8 @@ import 'package:frontend/models/stain.dart';
 import 'package:frontend/models/estimate.dart';
 import 'package:frontend/models/passport.dart';
 import 'package:frontend/models/evidence.dart';
+import 'package:frontend/models/order_policy.dart';
+import 'package:frontend/widgets/policy_card.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -360,5 +362,61 @@ void main() {
     expect(imageMimeType(file([0x89, 0x50])), 'image/png');
     expect(imageMimeType(file('RIFF0000WEBP'.codeUnits)), 'image/webp');
     expect(imageMimeType(file('%PDF'.codeUnits)), null);
+  });
+
+  Map<String, dynamic> policyJson({bool accepted = false, String? decision}) =>
+      {
+        'terms': {'version': 'v1', 'text': 'Koşullar', 'accepted': accepted},
+        'photo_storage': {
+          'version': 'v1',
+          'text': 'Fotoğraf metni',
+          'decision': decision,
+        },
+      };
+
+  test('photos are allowed only after the customer says yes', () {
+    bool allowed(String? decision) =>
+        OrderPolicies.fromJson(policyJson(decision: decision)).photoAllowed;
+
+    expect(allowed(null), false);
+    expect(allowed('withdrawn'), false);
+    expect(allowed('granted'), true);
+  });
+
+  testWidgets('policy card reports what the customer taps', (tester) async {
+    var accepted = false;
+    bool? photo;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PolicyCard(
+            policies: OrderPolicies.fromJson(policyJson()),
+            busy: false,
+            onAcceptTerms: () => accepted = true,
+            onPhotoChanged: (value) => photo = value,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Okudum, kabul ediyorum'));
+    await tester.tap(find.byType(Switch));
+
+    expect(accepted, true);
+    expect(photo, true);
+  });
+
+  test('an order can be cancelled only before pickup', () {
+    Order order(String status) => Order.fromJson({
+      'id': 1,
+      'vendor_id': 1,
+      'status': status,
+      'created_at': '2026-11-10T14:30:00',
+      'items': [],
+    });
+
+    expect(order('pickup_scheduled').isBeforePickup, true);
+    expect(order('picked_up').isBeforePickup, false);
+    expect(order('quality_control').statusText, 'Kalite kontrolde');
   });
 }

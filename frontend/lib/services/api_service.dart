@@ -10,6 +10,7 @@ import '../models/vendor.dart';
 import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
+import '../models/order_policy.dart';
 import '../models/appointment.dart';
 import '../models/estimate.dart';
 import '../models/evidence.dart';
@@ -603,6 +604,53 @@ class ApiService {
     if (response.statusCode != 201) {
       final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
       throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
+    }
+  }
+
+  Future<OrderPolicies> getPolicies(int orderId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/orders/$orderId/policies'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Hizmet koşulları yüklenemedi.');
+    }
+    return OrderPolicies.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<void> acceptTerms(int orderId, String version) =>
+      _putPolicy('/api/orders/$orderId/terms-acceptance', {'version': version});
+
+  Future<void> setPhotoConsent(int orderId, String version, bool allowed) =>
+      _putPolicy('/api/orders/$orderId/photo-consent', {
+        'version': version,
+        'decision': allowed ? 'granted' : 'withdrawn',
+      });
+
+  Future<void> _putPolicy(String path, Map<String, dynamic> body) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl$path'),
+      headers: _authHeaders,
+      body: jsonEncode(body),
+    );
+    if (response.statusCode != 204) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Seçiminiz kaydedilemedi.',
+      );
+    }
+  }
+
+  Future<void> cancelOrder(int orderId) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/api/orders/$orderId/cancel'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Sipariş iptal edilemedi.',
+      );
     }
   }
 }

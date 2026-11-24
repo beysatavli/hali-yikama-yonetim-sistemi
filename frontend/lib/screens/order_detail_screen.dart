@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/appointment.dart';
 import '../models/order.dart';
+import '../models/order_policy.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/policy_card.dart';
 import '../widgets/quote_card.dart';
 import 'carpet_evidence_screen.dart';
 import 'stain_form_screen.dart';
@@ -26,6 +28,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   List<TimeSlot> _slots = [];
   List<Quote> _quotes = [];
   Map<int, List<Stain>> _stains = {};
+  OrderPolicies? _policies;
   int? _selectedSlotId;
   bool _loading = true;
   bool _busy = false;
@@ -45,6 +48,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       final appointments = await api.getAppointments(_order.id);
       final slots = await api.getTimeSlots(_order.vendorId);
       final quotes = await api.getQuotes(_order.id);
+      final policies = await api.getPolicies(_order.id);
       final stains = <int, List<Stain>>{};
       for (final item in order.items) {
         stains[item.id] = await api.getStains(item.id);
@@ -56,6 +60,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           _slots = slots;
           _quotes = quotes;
           _stains = stains;
+          _policies = policies;
           _error = null;
         });
       }
@@ -86,9 +91,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       _appointments.where((a) => a != _activeAppointment).toList();
 
   String? get _bookingType => bookingTypeFor(_order.status);
-
-  bool get _canReportStains =>
-      _order.status == 'pending' || _order.status == 'pickup_scheduled';
 
   String _slotText(int slotId) {
     for (final slot in _slots) {
@@ -142,6 +144,35 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       await _doAction(
         () => api.cancelAppointment(appointment.id),
         'Randevunuz iptal edildi.',
+      );
+    }
+  }
+
+  Future<void> _confirmCancelOrder() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sipariş iptal edilsin mi?'),
+        content: const Text(
+          'Alım randevunuz da iptal edilir. Bu işlem geri alınamaz.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Siparişi İptal Et'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) {
+      await _doAction(
+        () => api.cancelOrder(_order.id),
+        'Siparişiniz iptal edildi.',
       );
     }
   }
@@ -278,6 +309,36 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               const SizedBox(height: 24),
               _buildCarpetsSection(),
             ],
+            if (_policies != null && !_order.isFinished) ...[
+              const SizedBox(height: 24),
+              PolicyCard(
+                policies: _policies!,
+                busy: _busy,
+                onAcceptTerms: () => _doAction(
+                  () => api.acceptTerms(_order.id, _policies!.termsVersion),
+                  'Hizmet koşulları kabul edildi.',
+                ),
+                onPhotoChanged: (allowed) => _doAction(
+                  () => api.setPhotoConsent(
+                    _order.id,
+                    _policies!.photoVersion,
+                    allowed,
+                  ),
+                  allowed
+                      ? 'Fotoğraf izni verildi.'
+                      : 'Fotoğraf izni kapatıldı.',
+                ),
+              ),
+            ],
+            if (!_loading && _order.isBeforePickup) ...[
+              const SizedBox(height: 16),
+              TextButton.icon(
+                onPressed: _busy ? null : _confirmCancelOrder,
+                icon: const Icon(Icons.close),
+                label: const Text('Siparişi iptal et'),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 12),
               Text(_error!, style: const TextStyle(color: Colors.red)),
@@ -332,8 +393,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Future<void> _openEvidence(OrderItem item) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            CarpetEvidenceScreen(item: item, canReport: _canReportStains),
+        builder: (_) => CarpetEvidenceScreen(
+          item: item,
+          canReport: _order.isBeforePickup,
+          photoAllowed: _policies?.photoAllowed ?? false,
+        ),
       ),
     );
   }
@@ -380,7 +444,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         icon: const Icon(Icons.photo_library_outlined),
                         label: const Text('Fotoğraf ve hasar'),
                       ),
-                      if (_canReportStains)
+                      if (_order.isBeforePickup)
                         TextButton.icon(
                           onPressed: _busy ? null : () => _openStainForm(item),
                           icon: const Icon(Icons.add),

@@ -48,6 +48,9 @@ class Order {
   bool get isFinished =>
       const {'delivered', 'cancelled', 'returned'}.contains(status);
 
+  bool get isBeforePickup =>
+      const {'pending', 'pickup_scheduled'}.contains(status);
+
   String get statusText {
     //turns backend's English code into Turkish text
     const labels = {
@@ -65,7 +68,12 @@ class Order {
       'returned': 'İade edildi',
       'paid': 'Ödendi',
       'washing': 'Yıkanıyor',
+      'stain_treatment': 'Leke işlemi yapılıyor',
+      'washed': 'Yıkandı',
       'drying': 'Kurutuluyor',
+      'quality_control': 'Kalite kontrolde',
+      'rework': 'Yeniden işlemde',
+      'packaged': 'Paketlendi',
       'ready_for_delivery': 'Teslimata hazır',
       'out_for_delivery': 'Dağıtımda',
       'delivered': 'Teslim edildi',
