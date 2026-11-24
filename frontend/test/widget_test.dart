@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/main.dart';
@@ -14,6 +16,7 @@ import 'package:frontend/screens/register_screen.dart';
 import 'package:frontend/models/stain.dart';
 import 'package:frontend/models/estimate.dart';
 import 'package:frontend/models/passport.dart';
+import 'package:frontend/models/evidence.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -215,6 +218,7 @@ void main() {
   });
 
   test('stain shows its type and details', () {
+    stainTypes = [const StainType(2, 'Kahve')];
     final stain = Stain.fromJson({
       'id': 1,
       'stain_type_id': 2,
@@ -302,5 +306,59 @@ void main() {
       Carpet.fromJson({'id': 1, 'name': 'Salon', 'is_active': false}).isActive,
       false,
     );
+  });
+
+  test('evidence reads photos and damages', () {
+    final evidence = CarpetEvidence.fromJson({
+      'photos': [
+        {
+          'id': 3,
+          'phase': 'after',
+          'caption': null,
+          'content_url': '/api/evidence/photos/3/content',
+        },
+      ],
+      'damages': [
+        {
+          'id': 5,
+          'source': 'facility',
+          'damage_type': 'burn',
+          'severity': null,
+          'position_description': 'sol kenar',
+          'description': 'Küçük yanık',
+        },
+      ],
+      'stains': [],
+      'links': [],
+    });
+
+    expect(evidence.photos.first.phaseText, 'Yıkama sonrası');
+    expect(evidence.damages.first.typeName, 'Yanık');
+    expect(evidence.damages.first.detailText, 'sol kenar  •  Küçük yanık');
+    expect(evidence.damages.first.sourceText, 'Firma tespit etti');
+  });
+
+  test('a damage draft leaves out the empty fields', () {
+    final draft = DamageDraft(
+      type: 'tear',
+      severity: null,
+      position: null,
+      description: 'Kenarı yırtık',
+    );
+
+    expect(draft.toJson(), {
+      'damage_type': 'tear',
+      'description': 'Kenarı yırtık',
+    });
+  });
+
+  test('image type comes from the first bytes', () {
+    Uint8List file(List<int> start) =>
+        Uint8List.fromList([...start, ...List.filled(20, 0)]);
+
+    expect(imageMimeType(file([0xFF, 0xD8])), 'image/jpeg');
+    expect(imageMimeType(file([0x89, 0x50])), 'image/png');
+    expect(imageMimeType(file('RIFF0000WEBP'.codeUnits)), 'image/webp');
+    expect(imageMimeType(file('%PDF'.codeUnits)), null);
   });
 }

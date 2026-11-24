@@ -1,31 +1,21 @@
 class StainType {
   final int id;
   final String name;
+  final bool requiresDescription;
 
-  const StainType(this.id, this.name);
+  const StainType(this.id, this.name, {this.requiresDescription = false});
+
+  factory StainType.fromJson(Map<String, dynamic> json) {
+    return StainType(
+      json['id'] as int,
+      json['name'] as String,
+      requiresDescription: json['requires_description'] as bool,
+    );
+  }
 }
 
-// same ids as Gamze's 08_stain_types.sql, the backend has no endpoint for this list yet
-const stainTypes = [
-  StainType(1, 'Çay'),
-  StainType(2, 'Kahve'),
-  StainType(3, 'Yağ'),
-  StainType(4, 'Yemek'),
-  StainType(5, 'Meyve suyu'),
-  StainType(6, 'Mürekkep'),
-  StainType(7, 'Boya'),
-  StainType(8, 'Çamur'),
-  StainType(9, 'Sakız'),
-  StainType(10, 'Mum'),
-  StainType(11, 'Evcil hayvan'),
-  StainType(12, 'İdrar'),
-  StainType(13, 'Kan'),
-  StainType(14, 'Kozmetik'),
-  StainType(15, 'Bilinmiyor'),
-  StainType(16, 'Diğer'),
-];
-
-const otherStainTypeId = 16; //named constant instead of a magic number
+// empty at first, api.loadStainTypes() fills it from the backend
+List<StainType> stainTypes = [];
 
 const severityNames = {'light': 'Hafif', 'medium': 'Orta', 'heavy': 'Yoğun'};
 

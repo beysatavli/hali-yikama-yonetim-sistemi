@@ -7,6 +7,7 @@ import '../models/stain.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/quote_card.dart';
+import 'carpet_evidence_screen.dart';
 import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
 
@@ -39,6 +40,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   Future<void> _load() async {
     try {
+      await api.loadStainTypes();
       final order = await api.getOrder(_order.id);
       final appointments = await api.getAppointments(_order.id);
       final slots = await api.getTimeSlots(_order.vendorId);
@@ -327,6 +329,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  Future<void> _openEvidence(OrderItem item) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            CarpetEvidenceScreen(item: item, canReport: _canReportStains),
+      ),
+    );
+  }
+
   Widget _buildCarpetsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -362,15 +373,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       padding: const EdgeInsets.only(top: 4),
                       child: Text('${stain.typeName}  •  ${stain.detailText}'),
                     ),
-                  if (_canReportStains)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: _busy ? null : () => _openStainForm(item),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Leke bildir'),
+                  Wrap(
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => _openEvidence(item),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Fotoğraf ve hasar'),
                       ),
-                    ),
+                      if (_canReportStains)
+                        TextButton.icon(
+                          onPressed: _busy ? null : () => _openStainForm(item),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Leke bildir'),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),

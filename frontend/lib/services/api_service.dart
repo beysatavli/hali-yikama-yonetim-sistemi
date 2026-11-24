@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user.dart';
@@ -10,6 +12,7 @@ import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/appointment.dart';
 import '../models/estimate.dart';
+import '../models/evidence.dart';
 import '../models/extra_service.dart';
 import '../models/passport.dart';
 import '../models/place.dart';
@@ -36,6 +39,8 @@ class ApiService {
     'Content-Type': 'application/json',
     'Authorization': 'Bearer $token', //std way to show token. bearer -> whoever carries this pass
   };
+
+  Map<String, String> get photoHeaders => {'Authorization': 'Bearer $token'};
 
   Future<AppUser> login(String phoneNumber, String password) async {
     final response = await http.post(
@@ -530,5 +535,74 @@ class ApiService {
     return (data['history'] as List)
         .map((entry) => PassportEntry.fromJson(entry))
         .toList();
+  }
+
+  Future<void> loadStainTypes() async {
+    if (stainTypes.isNotEmpty) return;
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/evidence/stain-types'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Leke türleri yüklenemedi.');
+    }
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    stainTypes = data.map((item) => StainType.fromJson(item)).toList();
+  }
+
+  Future<CarpetEvidence> getEvidence(int orderItemId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/evidence/order-item/$orderItemId'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Kayıtlar yüklenemedi.');
+    }
+    return CarpetEvidence.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<void> addDamage(int orderItemId, DamageDraft damage) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/evidence/order-item/$orderItemId/damages'),
+      headers: _authHeaders,
+      body: jsonEncode(damage.toJson()),
+    );
+    if (response.statusCode != 201) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Hasar kaydedilemedi.');
+    }
+  }
+
+  Future<void> uploadPhoto(
+    int orderItemId,
+    Uint8List bytes,
+    String caption,
+  ) async {
+    final mimeType = imageMimeType(bytes);
+    if (mimeType == null) {
+      throw ApiException('Sadece JPEG, PNG veya WebP fotoğraf yüklenebilir.');
+    }
+
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/evidence/order-item/$orderItemId/photos'),
+    );
+    request.headers.addAll(photoHeaders);
+    request.fields['phase'] = 'customer';
+    if (caption.isNotEmpty) request.fields['caption'] = caption;
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: 'hali.${mimeType.split('/').last}',
+        contentType: MediaType.parse(mimeType),
+      ),
+    );
+
+    final response = await http.Response.fromStream(await request.send());
+    if (response.statusCode != 201) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
+    }
   }
 }

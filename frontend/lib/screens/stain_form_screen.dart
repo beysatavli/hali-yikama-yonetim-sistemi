@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/stain.dart';
+import '../services/api_service.dart';
 import '../theme.dart';
 
 class StainFormScreen extends StatefulWidget {
@@ -17,9 +18,25 @@ class _StainFormScreenState extends State<StainFormScreen> {
   final _customNameController = TextEditingController();
   final _positionController = TextEditingController();
 
-  int? _typeId;
+  StainType? _type;
   int _quantity = 1;
   String? _severity;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTypes();
+  }
+
+  Future<void> _loadTypes() async {
+    try {
+      await api.loadStainTypes();
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Leke türleri yüklenemedi.');
+    }
+  }
 
   @override
   void dispose() {
@@ -36,8 +53,8 @@ class _StainFormScreenState extends State<StainFormScreen> {
 
     Navigator.of(context).pop(
       StainDraft(
-        stainTypeId: _typeId!,
-        customTypeName: _typeId == otherStainTypeId ? customName : null,
+        stainTypeId: _type!.id,
+        customTypeName: _type!.requiresDescription ? customName : null,
         quantity: _quantity,
         severity: _severity,
         position: position.isEmpty ? null : position,
@@ -63,18 +80,20 @@ class _StainFormScreenState extends State<StainFormScreen> {
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 20),
-            DropdownButtonFormField<int>(
-              initialValue: _typeId,
+            if (_error != null)
+              Text(_error!, style: const TextStyle(color: Colors.red)),
+            DropdownButtonFormField<StainType>(
+              initialValue: _type,
               decoration: const InputDecoration(labelText: 'Leke türü'),
               items: [
                 for (final type in stainTypes)
-                  DropdownMenuItem(value: type.id, child: Text(type.name)),
+                  DropdownMenuItem(value: type, child: Text(type.name)),
               ],
-              onChanged: (value) => setState(() => _typeId = value),
+              onChanged: (value) => setState(() => _type = value),
               validator: (value) =>
                   value == null ? 'Bir leke türü seçin.' : null,
             ),
-            if (_typeId == otherStainTypeId) ...[
+            if (_type?.requiresDescription ?? false) ...[
               const SizedBox(height: 15),
               TextFormField(
                 controller: _customNameController,
