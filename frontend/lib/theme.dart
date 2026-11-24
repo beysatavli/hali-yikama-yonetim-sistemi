@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 class AppColors {
   //static const green = Color.fromARGB(255, 145, 163, 149);
-  static const green = Color.fromARGB(255, 157, 112, 112);
+  static const green = Color.fromARGB(255, 115, 178, 224);
   //static const cream = Color.fromARGB(255, 234, 226, 222);
-  static const cream = Color.fromARGB(255, 235, 229, 217);
+  static const cream = Color.fromARGB(255, 230, 235, 235);
   static const card = Color(0xFFFFFBF6);
   static const sand = Color.fromARGB(255, 205, 181, 156);
   static const border = Color.fromARGB(255, 92, 199, 57);

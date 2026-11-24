@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/extra_service.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
@@ -17,11 +18,15 @@ class VendorDetailScreen extends StatefulWidget {
 class _VendorDetailScreenState extends State<VendorDetailScreen> {
   final _api = api;
   late Future<Map<String, double>> _pricesFuture;
+  late Future<List<ServiceArea>> _areasFuture;
+  late Future<List<ExtraService>> _extrasFuture;
 
   @override
   void initState() {
     super.initState();
     _pricesFuture = _loadPrices();
+    _areasFuture = _api.getServiceAreas(widget.vendor.id);
+    _extrasFuture = _api.getExtraServices(widget.vendor.id);
   }
 
   Future<Map<String, double>> _loadPrices() async {
@@ -74,7 +79,9 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           _buildHeader(vendor),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          _buildIntro(vendor),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
@@ -96,101 +103,49 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.phone, color: AppColors.green),
-              title: Text(vendor.phoneNumber),
-              subtitle: const Text('Telefon'),
-            ),
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'Fiyat Listesi',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: AppColors.green,
-            ),
-          ),
-          const Text('Fiyatlar metrekare başınadır.'),
           const SizedBox(height: 8),
-          FutureBuilder<Map<String, double>>(
-            future: _pricesFuture,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              if (snapshot.hasError) {
-                return const Text('Fiyatlar yüklenemedi.');
-              }
-
-              final prices = snapshot.data!;
-              if (prices.isEmpty) {
-                return const Text('Bu firma henüz fiyat eklememiş.');
-              }
-
-              return Column(
-                children: [
-                  for (final entry in prices.entries)
-                    _priceCard(entry.key, entry.value),
-                ],
-              );
-            },
-          ),
+          _buildDetails(vendor),
+          const SizedBox(height: 8),
+          _buildPriceList(),
         ],
       ),
     );
   }
 
   Widget _buildHeader(Vendor vendor) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.green,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 32,
-            backgroundColor: AppColors.sand,
-            child: Text(
-              vendor.companyName[0],
-              style: const TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: 200,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // TODO: later load the company's own photo with Image.network
+            Image.asset('assets/images/vendor_header.jpg', fit: BoxFit.cover),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Colors.black54],
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  vendor.companyName,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 16,
+              child: Text(
+                vendor.companyName,
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
                 ),
-                if (vendor.description != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    vendor.description!,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -214,27 +169,207 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     );
   }
 
-  Widget _priceCard(String name, double price) {
-    return Card(
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: AppColors.green.withValues(alpha: 0.12),
-          child: const Icon(Icons.texture, color: AppColors.green),
+  Widget _buildPriceRow(String name, double price) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        backgroundColor: AppColors.green.withValues(alpha: 0.12),
+        child: const Icon(Icons.texture, color: AppColors.green),
+      ),
+      title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.green,
+          borderRadius: BorderRadius.circular(20),
         ),
-        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: AppColors.green,
-            borderRadius: BorderRadius.circular(20),
+        child: Text(
+          '${price.toStringAsFixed(0)} TL / m²',
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
           ),
-          child: Text(
-            '${price.toStringAsFixed(0)} TL / m²',
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIconRow(IconData icon, String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: AppColors.green),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text)),
+      ],
+    );
+  }
+
+  Widget _buildSectionTitle(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.bold,
+        color: AppColors.green,
+      ),
+    );
+  }
+
+  Widget _buildIntro(Vendor vendor) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (vendor.description != null) ...[
+              Text(vendor.description!, style: const TextStyle(fontSize: 15)),
+              const SizedBox(height: 14),
+            ],
+            _buildServiceAreas(),
+            const SizedBox(height: 10),
+            _buildIconRow(Icons.phone_outlined, vendor.phoneNumber),
+            if (vendor.email != null) ...[
+              const SizedBox(height: 10),
+              _buildIconRow(Icons.mail_outline, vendor.email!),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildServiceAreas() {
+    return FutureBuilder<List<ServiceArea>>(
+      future: _areasFuture,
+      builder: (context, snapshot) {
+        var text = 'Hizmet bölgesi yükleniyor...';
+        if (snapshot.hasError) {
+          text = 'Hizmet bölgesi belirtilmemiş.';
+        } else if (snapshot.hasData) {
+          final byCity = <String, List<String>>{};
+          for (final area in snapshot.data!) {
+            byCity.putIfAbsent(area.cityName, () => []).add(area.districtName);
+          }
+          text = byCity.isEmpty
+              ? 'Hizmet bölgesi belirtilmemiş.'
+              : byCity.entries
+                    .map((e) => '${e.key}: ${e.value.join(', ')}')
+                    .join('\n');
+        }
+        return _buildIconRow(Icons.location_on_outlined, text);
+      },
+    );
+  }
+
+  Widget _buildDetails(Vendor vendor) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildSectionTitle('Detaylar'),
+            const SizedBox(height: 12),
+            Text(vendor.description ?? 'Açıklama eklenmemiş.'),
+            const SizedBox(height: 16),
+            const Text(
+              'Açık adres',
+              style: TextStyle(fontWeight: FontWeight.w600),
             ),
-          ),
+            const SizedBox(height: 4),
+            // TODO: show the real address once the backend returns one for vendors
+            const Text(
+              'Adres bilgisi henüz eklenmemiş.',
+              style: TextStyle(color: Colors.black54),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Sunulan ek hizmetler',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            FutureBuilder<List<ExtraService>>(
+              future: _extrasFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Text('Yükleniyor...');
+                }
+                if (snapshot.hasError || snapshot.data!.isEmpty) {
+                  return const Text(
+                    'Bu firma ek hizmet sunmuyor.',
+                    style: TextStyle(color: Colors.black54),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (final service in snapshot.data!)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.check_circle_outline,
+                              size: 18,
+                              color: AppColors.green,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(service.name)),
+                            Text(
+                              service.priceText,
+                              style: const TextStyle(color: Colors.black54),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPriceList() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildSectionTitle('Fiyat Listesi'),
+            const Text('Fiyatlar metrekare başınadır.'),
+            const SizedBox(height: 8),
+            FutureBuilder<Map<String, double>>(
+              future: _pricesFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return const Text('Fiyatlar yüklenemedi.');
+                }
+
+                final prices = snapshot.data!;
+                if (prices.isEmpty) {
+                  return const Text('Bu firma henüz fiyat eklememiş.');
+                }
+
+                return Column(
+                  children: [
+                    for (final entry in prices.entries)
+                      _buildPriceRow(entry.key, entry.value),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
       ),
     );

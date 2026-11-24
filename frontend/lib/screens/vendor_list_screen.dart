@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/vendor.dart';
+import '../models/extra_service.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import 'vendor_detail_screen.dart';
@@ -20,6 +21,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
   int _currentPage = 0;
   final _scrollController = ScrollController();
   bool _collapsed = false; // true once the photo has scrolled away
+  final _extrasFutures = <int, Future<List<ExtraService>>>{};
   late Future<List<Vendor>> _vendorsFuture; // late promises dart "I'll give this value before it's used just not on this line". gets its value in initState
 
   @override
@@ -221,34 +223,56 @@ class _VendorListScreenState extends State<VendorListScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: AppColors.green,
-                  child: Text(
-                    vendor.companyName[0],
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: AppColors.green,
+                      child: Text(
+                        vendor.companyName[0],
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        vendor.companyName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  vendor.companyName,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 Text(
                   vendor.description ?? '',
-                  maxLines: 3,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.black54),
                 ),
+                const SizedBox(height: 12),
+                _buildExtras(vendor),
                 const Spacer(),
+                // TODO: make this tappable and show the real rating once the backend has reviews
+                const Row(
+                  children: [
+                    Icon(Icons.star_outline, size: 18, color: AppColors.green),
+                    SizedBox(width: 4),
+                    Text(
+                      'Henüz değerlendirme yok',
+                      style: TextStyle(fontSize: 13, color: Colors.black54),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     const Icon(
@@ -268,6 +292,61 @@ class _VendorListScreenState extends State<VendorListScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildExtras(Vendor vendor) {
+    final future = _extrasFutures.putIfAbsent(
+      vendor.id,
+      () => _api.getExtraServices(vendor.id),
+    );
+    const small = TextStyle(fontSize: 12, color: Colors.black54);
+
+    return FutureBuilder<List<ExtraService>>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Text('Ek hizmetler yükleniyor...', style: small);
+        }
+        if (snapshot.hasError) {
+          return const SizedBox.shrink();
+        }
+        final services = snapshot.data!;
+        if (services.isEmpty) {
+          return const Text('Ek hizmet yok', style: small);
+        }
+        final shown = services.take(2).toList();
+        final hidden = services.length - shown.length;
+
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final service in shown)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: _buildPill(service.name),
+              ),
+            if (hidden > 0) _buildPill('+$hidden'),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPill(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.green.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12, color: AppColors.green),
       ),
     );
   }

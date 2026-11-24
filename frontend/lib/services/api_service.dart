@@ -458,6 +458,20 @@ class ApiService {
         .toList();
   }
 
+  Future<List<ServiceArea>> getServiceAreas(int vendorId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/vendors/$vendorId/service-areas'),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Hizmet bölgeleri yüklenemedi.');
+    }
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data
+        .where((item) => item['is_active'] == true)
+        .map((item) => ServiceArea.fromJson(item))
+        .toList();
+  }
+
   Future<PriceEstimate> previewOrder(Map<String, dynamic> body) async {
     final response = await http.post(
       Uri.parse('$baseUrl/api/orders/preview'),
