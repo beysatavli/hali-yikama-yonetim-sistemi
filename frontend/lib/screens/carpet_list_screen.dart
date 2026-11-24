@@ -19,12 +19,12 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
   @override
   void initState() {
     super.initState();
-    api.getMyCarpets(includeArchived: _showArchived);
+    _carpetsFuture = api.getMyCarpets(includeArchived: _showArchived);
   }
 
   void _refresh() {
     setState(() {
-      api.getMyCarpets(includeArchived: _showArchived);
+      _carpetsFuture = api.getMyCarpets(includeArchived: _showArchived);
     });
   }
 
