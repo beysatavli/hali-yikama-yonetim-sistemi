@@ -81,6 +81,20 @@ Görünürlük ve bildirim kararları denetim kaydına eklenir.
 Demo başlatıcısı `backend/sql/vendor_review_moderation.sql` dosyasını
 uygulayarak mevcut yorumlara cevap ve moderasyon desteği ekler.
 
+## Firma sipariş ayrıntısı
+
+Aktif firma sahibi, yönetici, operasyon personeli veya kalite kontrol
+görevlisi `GET /api/orders/vendor/{vendor_id}/{order_id}` ile firmanın bir
+siparişini, adreslerini ve beyan edilen halı bilgilerini alabilir. Yanıt
+mevcut sipariş listesiyle aynı kayıt biçimini kullanır. Erişilemeyen firma
+ve başka firmaya ait sipariş için 404 döner.
+
+Panel fiziksel kontrol geçmişini
+`GET /api/inspections/order-item/{order_item_id}` üzerinden,
+teklifleri `GET /api/quotes/order/{order_id}` üzerinden okuyabilir.
+Yıkama ve kalite için firma operasyon kuyruğu ve halı kalite kayıtları
+ayrı yetkili uçlardadır.
+
 ## Halı bazında kalite kontrol
 
 `POST /api/order-items/{order_item_id}/quality-checks` kalite aşamasında halının

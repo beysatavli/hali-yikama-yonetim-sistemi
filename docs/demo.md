@@ -64,6 +64,25 @@ sağlayıcı yanıtlarıyla sınandı. Demo fotoğraf gönderim ayarı kapalı b
 Canlı model doğruluğunu ölçmek için etiketli görseller ve sağlayıcı ayarı
 gereklidir. Ayrıntılar [Backend ve API rehberinde](../backend/README.md).
 
+### Sunumda fotoğraf analizi
+
+Yerel demo API'si çalışırken kurgusal halı görseliyle izin ve analiz
+geçmişi akışı anahtarsız sınanabilir.
+
+```bash
+.venv/bin/python scripts/demo_smoke.py --photo-analysis
+```
+
+Komut müşteri fotoğrafı yükler, AI izni verilmeden firma analiz isteğinin
+403 döndüğünü doğrular ve izin sonrasında simüle leke sonucunu kaydeder.
+İzin geri çekildiğinde yeni analiz yine 403 döner. Terminal çıktısındaki
+`history_path`, [Swagger](http://127.0.0.1:8000/docs) üzerinden demo firma
+oturumuyla kaydedilen sonucu göstermek için kullanılabilir.
+
+Çıktıdaki model adı `demo-simulated-photo-analysis` ve mod `simulation`
+olarak görünür. Leke bölgesi ve güven sayısı kurgusaldır. Canlı model
+ölçümü için sağlayıcı ayarları ve etiketli fotoğraflar gerekir.
+
 ### Firma randevuları, araçlar ve görev atama
 
 Firma panelinden randevu onaylama, reddetme, iptal etme ve müşteriye alternatif

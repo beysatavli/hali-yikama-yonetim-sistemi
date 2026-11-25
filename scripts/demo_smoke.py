@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Çalışan yerel demoda kurgusal alım, normal teslim ve ret sonrası geri teslimi doğrular."""
+"""Yerel demoda kurgusal sipariş, teslimat ve fotoğraf analizi akışlarını doğrular."""
 import argparse
+import asyncio
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -34,22 +35,7 @@ def login(phone):
     return request("/api/auth/login", method="POST", body={"phone_number": phone, "password": "Demo12345!"})
 
 
-def main(scenario="pickup"):
-    if not demo.own_process(demo.process_ids().get("api", 0)):
-        raise RuntimeError("Önce bu kopyanın yerel demo API'sini başlatın.")
-    request("/api/health")
-    customer, owner, courier = [login(phone) for phone in ("5552000001", "5552000002", "5552000003")]
-    ct, ot, dt = [account["access_token"] for account in (customer, owner, courier)]
-    vendor = request("/api/vendors/me", ot)
-    vendor_id = vendor["id"]
-    carpets = request(f'/api/carpets/customer/{customer["user"]["id"]}', ct)
-    slots = request(f"/api/vendor-time-slots/vendor/{vendor_id}?slot_type=pickup", ct)
-    options = request(f"/api/transport-tasks/vendor/{vendor_id}/assignment-options", ot)
-    memberships = request('/api/vendor-staff/me', dt)
-    driver_ids = {member['id'] for member in memberships if member['vendor_id'] == vendor_id}
-    driver = next((staff for staff in options["staff"] if staff["staff_id"] in driver_ids), None)
-    if not carpets or not slots or not driver or not options["vehicles"]:
-        raise RuntimeError("Demo halısı, uygun saat, aktif demo kuryesi ve araç gerekiyor.")
+def create_demo_order(vendor_id, carpet_id, customer_token):
     address = {"recipient_name": "Demo Müşteri", "recipient_phone": "5552000001", "city_name": "İstanbul",
                "district_name": "Kadıköy", "neighborhood": "Moda", "address_line": "Demo Sokak No: 1, Daire: 1"}
     cities = request("/api/locations/cities")
@@ -57,14 +43,43 @@ def main(scenario="pickup"):
     districts = request(f'/api/locations/cities/{city["id"]}/districts')
     district = next(district for district in districts if district["name"] == address["district_name"])
     body = {"vendor_id": vendor_id, "pickup_district_id": district["id"], "delivery_district_id": district["id"],
-            "pickup_address": address, "delivery_address": address, "items": [{"carpet_id": carpets[0]["id"]}],
+            "pickup_address": address, "delivery_address": address, "items": [{"carpet_id": carpet_id}],
             "customer_note": "Demo 0.1 otomatik akış kontrolü — kurgusal kayıt."}
-    preview = request("/api/orders/preview", ct, "POST", body)
-    checkout = request("/api/orders/with-estimate", ct, "POST", {**body, "preview_token": preview["preview_token"]})
+    preview = request("/api/orders/preview", customer_token, "POST", body)
+    checkout = request("/api/orders/with-estimate", customer_token, "POST", {**body, "preview_token": preview["preview_token"]})
     order = checkout["order"]
     estimate = checkout["estimate"]
     if estimate["quote_type"] != "estimate" or estimate["status"] != "sent":
         raise RuntimeError("Onaylanan ön fiyat siparişle kaydedilmedi.")
+    return order
+
+
+def main(scenario="pickup"):
+    if not demo.own_process(demo.process_ids().get("api", 0)):
+        raise RuntimeError("Önce bu kopyanın yerel demo API'sini başlatın.")
+    request("/api/health")
+    customer, owner = [login(phone) for phone in ("5552000001", "5552000002")]
+    ct, ot = [account["access_token"] for account in (customer, owner)]
+    vendor = request("/api/vendors/me", ot)
+    vendor_id = vendor["id"]
+    carpets = request(f'/api/carpets/customer/{customer["user"]["id"]}', ct)
+    if not carpets:
+        raise RuntimeError("Demo müşterisinin kayıtlı halısı gerekiyor.")
+    if scenario == "photo-analysis":
+        prepare_demo_backend()
+        order = create_demo_order(vendor_id, carpets[0]["id"], ct)
+        asyncio.run(demo_photo_analysis(order, ct, ot))
+        return
+
+    dt = login("5552000003")["access_token"]
+    slots = request(f"/api/vendor-time-slots/vendor/{vendor_id}?slot_type=pickup", ct)
+    options = request(f"/api/transport-tasks/vendor/{vendor_id}/assignment-options", ot)
+    memberships = request('/api/vendor-staff/me', dt)
+    driver_ids = {member['id'] for member in memberships if member['vendor_id'] == vendor_id}
+    driver = next((staff for staff in options["staff"] if staff["staff_id"] in driver_ids), None)
+    if not slots or not driver or not options["vehicles"]:
+        raise RuntimeError("Uygun saat, aktif demo kuryesi ve araç gerekiyor.")
+    order = create_demo_order(vendor_id, carpets[0]["id"], ct)
     order_id = order["id"]
     print(f"Sipariş #{order_id} oluşturuldu. Sonraki adım hata verirse aynı kayıt panelden sürdürülebilir.", flush=True)
     appointment = request("/api/appointments/", ct, "POST", {
@@ -99,17 +114,101 @@ def main(scenario="pickup"):
     complete_handoff(order, vendor_id, driver["staff_id"], options["vehicles"][0]["vehicle_id"], ct, ot, dt, scenario)
 
 
-def demo_payment(order_id, customer_id):
-    # The payment provider is simulated by calling the internal verified-result service.
+def prepare_demo_backend():
     os.environ.update(demo.environment())
     sys.path.insert(0, str(demo.ROOT / "backend"))
+    from app.scripts.seed_demo import require_demo_database
+
+    require_demo_database()
+
+
+async def demo_photo_analysis(order, customer_token, owner_token):
+    from io import BytesIO
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import httpx
+    from PIL import Image, ImageDraw
+
+    from app.main import app
+    from app.schemas.carpet_analysis import FindingResult
+    from app.services.carpet_analysis_provider import AnalysisFailed, analysis_photo
+
+    image = Image.new("RGB", (320, 200), "#dabe94")
+    pattern = ImageDraw.Draw(image)
+    pattern.rectangle((10, 8, 309, 191), outline="#5f4336", width=8)
+    for x in range(28, 302, 22):
+        pattern.line((x, 21, x, 178), fill="#9a755e", width=2)
+    pattern.ellipse((186, 74, 240, 120), fill="#694b40")
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    sample = buffer.getvalue()
+    expected_photo = analysis_photo(sample)
+    finding = FindingResult.model_validate({
+        "image_usable": True,
+        "findings": [{
+            "kind": "stain", "label": "Simüle leke bulgusu", "confidence": 0.85,
+            "region": {"left": 186 / 320, "top": 74 / 200, "right": 241 / 320, "bottom": 121 / 200},
+        }],
+    })
+
+    def analyze_fixture(content):
+        if content != expected_photo:
+            raise AnalysisFailed("Simülasyon yalnızca üretilen kurgusal örneği kabul eder.")
+        return finding
+
+    def checked(response, expected):
+        if response.status_code != expected:
+            raise RuntimeError(f"{response.request.method} {response.request.url.path}: {response.status_code} {response.text}")
+        return None if expected == 204 else response.json()
+
+    order_path = f'/api/orders/{order["id"]}'
+    policies = request(order_path + "/policies", customer_token)
+    photo_consent = {"version": policies["photo_storage"]["version"], "decision": "granted"}
+    ai_consent = {"version": policies["ai_analysis"]["version"], "decision": "granted"}
+    request(order_path + "/photo-consent", customer_token, "PUT", photo_consent)
+
+    customer = {"Authorization": "Bearer " + customer_token}
+    owner = {"Authorization": "Bearer " + owner_token}
+    item_id = order["items"][0]["id"]
+    analyzer = SimpleNamespace(name="demo-simulated-photo-analysis", version="fixture-v1", analyze=analyze_fixture)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=demo.API_URL) as client:
+        upload = await client.post(
+            f"/api/evidence/order-item/{item_id}/photos", headers=customer,
+            data={"phase": "customer", "caption": "Sunum için kurgusal halı görseli"},
+            files={"file": ("demo-hali.png", sample, "image/png")},
+        )
+        photo = checked(upload, 201)
+        analysis_path = f'/api/evidence/photos/{photo["id"]}/analyses'
+        # The demo provider exists only in this process and normal API permission checks still run.
+        with patch("app.services.carpet_analysis_service.configured_analyzer", return_value=analyzer) as provider:
+            checked(await client.post(analysis_path, headers=owner), 403)
+            provider.assert_not_called()
+            checked(await client.put(order_path + "/ai-consent", headers=customer, json=ai_consent), 204)
+            saved = checked(await client.post(analysis_path, headers=owner), 201)
+            repeated = checked(await client.post(analysis_path, headers=owner), 200)
+            assert saved["status"] == "succeeded" and repeated["id"] == saved["id"]
+            checked(await client.put(order_path + "/ai-consent", headers=customer,
+                               json=ai_consent | {"decision": "withdrawn"}), 204)
+            checked(await client.post(analysis_path, headers=owner), 403)
+
+    history = request(analysis_path, owner_token)
+    assert [entry["id"] for entry in history["items"]] == [saved["id"]]
+    print(json.dumps({
+        "mode": "simulation", "order_id": order["id"], "photo_id": photo["id"],
+        "history_path": analysis_path, "analysis": saved,
+        "permission_check": {"before_consent": 403, "granted": 201, "after_withdrawal": 403},
+    }, ensure_ascii=False, indent=2))
+
+
+def demo_payment(order_id, customer_id):
+    # The payment provider is simulated by calling the internal verified-result service.
+    prepare_demo_backend()
 
     from app.database import SessionLocal
     from app.schemas.payment import ProviderPaymentBinding, VerifiedPaymentResult
-    from app.scripts.seed_demo import require_demo_database
     from app.services.payment_service import PaymentService
 
-    require_demo_database()
     with SessionLocal() as session:
         payment = PaymentService.begin(session, customer_id, order_id, "demo_rehearsal")
         receipt_id = f"demo_receipt_{payment.id}"
@@ -221,6 +320,8 @@ if __name__ == "__main__":
                            help="Test ödemesi ve QR teslimiyle akışı tamamla")
     scenarios.add_argument("--through-return", dest="scenario", action="store_const", const="return",
                            help="Kesin teklifi reddedip QR ile halıyı geri teslim et")
+    scenarios.add_argument("--photo-analysis", dest="scenario", action="store_const", const="photo-analysis",
+                           help="Kurgusal halı görseliyle izin ve simüle analiz akışını göster")
     parser.set_defaults(scenario="pickup")
     args = parser.parse_args()
     try:
