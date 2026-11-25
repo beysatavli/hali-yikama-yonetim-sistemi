@@ -19,7 +19,8 @@ from app.schemas.evidence import (
     DamageCreate, EvidenceStainCreate, ObservationPhotoCreate, PhotoCreate, PhotoPhase,
 )
 from app.services.evidence_service import EvidenceService
-from app.services.carpet_analysis_service import AnalysisUnavailable, analyze_photo, photo_analyses
+from app.services.carpet_analysis_provider import AnalysisUnavailable
+from app.services.carpet_analysis_service import analyze_photo, photo_analyses
 from app.services.photo_storage import MAX_PHOTO_BYTES, PhotoStorage, PhotoUploadError, get_photo_storage
 
 

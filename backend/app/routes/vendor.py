@@ -17,6 +17,7 @@ from app.schemas.vendor import VendorCreate, VendorMinimumOrderUpdate, VendorRev
 from app.schemas.vendor_discovery import VendorRecommendations, VendorSearch
 from app.routes.audit_request import AuditRequestId
 from app.routes.vendor_resource_errors import vendor_resource_errors
+from app.services.road_matrix_service import RoutingError
 from app.services.route_plan_service import plan_route
 from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService, vendor_review_stats
 from app.services.vendor_service import VendorService
@@ -137,8 +138,11 @@ def preview_route_plan(
     session: Annotated[Session, Depends(get_db)],
 ):
     response.headers["Cache-Control"] = "no-store"
-    with vendor_resource_errors(session):
-        return plan_route(session, user_id, vendor_id, data)
+    try:
+        with vendor_resource_errors(session):
+            return plan_route(session, user_id, vendor_id, data)
+    except RoutingError as error:
+        raise HTTPException(error.status_code, detail=str(error), headers={"Cache-Control": "no-store"}) from error
 
 
 @router.get("/{vendor_id}/service-areas")

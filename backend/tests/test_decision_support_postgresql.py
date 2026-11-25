@@ -10,7 +10,7 @@ from app.models.evidence import CarpetDamage
 from app.models.order import Order
 from app.models.order_address import OrderAddress
 from app.models.vendor_time_slot import VendorTimeSlot
-from app.services import carpet_analysis_service
+from app.services import carpet_analysis_provider, road_matrix_service
 from app.services.order_policy_service import POLICY_VERSION
 from test_admin_orders_postgresql import admin  # noqa: F401
 from test_admin_reports_postgresql import freeze_report_clock
@@ -56,7 +56,7 @@ def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
         ]})
 
     client = httpx.Client
-    monkeypatch.setattr(carpet_analysis_service.httpx, "Client",
+    monkeypatch.setattr(carpet_analysis_provider.httpx, "Client",
                         lambda **kwargs: client(transport=httpx.MockTransport(handle), **kwargs))
     monkeypatch.setenv("CARPET_ANALYSIS_URL", "https://analysis.example.test/predict")
     monkeypatch.setenv("CARPET_ANALYSIS_TOKEN", "isolated-analysis-token")
@@ -161,3 +161,41 @@ def test_route_preview_preserves_windows_and_reports_unusable_stops(pg_logistics
     assert {stop["appointment_id"]: stop["reason"] for stop in plan["unplanned"]} == {
         first: "time_window_unreachable", second: "missing_coordinates",
     }
+
+
+def test_road_preview_uses_driving_times_and_does_not_invent_missing_routes(pg_logistics, pg_sessions, pg_client, monkeypatch):
+    owner = headers(pg_logistics["owner"], "vendor_owner")
+    first, second = pg_logistics["appointments"]
+    with pg_sessions.begin() as db:
+        a, b = db.get(Appointment, first), db.get(Appointment, second)
+        starts_at = db.get(VendorTimeSlot, a.time_slot_id).starts_at
+        near, far = db.get(OrderAddress, a.address_id), db.get(OrderAddress, b.address_id)
+        near.latitude, near.longitude = 41, 29
+        far.latitude, far.longitude = 41, 29.01
+    body = {"appointment_ids": [first, second], "starts_at": starts_at.isoformat(),
+            "origin": {"latitude": 41, "longitude": 29}, "travel_mode": "road"}
+    path = f"/api/vendors/{pg_logistics['vendor']}/route-plan"
+    monkeypatch.delenv("ROUTING_OSRM_URL", raising=False)
+    assert pg_client.post(path, headers=owner, json=body).status_code == 503
+    monkeypatch.setenv("ROUTING_OSRM_URL", "https://routing.example.test")
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={
+            "code": "Ok",
+            "durations": [[0, 1200, 240], [1200, 0, 600], [240, None, 0]],
+            "distances": [[0, 13000, 2000], [13000, 0, 5000], [2000, None, 0]],
+        })
+
+    client = httpx.Client
+    monkeypatch.setattr(road_matrix_service.httpx, "Client",
+                        lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs))
+    assert pg_client.post(path, headers=headers(pg_logistics["courier"], "courier"), json=body).status_code == 403
+    assert calls == []
+    plan = checked(pg_client.post(path, headers=owner, json=body))
+    assert len(calls) == 1
+    assert plan["method"] == "earliest_completion_road" and plan["total_distance_km"] == 2
+    assert [stop["appointment_id"] for stop in plan["stops"]] == [second]
+    assert plan["stops"][0]["travel_minutes"] == 4 and plan["stops"][0]["traffic_applied"] is None
+    assert plan["unplanned"] == [{"appointment_id": first, "reason": "road_route_unavailable"}]
