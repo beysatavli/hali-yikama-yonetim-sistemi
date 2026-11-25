@@ -21,6 +21,8 @@ import 'package:frontend/models/order_policy.dart';
 import 'package:frontend/widgets/policy_card.dart';
 import 'package:frontend/models/delivery_qr.dart';
 import 'package:frontend/widgets/handoff_card.dart';
+import 'package:frontend/models/feedback.dart';
+import 'package:frontend/screens/review_form_screen.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -472,5 +474,46 @@ void main() {
     expect(find.text('Salon'), findsNothing);
     await tester.tap(find.text('Teslim aldım'));
     expect(confirmed, true);
+  });
+
+  test('average rating ignores vendors without reviews', () {
+    Review review(int rating) => Review.fromJson({
+      'rating': rating,
+      'review_text': null,
+      'created_at': '2026-11-25T10:00:00Z',
+    });
+
+    expect(averageRating([]), null);
+    expect(averageRating([review(5), review(4)]), 4.5);
+  });
+
+  test('complaint shows its topic and status in Turkish', () {
+    final complaint = Complaint.fromJson({
+      'id': 1,
+      'category': 'late_delivery',
+      'description': 'İki gün gecikti',
+      'status': 'under_review',
+      'resolution': null,
+    });
+
+    expect(complaint.categoryText, 'Geç teslimat');
+    expect(complaint.statusText, 'İnceleniyor');
+    expect(complaint.toJson(), {
+      'category': 'late_delivery',
+      'description': 'İki gün gecikti',
+    });
+  });
+
+  testWidgets('a review needs at least one star', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ReviewFormScreen()));
+
+    FilledButton button() => tester.widget(find.byType(FilledButton));
+    expect(button().onPressed, null);
+
+    await tester.tap(find.byIcon(Icons.star_outline).at(3));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.star), findsNWidgets(4));
+    expect(button().onPressed, isNotNull);
   });
 }

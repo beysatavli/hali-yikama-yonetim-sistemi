@@ -16,6 +16,7 @@ import '../models/delivery_qr.dart';
 import '../models/estimate.dart';
 import '../models/evidence.dart';
 import '../models/extra_service.dart';
+import '../models/feedback.dart';
 import '../models/passport.dart';
 import '../models/place.dart';
 import '../models/quote.dart';
@@ -689,5 +690,61 @@ class ApiService {
       final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
       throw ApiException(detail is String ? detail : 'Teslim onaylanamadı.');
     }
+  }
+
+  Future<List<Review>> getReviews(int vendorId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/vendors/$vendorId/reviews?limit=100'),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Değerlendirmeler yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return (data['items'] as List)
+        .map((item) => Review.fromJson(item))
+        .toList();
+  }
+
+  Future<void> addReview(int orderId, ReviewDraft review) => _postFeedback(
+    '/api/orders/$orderId/review',
+    review.toJson(),
+    'Değerlendirme kaydedilemedi.',
+  );
+
+  Future<void> addComplaint(int orderId, ComplaintDraft complaint) =>
+      _postFeedback(
+        '/api/orders/$orderId/complaints',
+        complaint.toJson(),
+        'Şikâyet kaydedilemedi.',
+      );
+
+  Future<void> _postFeedback(
+    String path,
+    Map<String, dynamic> body,
+    String fallback,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl$path'),
+      headers: _authHeaders,
+      body: jsonEncode(body),
+    );
+    if (response.statusCode != 201) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : fallback);
+    }
+  }
+
+  Future<List<Complaint>> getComplaints(int orderId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/orders/$orderId/complaints?limit=100'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Şikâyetler yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return (data['items'] as List)
+        .map((item) => Complaint.fromJson(item))
+        .toList();
   }
 }

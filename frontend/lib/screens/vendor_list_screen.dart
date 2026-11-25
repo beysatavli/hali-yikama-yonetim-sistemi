@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/vendor.dart';
 import '../models/extra_service.dart';
+import '../models/feedback.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import 'vendor_detail_screen.dart';
@@ -22,6 +23,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
   final _scrollController = ScrollController();
   bool _collapsed = false; // true once the photo has scrolled away
   final _extrasFutures = <int, Future<List<ExtraService>>>{};
+  final _reviewsFutures = <int, Future<List<Review>>>{};
   late Future<List<Vendor>> _vendorsFuture; // late promises dart "I'll give this value before it's used just not on this line". gets its value in initState
 
   @override
@@ -261,17 +263,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 const SizedBox(height: 12),
                 _buildExtras(vendor),
                 const Spacer(),
-                // TODO: make this tappable and show the real rating once the backend has reviews
-                const Row(
-                  children: [
-                    Icon(Icons.star_outline, size: 18, color: AppColors.green),
-                    SizedBox(width: 4),
-                    Text(
-                      'Henüz değerlendirme yok',
-                      style: TextStyle(fontSize: 13, color: Colors.black54),
-                    ),
-                  ],
-                ),
+                _buildRating(vendor),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -293,6 +285,37 @@ class _VendorListScreenState extends State<VendorListScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildRating(Vendor vendor) {
+    final future = _reviewsFutures.putIfAbsent(
+      vendor.id,
+      () => _api.getReviews(vendor.id),
+    );
+
+    return FutureBuilder<List<Review>>(
+      future: future,
+      builder: (context, snapshot) {
+        final reviews = snapshot.data ?? [];
+        final average = averageRating(reviews);
+        return Row(
+          children: [
+            Icon(
+              average == null ? Icons.star_outline : Icons.star,
+              size: 18,
+              color: AppColors.green,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              average == null
+                  ? 'Henüz değerlendirme yok'
+                  : '${average.toStringAsFixed(1)} (${reviews.length})',
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
+            ),
+          ],
+        );
+      },
     );
   }
 
