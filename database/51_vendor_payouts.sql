@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS public.vendor_payouts (
                 failure_reason IS NOT NULL
                 AND CHAR_LENGTH(TRIM(failure_reason)) > 0
             )
-        ),
+        )
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS vendor_payouts_provider_id_unique
