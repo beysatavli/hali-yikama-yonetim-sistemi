@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/appointment.dart';
+import '../models/feedback.dart';
 import '../models/order.dart';
 import '../models/order_policy.dart';
 import '../models/quote.dart';
@@ -11,7 +12,9 @@ import '../theme.dart';
 import '../widgets/policy_card.dart';
 import '../widgets/quote_card.dart';
 import 'carpet_evidence_screen.dart';
+import 'complaint_form_screen.dart';
 import 'delivery_qr_screen.dart';
+import 'review_form_screen.dart';
 import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
 
@@ -31,6 +34,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   List<Quote> _quotes = [];
   Map<int, List<Stain>> _stains = {};
   OrderPolicies? _policies;
+  List<Complaint> _complaints = [];
+  bool _reviewed = false;
   int? _selectedSlotId;
   bool _loading = true;
   bool _busy = false;
@@ -51,6 +56,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       final slots = await api.getTimeSlots(_order.vendorId);
       final quotes = await api.getQuotes(_order.id);
       final policies = await api.getPolicies(_order.id);
+      final complaints = await api.getComplaints(_order.id);
       final stains = <int, List<Stain>>{};
       for (final item in order.items) {
         stains[item.id] = await api.getStains(item.id);
@@ -63,6 +69,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           _quotes = quotes;
           _stains = stains;
           _policies = policies;
+          _complaints = complaints;
           _error = null;
         });
       }
@@ -231,6 +238,28 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         'Teslim onayınız kaydedildi.',
       );
     }
+  }
+
+  Future<void> _openReviewForm() async {
+    final review = await Navigator.of(context).push<ReviewDraft>(
+      MaterialPageRoute(builder: (_) => const ReviewFormScreen()),
+    );
+    if (review == null) return;
+    await _doAction(() async {
+      await api.addReview(_order.id, review);
+      _reviewed = true;
+    }, 'Değerlendirmeniz için teşekkürler.');
+  }
+
+  Future<void> _openComplaintForm() async {
+    final complaint = await Navigator.of(context).push<ComplaintDraft>(
+      MaterialPageRoute(builder: (_) => const ComplaintFormScreen()),
+    );
+    if (complaint == null) return;
+    await _doAction(
+      () => api.addComplaint(_order.id, complaint),
+      'Şikâyetiniz alındı.',
+    );
   }
 
   Future<void> _confirmCancelOrder() async {
@@ -425,6 +454,18 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 ),
               ),
             ],
+            if (!_loading && _order.status == 'delivered' && !_reviewed) ...[
+              const SizedBox(height: 24),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _openReviewForm,
+                icon: const Icon(Icons.star_outline),
+                label: const Text('Firmayı değerlendir'),
+              ),
+            ],
+            if (!_loading) ...[
+              const SizedBox(height: 24),
+              _buildComplaintsSection(),
+            ],
             if (!_loading && _order.isBeforePickup) ...[
               const SizedBox(height: 16),
               TextButton.icon(
@@ -551,6 +592,41 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               ),
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _buildComplaintsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final complaint in _complaints)
+          Card(
+            child: ListTile(
+              leading: const Icon(
+                Icons.support_agent_outlined,
+                color: AppColors.green,
+              ),
+              title: Text(
+                '${complaint.categoryText}  •  ${complaint.statusText}',
+              ),
+              subtitle: Text(
+                [
+                  complaint.description,
+                  if (complaint.resolution != null)
+                    'Yanıt: ${complaint.resolution}',
+                ].join('\n'),
+              ),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _busy ? null : _openComplaintForm,
+            icon: const Icon(Icons.support_agent_outlined),
+            label: const Text('Şikâyet oluştur'),
+          ),
+        ),
       ],
     );
   }

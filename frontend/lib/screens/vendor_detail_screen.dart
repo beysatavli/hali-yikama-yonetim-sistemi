@@ -4,6 +4,7 @@ import '../models/extra_service.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/vendor_reviews.dart';
 import 'order_form_screen.dart';
 
 class VendorDetailScreen extends StatefulWidget {
@@ -107,6 +108,8 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
           _buildDetails(vendor),
           const SizedBox(height: 8),
           _buildPriceList(),
+          const SizedBox(height: 8),
+          VendorReviews(vendorId: vendor.id),
         ],
       ),
     );
