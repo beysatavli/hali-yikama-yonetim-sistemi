@@ -227,8 +227,51 @@ gibi bir gövde alır. SMS için başlık isteğe bağlıdır.
 Başlık ve gövde içinde `$ad` veya `${ad}` ile değişken kullanılabilir.
 Dolar işareti için `$$` yazın. Örneğin `{"variables": {"ad": "Deniz"}}`
 önizleme isteğinde `Merhaba $ad`, `Merhaba Deniz` olarak döner.
-Önizleme başlık ve gövdeyi düz metin olarak döndürür. Bildirim gönderimi
-mevcut sipariş ve şikâyet akışları üzerinden devam eder.
+Önizleme başlık ve gövdeyi düz metin olarak döndürür.
+
+## E-posta, SMS ve push gönderimi
+
+`backend/sql/notification_delivery.sql` yeni uygulama içi bildirimler için
+etkin dış kanallara aynı işlemde gönderim kaydı açar. Kurulumda eski bildirimler
+kuyruğa alınmaz. Kullanıcılar aşağıdaki API'lerle tercihlerini yönetir.
+
+| İşlem | Yöntem ve yol |
+| --- | --- |
+| Kendi kanal tercihlerini listele | `GET /api/notifications/channels` |
+| Kanalı aç veya kapat | `PUT /api/notifications/channels/{channel}` |
+| Gönderim durumlarını incele | `GET /api/admin/notification-deliveries` |
+
+Kanal için `{"enabled": true}` veya `{"enabled": false}` gönderilir. E-posta
+ve SMS kayıtlı hesap bilgilerini kullanır. Push açılırken `device_token`
+gönderilir. Tercih veya kayıtlı adres değişirse sıradaki eski işler iptal edilir.
+Yönetici listesi `notification_id`, `channel`, `status`, `offset` ve `limit`
+ile filtrelenebilir. Liste teslimat durumunu ve deneme sayılarını verir.
+
+Kanalın etkin `tr-TR` şablonunda `template_key` ile `notification_type`
+bildirim türüne eşitse şablon gönderim kaydına kopyalanır. Bu şablonda
+`$title`, `$message` ve `$order_id` kullanılabilir. Şablon yoksa uygulama içi
+bildirim metni kullanılır. SMS varsayılan metni başlığı da içerir.
+
+### Gönderim servisini çalıştırma
+
+`NOTIFICATION_RELAY_URL` ve `NOTIFICATION_RELAY_TOKEN` ayarları verildikten
+sonra backend dizininde `python -m app.scripts.send_notifications --limit 50`
+çalıştırılır. Komut zamanlayıcıdan yeniden çalıştırılabilir. Dış servise bağlantı
+HTTPS ve Bearer token kullanır.
+
+- `PUT /deliveries/{delivery_key}` ilk gönderimi kaydeder. Gövde `channel`,
+  `destination`, `title`, `body` ve `template_reference` alanlarını taşır.
+  Servis aynı anahtar için tek gönderim yapmalı ve mevcut durumu döndürmelidir.
+- `GET /deliveries/{delivery_key}` sağlayıcıdan alınan güncel teslimat durumunu
+  döndürür. Her iki isteğin başarılı yanıtı `{"status":"accepted"}`,
+  `{"status":"delivered"}` veya `{"status":"failed"}` biçimindedir.
+- Geçici gönderim hatalarında artan bekleme süresiyle toplam altı deneme
+  yapılır. Kabul edilen işlerin sonucu 15 dakika arayla en fazla 48 kez sorgulanır.
+  Çalışan kesintiye uğrarsa işlem süresi dolduğunda aynı anahtarla devam eder.
+
+Canlı gönderim için bu sözleşmeyi uygulayan bir servis ve kanal sağlayıcılarının
+test hesapları gerekir. Hesaptaki e-posta ve telefonun sahiplik doğrulaması canlı
+kanallar açılmadan önce tamamlanmalıdır.
 
 ## Firma abonelikleri
 

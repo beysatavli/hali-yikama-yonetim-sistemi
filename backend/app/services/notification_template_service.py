@@ -65,8 +65,12 @@ def update_template(
 
 
 def preview_template(row: NotificationTemplate, variables: dict[str, str]) -> TemplatePreview:
-    title = MessageTemplate(row.title_template) if row.title_template is not None else None
-    body = MessageTemplate(row.body_template)
+    return render_message(row.title_template, row.body_template, variables)
+
+
+def render_message(title_template: str | None, body_template: str, variables: dict[str, str]) -> TemplatePreview:
+    title = MessageTemplate(title_template) if title_template is not None else None
+    body = MessageTemplate(body_template)
     fields = (body,) if title is None else (title, body)
     for field in fields:
         if not field.is_valid():
