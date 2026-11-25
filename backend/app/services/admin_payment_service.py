@@ -10,8 +10,9 @@ from app.schemas.admin_payment import AdminPaymentPage, AdminPaymentRead, AdminP
 from app.services.payment_service import PaymentService
 
 
-def list_admin_payments(
+def list_payments(
     session: Session, *, q: str | None, status: AdminPaymentStatus | None, offset: int, limit: int,
+    vendor_id: int | None = None,
 ) -> AdminPaymentPage:
     verified = PaymentService.payment_attempt_is_verified()
     attempt_status = case(
@@ -30,6 +31,8 @@ def list_admin_payments(
         .join(User, User.id == Order.customer_id)
         .join(Vendor, Vendor.id == Order.vendor_id)
     )
+    if vendor_id is not None:
+        statement = statement.where(Order.vendor_id == vendor_id)
     if q:
         statement = statement.where(matches_order(q))
     matches = statement.subquery()

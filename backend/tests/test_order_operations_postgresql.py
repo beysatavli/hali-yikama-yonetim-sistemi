@@ -15,6 +15,14 @@ from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
 
 
+PASSED_CHECK = {
+    "overall_result": "passed",
+    "odor_result": "acceptable",
+    "moisture_result": "dry",
+    "physical_condition_result": "unchanged",
+}
+
+
 def queue_path(data):
     return f"/api/orders/vendor/{data['vendor']}/operations"
 
@@ -110,7 +118,19 @@ def test_verified_operations_follow_active_roles_and_show_carpet_evidence(facili
     checked(upload(client, data, data["owner"], phase="after"), 201)
     row = checked(client.get(path, headers=quality, params={"status": "quality_control"}))["items"][0]
     assert row["carpets"][0]["has_after_photo"]
-    assert row["allowed_next_statuses"] == ["rework", "packaged"]
+    assert row["allowed_next_statuses"] == ["rework"]
+    assert [carpet["quality_result"] for carpet in row["carpets"]] == [None, None]
+    response = change_status(client, data, quality, "packaged")
+    assert response.status_code == 422 and "her halı" in response.json()["detail"]
+    first_check, second_check = [f"/api/order-items/{item}/quality-checks" for item in data["items"]]
+    checked(client.post(first_check, headers=quality, json=PASSED_CHECK), 201)
+    checked(client.post(second_check, headers=quality, json=PASSED_CHECK | {
+        "overall_result": "failed", "moisture_result": "damp",
+    }), 201)
+    row = checked(client.get(path, headers=quality, params={"status": "quality_control"}))["items"][0]
+    assert [carpet["quality_result"] for carpet in row["carpets"]] == ["passed", "failed"]
+    assert row["allowed_next_statuses"] == ["rework"]
+    assert change_status(client, data, quality, "packaged").status_code == 422
     assert change_status(client, data, operations, "packaged").status_code == 403
     assert change_status(client, data, operations, "ready_for_delivery").status_code == 422
 
@@ -119,6 +139,12 @@ def test_verified_operations_follow_active_roles_and_show_carpet_evidence(facili
     for state in ("washing", "washed", "drying"):
         checked(change_status(client, data, operations, state))
     checked(change_status(client, data, quality, "quality_control"))
+    checked(client.post(second_check, headers=quality, json=PASSED_CHECK), 201)
+    assert change_status(client, data, quality, "packaged").status_code == 422
+    checked(client.post(first_check, headers=quality, json=PASSED_CHECK), 201)
+    row = checked(client.get(path, headers=quality, params={"status": "quality_control"}))["items"][0]
+    assert [carpet["quality_result"] for carpet in row["carpets"]] == ["passed", "passed"]
+    assert row["allowed_next_statuses"] == ["rework", "packaged"]
     checked(change_status(client, data, quality, "packaged"))
     checked(change_status(client, data, operations, "ready_for_delivery"))
 

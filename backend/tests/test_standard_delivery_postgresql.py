@@ -14,6 +14,7 @@ from app.models.user import User
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from test_appointments_postgresql import new_slot, pg_booking, pg_client  # noqa: F401
 from test_facility_quotes_postgresql import checked, facility  # noqa: F401
+from test_order_operations_postgresql import PASSED_CHECK
 from test_payments_postgresql import apply, begin, bind, decide_quote, in_parallel, provider_result
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
@@ -61,7 +62,11 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(
     assert client.post("/api/appointments/", headers=customer, json=booking).status_code == 409
     payment = bind(pg_sessions, begin(pg_sessions, data))
     apply(pg_sessions, provider_result(payment))
-    for stage in ("washing", "washed", "drying", "quality_control", "packaged", "ready_for_delivery"):
+    for stage in ("washing", "washed", "drying", "quality_control"):
+        checked(client.patch(order_path + f"/status?new_status={stage}", headers=owner))
+    for item_id in data["items"]:
+        checked(client.post(f"/api/order-items/{item_id}/quality-checks", headers=owner, json=PASSED_CHECK), 201)
+    for stage in ("packaged", "ready_for_delivery"):
         checked(client.patch(order_path + f"/status?new_status={stage}", headers=owner))
     assert order_status() == "ready_for_delivery"
     for actor in (owner, courier):

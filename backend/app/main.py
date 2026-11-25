@@ -15,6 +15,7 @@ from app.routes.addresses import router as addresses_router
 from app.routes.users import router as users_router
 from app.routes.auth import router as auth_router
 from app.routes.vendor import router as vendor_router
+from app.routes.vendor_finance import router as vendor_finance_router
 from app.routes.vendor_documents import router as vendor_documents_router
 from app.routes.vendor_services import router as vendor_services_router
 from app.routes.carpet import router as carpet_router
@@ -86,6 +87,7 @@ app.include_router(admin_users_router)
 app.include_router(addresses_router)
 app.include_router(auth_router)
 app.include_router(vendor_router)
+app.include_router(vendor_finance_router)
 app.include_router(subscriptions_router)
 app.include_router(vendor_documents_router)
 app.include_router(vendor_services_router)

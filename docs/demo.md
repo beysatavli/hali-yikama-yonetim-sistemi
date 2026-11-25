@@ -1,5 +1,24 @@
 # Demo 0.1 — yerel tarayıcı
 
+## Develop birleştirme provası
+
+`integration/develop-sunum` dalı `develop` geçmişiyle beraber
+Gamze'nin SQL 70–71 korumalarını, Selma'nın firma yorumu ve şikâyet
+ekranlarını ve birleşik prova panellerini içerir. Güncel SQL 01–71 ile
+dört backend adımı ayrı bir PostgreSQL üzerinde kuruldu.
+
+Birleşik demo çalışırken iki API akışı ayrı kurgusal siparişlerle sınanabilir.
+
+```bash
+.venv/bin/python scripts/demo_smoke.py --through-delivery
+.venv/bin/python scripts/demo_smoke.py --through-return
+```
+
+İlk akış kesin teklif kabulü, demo ödemesi, halı bazında kalite kontrol,
+QR teslimi ve müşteri onayıyla `delivered` olur. İkinci akış teklif reddi,
+kurye QR kaydı ve müşteri onayıyla `returned` olur. Geri teslim kontrolü
+ödeme denemesi oluşmadığını ve siparişin yıkamaya girmediğini doğrular.
+
 ## 25 Kasım birleşik prova
 
 Yerel `integration/birlesik-demo-prova` dalı backend `d99e95e`, SQL

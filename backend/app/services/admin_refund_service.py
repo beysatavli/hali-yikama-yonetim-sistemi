@@ -24,10 +24,13 @@ def _refunds_query():
     )
 
 
-def list_admin_refunds(
+def list_refunds(
     session: Session, *, q: str | None, status: AdminRefundStatus | None, offset: int, limit: int,
+    vendor_id: int | None = None,
 ) -> AdminRefundPage:
     statement = _refunds_query()
+    if vendor_id is not None:
+        statement = statement.where(Order.vendor_id == vendor_id)
     if q:
         statement = statement.where(matches_order(q))
     if status:

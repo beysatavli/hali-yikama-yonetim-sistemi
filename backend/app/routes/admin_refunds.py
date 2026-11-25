@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth.admin import active_admin
 from app.database import get_db
 from app.schemas.admin_refund import AdminRefundDetail, AdminRefundPage, AdminRefundStatus
-from app.services.admin_refund_service import get_admin_refund, list_admin_refunds
+from app.services.admin_refund_service import get_admin_refund, list_refunds
 
 
 router = APIRouter(prefix="/api/admin/refunds", tags=["Admin Refunds"], dependencies=[Depends(active_admin)])
@@ -22,7 +22,7 @@ def refunds(
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ):
     response.headers["Cache-Control"] = "no-store"
-    return list_admin_refunds(session, q=q.strip() if q else None, status=status, offset=offset, limit=limit)
+    return list_refunds(session, q=q.strip() if q else None, status=status, offset=offset, limit=limit)
 
 
 @router.get("/{refund_id}", response_model=AdminRefundDetail)

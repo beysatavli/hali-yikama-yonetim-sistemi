@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Çalışan yerel demoda kurgusal sipariş, alım ve isteğe bağlı QR teslimini doğrular."""
+"""Çalışan yerel demoda kurgusal alım, normal teslim ve ret sonrası geri teslimi doğrular."""
 import argparse
 from datetime import datetime, timedelta, timezone
 import json
@@ -7,6 +7,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlencode
 from uuid import uuid4
 
 import demo
@@ -33,7 +34,7 @@ def login(phone):
     return request("/api/auth/login", method="POST", body={"phone_number": phone, "password": "Demo12345!"})
 
 
-def main(through_delivery=False):
+def main(scenario="pickup"):
     if not demo.own_process(demo.process_ids().get("api", 0)):
         raise RuntimeError("Önce bu kopyanın yerel demo API'sini başlatın.")
     request("/api/health")
@@ -87,8 +88,15 @@ def main(through_delivery=False):
     if [row["new_status"] for row in history] != ["assigned", "in_progress", "completed"]:
         raise RuntimeError("Görev durum geçmişi beklenen üç geçişi içermiyor.")
     print(f"BAŞARILI: Sipariş #{order_id} → picked_up; görev #{task_id} ve randevu → completed; geçmiş 3 kayıt. Kayıt demoda korundu.")
-    if through_delivery:
-        complete_delivery(order, vendor_id, driver["staff_id"], options["vehicles"][0]["vehicle_id"], customer, ot, dt)
+    if scenario == "pickup":
+        return
+    quote_path = send_final_quote(order, ot)
+    if scenario == "return":
+        request(quote_path + "/decision", ct, "POST", {"decision": "rejected"})
+        assert request(f"/api/orders/{order_id}", ct)["status"] == "price_rejected"
+    else:
+        produce_order(order, quote_path, customer, ot)
+    complete_handoff(order, vendor_id, driver["staff_id"], options["vehicles"][0]["vehicle_id"], ct, ot, dt, scenario)
 
 
 def demo_payment(order_id, customer_id):
@@ -118,8 +126,7 @@ def demo_payment(order_id, customer_id):
         PaymentService.apply_verified_result(session, result)
 
 
-def complete_delivery(order, vendor_id, staff_id, vehicle_id, customer, owner_token, courier_token):
-    customer_token = customer["access_token"]
+def send_final_quote(order, owner_token):
     order_id = order["id"]
     order_path = f"/api/orders/{order_id}"
     for stage in ("at_facility", "under_inspection"):
@@ -140,6 +147,13 @@ def complete_delivery(order, vendor_id, staff_id, vehicle_id, customer, owner_to
             "inspection_id": inspection["id"],
         })
     request(quote_path + "/send", owner_token, "PATCH", {})
+    return quote_path
+
+
+def produce_order(order, quote_path, customer, owner_token):
+    customer_token = customer["access_token"]
+    order_id = order["id"]
+    order_path = f"/api/orders/{order_id}"
     terms = request(order_path + "/policies", customer_token)["terms"]["version"]
     request(quote_path + "/decision", customer_token, "POST", {"decision": "accepted", "terms_version": terms})
     assert request(order_path, customer_token)["status"] == "awaiting_payment"
@@ -156,13 +170,17 @@ def complete_delivery(order, vendor_id, staff_id, vehicle_id, customer, owner_to
     for stage in ("packaged", "ready_for_delivery"):
         request(f"{order_path}/status?new_status={stage}", owner_token, "PATCH")
 
+
+def complete_handoff(order, vendor_id, staff_id, vehicle_id, customer_token, owner_token, courier_token, kind):
+    order_id = order["id"]
+    order_path = f"/api/orders/{order_id}"
     start = datetime.now(timezone.utc) + timedelta(days=10)
     slot = request(f"/api/vendor-time-slots/vendor/{vendor_id}", owner_token, "POST", {
-        "slot_type": "delivery", "starts_at": start.isoformat(),
+        "slot_type": kind, "starts_at": start.isoformat(),
         "ends_at": (start + timedelta(hours=2)).isoformat(), "max_appointments": 1,
     })
     appointment = request("/api/appointments/", customer_token, "POST", {
-        "order_id": order_id, "appointment_type": "delivery", "time_slot_id": slot["id"],
+        "order_id": order_id, "appointment_type": kind, "time_slot_id": slot["id"],
     })
     appointment_path = f"/api/appointments/{appointment['id']}"
     request(appointment_path + "/status", owner_token, "PATCH", {"status": "confirmed"})
@@ -173,24 +191,40 @@ def complete_delivery(order, vendor_id, staff_id, vehicle_id, customer, owner_to
     request(task_path + "/status", courier_token, "PATCH", {"status": "in_progress"})
     for item in order["items"]:
         code = request(f"/api/order-items/{item['id']}/delivery-qr", customer_token, "POST")
-        request(task_path + "/delivery-confirmations", courier_token, "POST", {"qr_payload": code["qr_payload"]})
+        confirmation = request(task_path + "/delivery-confirmations", courier_token, "POST", {"qr_payload": code["qr_payload"]})
+        assert confirmation["delivery_type"] == kind
     request(task_path + "/status", courier_token, "PATCH", {"status": "completed"})
     assert request(appointment_path, customer_token)["status"] == "completed"
-    assert request(order_path + "/receipt", customer_token, "PUT")["status"] == "delivered"
-    request(order_path + "/review", customer_token, "POST", {"rating": 5, "review_text": "Demo teslimat tamamlandı."})
+    expected_status = "returned" if kind == "return" else "delivered"
+    assert request(order_path + "/receipt", customer_token, "PUT")["status"] == expected_status
 
     admin_token = login("5552000099")["access_token"]
     detail = request(f"/api/admin/orders/{order_id}", admin_token)
-    assert detail["status"] == "delivered"
-    print(f"BAŞARILI: Sipariş #{order_id} → delivered; kalite kontrol, QR teslimi ve müşteri onayı doğrulandı.")
+    assert detail["status"] == expected_status
+    if kind == "return":
+        payments = request("/api/admin/payments?" + urlencode({"q": detail["order_number"]}), admin_token)
+        assert payments["summary"]["attempt_count"] == 0
+        history = request(order_path + "/history", customer_token)
+        statuses = {entry["new_status"] for entry in history["items"]}
+        assert {"price_rejected", "return_scheduled", "returning", "returned"} <= statuses
+        assert statuses.isdisjoint({"paid", "washing", "quality_control"})
+        print(f"BAŞARILI: Sipariş #{order_id} → returned. Teklif reddi sonrası QR ve müşteri onayı doğrulandı.")
+    else:
+        request(order_path + "/review", customer_token, "POST", {"rating": 5, "review_text": "Demo teslimat tamamlandı."})
+        print(f"BAŞARILI: Sipariş #{order_id} → delivered. Kalite kontrol, QR ve müşteri onayı doğrulandı.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--through-delivery", action="store_true", help="Test ödemesi ve QR teslimiyle akışı tamamla")
+    scenarios = parser.add_mutually_exclusive_group()
+    scenarios.add_argument("--through-delivery", dest="scenario", action="store_const", const="delivery",
+                           help="Test ödemesi ve QR teslimiyle akışı tamamla")
+    scenarios.add_argument("--through-return", dest="scenario", action="store_const", const="return",
+                           help="Kesin teklifi reddedip QR ile halıyı geri teslim et")
+    parser.set_defaults(scenario="pickup")
     args = parser.parse_args()
     try:
-        main(args.through_delivery)
+        main(args.scenario)
     except (RuntimeError, OSError, AssertionError, KeyError, StopIteration) as error:
         print(f"Demo kontrolü tamamlanamadı: {error}", file=sys.stderr)
         sys.exit(1)

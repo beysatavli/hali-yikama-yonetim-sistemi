@@ -103,6 +103,12 @@ firmanın yetkili personeline yeni kayıttan eskiye kontrol geçmişini verir.
 Her deneme ayrı kayıt oluşturur. Yeniden işlemden sonraki kontrol önceki
 sonucu korur. Sipariş aşamalarını mevcut sipariş durum API'si yönetir.
 
+Paketleme durumu için operasyondaki her halının son kalite kontrolüne
+`passed` kaydedilmesi gerekir. Yeniden işlemden sonra son kalite aşamasında
+girilen kayıtlar kullanılır. Operasyon kuyruğundaki `carpets[].quality_result`
+sonucu gösterir. Uygun hale gelince `allowed_next_statuses` alanına
+`packaged` eklenir. Durum güncelleme ucu da aynı kuralı uygular.
+
 ## Halı bazında teslim kanıtı
 
 1. Sipariş sahibi `POST /api/order-items/{order_item_id}/delivery-qr` ile
@@ -377,6 +383,23 @@ Komut İstanbul'daki iki örnek koordinatla dört matris elemanı ister.
 `confirmed=true` döner. Sağlayıcının alternatif hesaplamasını veya eksik
 bir yönü ayrıca gösterir ve çıkış kodu 1 olur. `--env-file` ile farklı bir
 yerel ayar dosyası seçilebilir.
+
+## Firma finans kayıtları
+
+Aktif firma sahibi veya yöneticisi kendi firmasının ödeme, iade, komisyon
+ve hakediş kayıtlarını aşağıdaki uçlardan okuyabilir.
+
+| Kayıt | API |
+| --- | --- |
+| Ödemeler ve filtrelenen tahsilat özeti | `GET /api/vendors/{vendor_id}/finance/payments` |
+| İadeler | `GET /api/vendors/{vendor_id}/finance/refunds` |
+| Doğrulanmış ödemelerin komisyonları | `GET /api/vendors/{vendor_id}/finance/commissions` |
+| Hakedişler | `GET /api/vendors/{vendor_id}/finance/payouts` |
+
+Dört uç `offset` ve `limit` alır. Ödeme ve iadelerde `q` ve `status`,
+hakedişlerde `status` kullanılabilir. Ödeme özeti seçili filtrelerin
+tamamını kapsar. Tahsilat toplamına yalnızca doğrulanmış ödemeler girer.
+Kayıtlar salt okunurdur.
 
 ## Firma abonelikleri
 

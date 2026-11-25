@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth.admin import active_admin
 from app.database import get_db
 from app.schemas.admin_payment import AdminPaymentPage, AdminPaymentStatus
-from app.services.admin_payment_service import list_admin_payments
+from app.services.admin_payment_service import list_payments
 
 
 router = APIRouter(prefix="/api/admin/payments", tags=["Admin Payments"], dependencies=[Depends(active_admin)])
@@ -22,4 +22,4 @@ def payments(
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ):
     response.headers["Cache-Control"] = "no-store"
-    return list_admin_payments(session, q=q.strip() if q else None, status=status, offset=offset, limit=limit)
+    return list_payments(session, q=q.strip() if q else None, status=status, offset=offset, limit=limit)
