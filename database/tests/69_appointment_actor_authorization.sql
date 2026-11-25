@@ -33,26 +33,28 @@ BEGIN
     END IF;
 
     INSERT INTO public.users (full_name, phone_number, password_hash)
-    VALUES
-        ('Test Firma Sahibi', 't' || transaction_tag || '1', 'test-hash'),
-        ('Test Yönetici', 't' || transaction_tag || '2', 'test-hash'),
-        ('Test Müşteri', 't' || transaction_tag || '3', 'test-hash'),
-        ('Test Diğer Müşteri', 't' || transaction_tag || '4', 'test-hash'),
-        ('Test Operasyon', 't' || transaction_tag || '5', 'test-hash'),
-        ('Test Kurye', 't' || transaction_tag || '6', 'test-hash')
+    VALUES ('Test Firma Sahibi', 't' || transaction_tag || '1', 'test-hash')
     RETURNING id INTO owner_id;
-    -- Çok satırlı INSERT RETURNING yalnızca ilk kimliği verir; kalan kullanıcıları
-    -- benzersiz test telefon numaralarından okuyalım.
-    SELECT id INTO admin_id
-    FROM public.users WHERE phone_number = 't' || transaction_tag || '2';
-    SELECT id INTO customer_id
-    FROM public.users WHERE phone_number = 't' || transaction_tag || '3';
-    SELECT id INTO other_customer_id
-    FROM public.users WHERE phone_number = 't' || transaction_tag || '4';
-    SELECT id INTO operations_id
-    FROM public.users WHERE phone_number = 't' || transaction_tag || '5';
-    SELECT id INTO courier_id
-    FROM public.users WHERE phone_number = 't' || transaction_tag || '6';
+
+    INSERT INTO public.users (full_name, phone_number, password_hash)
+    VALUES ('Test Yönetici', 't' || transaction_tag || '2', 'test-hash')
+    RETURNING id INTO admin_id;
+
+    INSERT INTO public.users (full_name, phone_number, password_hash)
+    VALUES ('Test Müşteri', 't' || transaction_tag || '3', 'test-hash')
+    RETURNING id INTO customer_id;
+
+    INSERT INTO public.users (full_name, phone_number, password_hash)
+    VALUES ('Test Diğer Müşteri', 't' || transaction_tag || '4', 'test-hash')
+    RETURNING id INTO other_customer_id;
+
+    INSERT INTO public.users (full_name, phone_number, password_hash)
+    VALUES ('Test Operasyon', 't' || transaction_tag || '5', 'test-hash')
+    RETURNING id INTO operations_id;
+
+    INSERT INTO public.users (full_name, phone_number, password_hash)
+    VALUES ('Test Kurye', 't' || transaction_tag || '6', 'test-hash')
+    RETURNING id INTO courier_id;
 
     INSERT INTO public.user_roles (user_id, role_id)
     VALUES (customer_id, customer_role_id), (other_customer_id, customer_role_id);
