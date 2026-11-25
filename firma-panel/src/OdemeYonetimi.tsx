@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { financeMoney } from './financeFormatting'
 import { LoadFeedback } from './OperationsFeedback'
 import { useOperationsData } from './operationsApi'
 import { api } from './pricingApi'
@@ -44,15 +45,6 @@ const pageSize = 25
 const dateOrDash = (value: string | null) => value === null ? '—' :
   new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })
 const providerName = (value: string) => value === 'demo_rehearsal' ? 'Demo' : value
-
-function financeMoney(amount: string, currency: string) {
-  // The API returns nonnegative decimal strings with up to two fractional digits.
-  const [whole, fraction = ''] = amount.split('.')
-  return new Intl.NumberFormat('tr-TR', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    .formatToParts(BigInt(whole))
-    .map((part) => part.type === 'fraction' ? fraction.padEnd(2, '0') : part.value)
-    .join('')
-}
 
 function FinanceCells({ row, labels }: { row: FinanceRow; labels: Record<string, string> }) {
   if ('gross_amount' in row) return <>

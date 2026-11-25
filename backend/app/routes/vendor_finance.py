@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Response
@@ -12,9 +13,12 @@ from app.schemas.admin_payment import AdminPaymentPage, AdminPaymentStatus
 from app.schemas.admin_refund import AdminRefundPage, AdminRefundStatus
 from app.schemas.customer_feedback import FeedbackPage
 from app.schemas.finance import CommissionRead, PayoutRead, PayoutStatus
+from app.schemas.vendor_report import VendorReport, VendorReportQuery
 from app.services.admin_payment_service import list_payments
 from app.services.admin_refund_service import list_refunds
 from app.services.finance_service import list_commissions, list_payouts
+from app.services.report_calendar import REPORT_TIMEZONE
+from app.services.vendor_report_service import get_vendor_report
 
 
 router = APIRouter(prefix="/api/vendors/{vendor_id}/finance", tags=["Vendor Finance"])
@@ -55,3 +59,8 @@ def commissions(db: Db, vendor: FinanceVendor, offset: Offset = 0, limit: Limit 
 @router.get("/payouts", response_model=FeedbackPage[PayoutRead])
 def payouts(db: Db, vendor: FinanceVendor, status: PayoutStatus | None = None, offset: Offset = 0, limit: Limit = 25):
     return list_payouts(db, vendor_id=vendor, status=status, offset=offset, limit=limit)
+
+
+@router.get("/report", response_model=VendorReport)
+def report(db: Db, vendor: FinanceVendor, query: Annotated[VendorReportQuery, Query()]):
+    return get_vendor_report(db, vendor_id=vendor, today=datetime.now(REPORT_TIMEZONE).date(), query=query)

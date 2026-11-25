@@ -415,6 +415,21 @@ hakedişlerde `status` kullanılabilir. Ödeme özeti seçili filtrelerin
 tamamını kapsar. Tahsilat toplamına yalnızca doğrulanmış ödemeler girer.
 Kayıtlar salt okunurdur.
 
+## Firma dönem raporu
+
+`GET /api/vendors/{vendor_id}/finance/report` aktif firma sahibi ve
+yöneticisine açıktır. `period` alanı `weekly`, `monthly`, `yearly` veya
+`custom` alır. Özel dönemde ISO tarihli `start_date` ve `end_date` birlikte
+gerekir. İki tarih de kapsanır ve aralık en fazla 366 gündür. Takvim
+`Europe/Istanbul` saat dilimini kullanır.
+
+Sipariş ve teslim adetleri, dönemde oluşturulan siparişler üzerinden
+hesaplanır. İsteğe bağlı `status` bu adetleri filtreler. Brüt tahsilat ve
+kaydedilmiş komisyon ödeme tarihine, tamamlanmış iadeler iade tarihine,
+ödenen hakedişler ödeme tarihine göre ayrı gösterilir. Tahsilata doğrulanmış
+ödemeler, hakediş toplamına doğrulanmış başarılı kayıtlar girer. Parasal
+tutarlar ondalık dize olarak döner.
+
 ## Firma abonelikleri
 
 SQL 64 üzerindeki abonelik paketlerini aktif platform yöneticisi yönetir.

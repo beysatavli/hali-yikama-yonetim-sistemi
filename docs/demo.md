@@ -133,6 +133,17 @@ pasifleştirildikten sonra yeniden etkinleştirildi. API ve yeni oturum
 operasyon görevinin etkin, kalite görevinin geçmişte olduğunu doğruladı.
 37 firma paneli testi ile 57 personel ve araç API testi geçti.
 
+### Firma raporları
+
+Firma sahibi veya yöneticisi **Raporlar** menüsünde haftalık, aylık,
+yıllık ve özel tarih aralığı seçebilir. Sipariş durum filtresi adetleri
+değiştirir. Finans toplamları seçili dönemde gerçekleşen hareketleri gösterir.
+
+Chrome provasındaki kurgusal firma kayıtlarında iki yeni sipariş,
+bir teslim, ₺1.680,00 brüt tahsilat, ₺84,00 komisyon ve ₺25,00 tamamlanmış
+iade görüldü. Haftalık tarih sınırı ve teslim durum filtresi kontrol
+edildi. 39 firma paneli ve 526 backend testi geçti.
+
 ## 19 Kasım entegrasyon doğrulaması
 
 `integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`

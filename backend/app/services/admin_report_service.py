@@ -1,5 +1,4 @@
-from datetime import date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, time
 
 from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
@@ -10,30 +9,14 @@ from app.models.payment import Payment
 from app.models.vendor import Vendor
 from app.schemas.admin_report import AdminReport, AdminReportBucket, ReportPeriod
 from app.services.payment_service import PaymentService
+from app.services.report_calendar import REPORT_TIMEZONE, bucket_edges
 
 
-REPORT_TIMEZONE = ZoneInfo("Europe/Istanbul")
 VENDOR_LIMIT = 10
 
 
-def _next_month(day: date) -> date:
-    return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
-
-
-def _bucket_edges(today: date, period: ReportPeriod) -> list[date]:
-    if period == "yearly":
-        return [date(today.year, month, 1) for month in range(1, 13)] + [date(today.year + 1, 1, 1)]
-    if period == "weekly":
-        monday = today - timedelta(days=today.weekday())
-        return [monday + timedelta(days=day) for day in range(8)]
-
-    start = today.replace(day=1)
-    end = _next_month(start)
-    return [start + timedelta(days=day) for day in range(0, (end - start).days, 7)] + [end]
-
-
 def get_admin_report(session: Session, *, today: date, period: ReportPeriod) -> AdminReport:
-    edges = _bucket_edges(today, period)
+    edges = bucket_edges(today, period)
     start = datetime.combine(edges[0], time.min, REPORT_TIMEZONE)
     end = datetime.combine(edges[-1], time.min, REPORT_TIMEZONE)
     report_orders = (

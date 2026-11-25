@@ -18,7 +18,7 @@ import KuryeGorevleri from './KuryeGorevleri'
 
 const companyRoles = ['vendor_owner', 'vendor_manager', 'operations_staff', 'quality_control']
 const dispatchRoles = ['vendor_owner', 'vendor_manager', 'operations_staff']
-const managementPages = ['Halı ve Fiyat Yönetimi', 'Personel Yönetimi', 'Ödemeler']
+const managementPages = ['Halı ve Fiyat Yönetimi', 'Personel Yönetimi', 'Ödemeler', 'Raporlar']
 const dispatchPages = ['Randevular', 'Araç ve Teslimatlar']
 
 const menuItems = [
@@ -237,8 +237,8 @@ useEffect(() => {
   <AracTeslimatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Ödemeler' && firmaYonetimYetkisi ? (
   <OdemeYonetimi key={vendorId} vendorId={vendorId} token={oturum.token} />
-) : aktifSayfa === 'Raporlar' ? (
-  <Raporlar />
+) : aktifSayfa === 'Raporlar' && firmaYonetimYetkisi ? (
+  <Raporlar key={vendorId} vendorId={vendorId} token={oturum.token} />
 ) : aktifSayfa === 'Firma Ayarları' ? (
   <>
     {firmaYonetimYetkisi && <FirmaProfilAyarlari key={vendorId} token={oturum.token} vendorId={vendorId}
