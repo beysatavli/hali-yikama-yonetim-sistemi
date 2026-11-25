@@ -33,7 +33,7 @@ export async function api<T>(path: string, token: string, method = 'GET', body?:
     try {
       const error = await response.json()
       if (typeof error.detail === 'string') message = error.detail
-      else if (Array.isArray(error.detail)) message = 'Alanları kontrol edin: geçerli, negatif olmayan ve en fazla iki ondalıklı tutarlar girin.'
+      else if (Array.isArray(error.detail)) message = 'Girilen alanları ve değerleri kontrol edin.'
     } catch { /* Boş/JSON olmayan hata yanıtı */ }
     if (response.status === 401) message = 'Oturumunuz sona erdi. Çıkış yapıp yeniden giriş yapın.'
     throw new ApiError(response.status, message)

@@ -45,6 +45,17 @@ sağlayıcı yanıtlarıyla sınandı. Demo fotoğraf gönderim ayarı kapalı b
 Canlı model doğruluğunu ölçmek için etiketli görseller ve sağlayıcı ayarı
 gereklidir. Ayrıntılar [Backend ve API rehberinde](../backend/README.md).
 
+### Firma randevuları, araçlar ve görev atama
+
+Firma panelinden randevu onaylama, reddetme, iptal etme ve müşteriye alternatif
+saat önerme işlemleri yapılır. Alım, teslimat ve geri teslim saat aralıkları
+açılabilir. Kapasite ve saat aralığının açık veya kapalı durumu API'ye kaydedilir.
+Araçlar eklenebilir, güncellenebilir ve arşivlenebilir.
+
+Chrome'da sipariş **#7** için alım randevusu **#10** onaylandı. Alım planlandı
+ve yeni **34PROVA07** aracı Demo Kurye'yle birlikte görev **#6**'ya atandı.
+Sipariş, randevu, araç ve görev kayıtları PostgreSQL'de doğrulandı.
+
 ## 19 Kasım entegrasyon doğrulaması
 
 `integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`
@@ -136,7 +147,7 @@ parolaları yeniden kurulumda değiştirilmez.
 
 Örnek firma **Moda Halı Bakım**, araç **34DEMO01**. Müşterinin iki halısı ve
 önümüzdeki yedi gün için 10:00–12:00 alım aralıkları oluşturulur. Kapasite dolarsa
-firma Randevular ekranından yeni aralık açabilir. Saatler tarayıcının yerel saatine
+firma **Randevular → Saat Aralıkları** ekranından yeni aralık açabilir. Saatler tarayıcının yerel saatine
 göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
 
 ## Beş dakikalık gösterim
@@ -147,17 +158,15 @@ göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
    Firma detayından geri dönüp **Siparişlerim** sekmesinde yeni siparişi açın.
    Detayda firma onayı beklenir. Saat kaydı başarısız olursa
    aynı sipariş detayından tekrar saat seçilir; ikinci sipariş açılması gerekmez.
-3. Ayrı sekmede firma sahibiyle giriş yapın. **Randevular → Onayla**. Randevu
-   onaylanır, sipariş alıma planlanır. İkinci işlem hata verirse Sipariş Yönetimi'ndeki
-   **Alımı planla** ile aynı sipariş sürdürülebilir.
-4. **Görev ata** üzerinden Demo Kurye ve 34DEMO01'i seçin. Firma personeli ve araçlar
-   gerçek kayıtlardır; pasifleştirme ve yeni kayıt ekleme de API'ye gider.
+3. Ayrı sekmede firma sahibiyle giriş yapın. **Randevular → Onayla** seçeneğiyle
+   randevuyu onaylayın. Ardından **Alımı Planla** ile sipariş durumunu güncelleyin.
+4. **Araç ve Teslimatlar → Taşıma Görevleri → Görev Ata** üzerinden onaylanan
+   randevuyu, Demo Kurye'yi ve 34DEMO01 aracını seçip atamayı kaydedin.
 5. Yeni bir sekmede firma adresine kurye hesabıyla giriş yapın. **Görevlerim →
-   Alımı başlat → Halıları teslim aldım**. Kurye yalnızca kendi görevlerini görür.
+   Görevi Başlat → Halıları Teslim Aldım**. Kurye yalnızca kendi görevlerini görür.
 6. Müşteri sipariş listesine dönüp siparişi yeniden açın. **Halılar teslim alındı**
    görünür. Müşteri liste/detay ekranları aşağı çekilerek de yenilenebilir.
-   Firma/kurye ekranları sekiz saniyede bir yenilenir; **Yenile** ile hemen
-   kontrol edilebilir.
+   Firma ve kurye ekranlarında **Yenile** ile güncel kayıtlar okunur.
 7. Firma hesabında **Tesis ve Teklifler** menüsüne geçip aynı siparişi seçin.
    **Tesise kabul et → Fiziksel kontrolü başlat** ile her halının ölçü/tür/leke
    ve kondisyonunu kaydedin.
@@ -187,17 +196,17 @@ yeniden hesaplama ister. Koşullu geri teslim ücreti ayrı görünür, ön fiya
 toplamına katılmaz.
 
 Kesin teklifi reddeden müşteri geri teslim saati seçebilir. Firma
-**Randevular** ekranında **Geri teslim** türüyle saat açar ve müşterinin
+**Randevular → Saat Aralıkları** ekranında **Geri teslim** türüyle saat açar ve müşterinin
 talebini onaylar. **Araç ve Teslimatlar** ekranında kurye ile araç atanır.
 Atanmış kurye kendi **Görevlerim** ekranında geri teslimi başlatır ve görevi
-tamamlar. Kurye bildirimi randevuyu `completed` yapar. Sipariş, müşterinin
-kalıcı teslim onayı devreye alınana kadar `returning` aşamasında kalır.
+QR kanıtıyla tamamlar. Kurye bildirimi randevuyu `completed` yapar. Müşteri
+teslimi onayladığında sipariş `returned` olur.
 
 Yıkama ve kalite adımlarından sonra **Teslimata hazır** sipariş için firma
-**Randevular** ekranında **Teslimat** türüyle saat açar. Müşteri sipariş
+**Randevular → Saat Aralıkları** ekranında **Teslimat** türüyle saat açar. Müşteri sipariş
 detayından saat ister. Karşılıklı onaydan sonra firma kurye ve araç atar.
-Kurye **Görevlerim** ekranında **Teslimatı başlat** ve **Teslimat görevini
-tamamla** işlemlerini yapar. Müşteri sipariş detayı kurye görevinden sonra
+Kurye **Görevlerim** ekranında **Görevi Başlat** seçeneğini kullanıp QR kanıtlarını
+kaydeder ve **Görevi Tamamla** ile görevi kapatır. Müşteri sipariş detayı kurye görevinden sonra
 **Müşteri teslim onayı bekleniyor** durumunu gösterir.
 
 **Halı ve Fiyat Yönetimi** ekranında firma sahibi veya yöneticisi halı türü,

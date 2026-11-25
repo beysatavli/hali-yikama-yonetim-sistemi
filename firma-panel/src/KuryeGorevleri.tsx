@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, api } from './pricingApi'
 import QrCapture from './QrCapture'
+import { readPages } from './operationsApi'
 
 type TaskStatus = 'assigned' | 'in_progress' | 'completed' | 'cancelled'
 type Task = { id: number; appointment_id: number; vendor_id: number; staff_id: number; status: TaskStatus }
@@ -22,16 +23,6 @@ const typeLabels = { pickup: 'Alım', delivery: 'Teslimat', return: 'Geri teslim
 const timeLabel = (value: string) => new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })
 const taskPath = (id: number) => '/api/transport-tasks/' + id
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Görev işlemi tamamlanamadı.'
-
-async function readPages<T>(path: string, token: string, include: (item: T) => boolean = () => true) {
-  const items: T[] = []
-  const limit = 100
-  for (let offset = 0; ; offset += limit) {
-    const page = await api<T[]>(path + '?offset=' + offset + '&limit=' + limit, token)
-    items.push(...page.filter(include))
-    if (page.length < limit) return items
-  }
-}
 
 async function loadMyTasks(token: string) {
   const memberships = await readPages<Membership>('/api/vendor-staff/me', token)

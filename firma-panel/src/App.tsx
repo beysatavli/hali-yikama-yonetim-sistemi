@@ -17,6 +17,8 @@ import FirmaProfilAyarlari from './FirmaProfilAyarlari'
 import KuryeGorevleri from './KuryeGorevleri'
 
 const companyRoles = ['vendor_owner', 'vendor_manager', 'operations_staff', 'quality_control']
+const dispatchRoles = ['vendor_owner', 'vendor_manager', 'operations_staff']
+const dispatchPages = ['Randevular', 'Araç ve Teslimatlar']
 
 const menuItems = [
   'Genel Bakış',
@@ -149,6 +151,7 @@ useEffect(() => {
     </main>
   }
   const fiyatYetkisi = oturum.kullanici.roles.some((rol) => ['vendor_owner', 'vendor_manager'].includes(rol))
+  const tasimaYetkisi = oturum.kullanici.roles.some((role) => dispatchRoles.includes(role))
 
   return (
     <div className="firma-layout">
@@ -163,7 +166,9 @@ useEffect(() => {
         {canCourier && <button onClick={() => setKuryeGorunumu(true)}>Görevlerim</button>}
 
         <nav>
-          {menuItems.filter((item) => item !== 'Halı ve Fiyat Yönetimi' || fiyatYetkisi).map((item) => (
+          {menuItems.filter((item) =>
+            (item !== 'Halı ve Fiyat Yönetimi' || fiyatYetkisi) && (!dispatchPages.includes(item) || tasimaYetkisi)
+          ).map((item) => (
             <button
               key={item}
               className={aktifSayfa === item ? 'active' : ''}
@@ -219,7 +224,7 @@ useEffect(() => {
        ) : aktifSayfa === 'Sipariş Yönetimi' ? (
   <SiparisYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} roles={oturum.kullanici.roles} />
 ) : aktifSayfa === 'Randevular' ? (
-  <RandevuYonetimi />
+  <RandevuYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} canPlanPickup={fiyatYetkisi} />
 ) : aktifSayfa === 'Halı ve Fiyat Yönetimi' ? (
   <HaliFiyatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Yıkama Operasyonları' ? (
@@ -227,7 +232,7 @@ useEffect(() => {
 ) : aktifSayfa === 'Personel Yönetimi' ? (
   <PersonelYonetimi />
 ) : aktifSayfa === 'Araç ve Teslimatlar' ? (
-  <AracTeslimatYonetimi />
+  <AracTeslimatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Ödemeler' ? (
   <OdemeYonetimi />
 ) : aktifSayfa === 'Raporlar' ? (
