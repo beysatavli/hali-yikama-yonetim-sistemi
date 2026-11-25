@@ -140,7 +140,7 @@ class ServiceAreaService:
 
 class VendorDiscoveryService:
     @staticmethod
-    def search(session: Session, filters: VendorSearch):
+    def search(session: Session, filters: VendorSearch, *, recommend: bool = False):
         price = literal(None)
         if filters.carpet_type_id is not None:
             price = select(VendorServiceModel.price_per_sqm).join(
@@ -195,7 +195,16 @@ class VendorDiscoveryService:
             "average_rating": reviews.c.average_rating,
         }[filters.sort_by]
         ordered = sort.desc() if filters.sort_order == "desc" else sort.asc()
-        rows = session.execute(query.order_by(ordered.nulls_last(), Vendor.id).offset(filters.offset).limit(filters.limit + 1)).all()
+        order_by = (ordered.nulls_last(), Vendor.id)
+        if recommend:
+            count = func.coalesce(reviews.c.review_count, 0)
+            # Shrink sparse ratings towards three stars, using the weight of five reviews.
+            confidence_adjusted_rating = (func.coalesce(reviews.c.average_rating, 3) * count + 15) / (count + 5)
+            order_by = (
+                next_pickup.is_(None), confidence_adjusted_rating.desc(), next_pickup.asc().nulls_last(),
+                price.asc().nulls_last(), Vendor.estimated_service_days.asc().nulls_last(), Vendor.id,
+            )
+        rows = session.execute(query.order_by(*order_by).offset(filters.offset).limit(filters.limit + 1)).all()
         selected = rows[:filters.limit]
         grouped = {row[0].id: [] for row in selected}
         if grouped:

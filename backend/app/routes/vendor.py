@@ -1,7 +1,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -12,10 +12,12 @@ from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.database import engine, get_db
 from app.models.vendor import Vendor
 from app.repositories.vendor_repository import VendorRepository
+from app.schemas.route_plan import RoutePlan, RoutePlanRequest
 from app.schemas.vendor import VendorCreate, VendorMinimumOrderUpdate, VendorReview, VendorUpdate
-from app.schemas.vendor_discovery import VendorSearch
+from app.schemas.vendor_discovery import VendorRecommendations, VendorSearch
 from app.routes.audit_request import AuditRequestId
 from app.routes.vendor_resource_errors import vendor_resource_errors
+from app.services.route_plan_service import plan_route
 from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService, vendor_review_stats
 from app.services.vendor_service import VendorService
 
@@ -105,7 +107,16 @@ def get_accessible_vendors(
 
 @router.get("/search")
 def search_vendors(filters: Annotated[VendorSearch, Query()], session: Session = Depends(get_db)):
-    rows, areas, has_more = VendorDiscoveryService.search(session, filters)
+    return discovery_page(session, filters)
+
+
+@router.get("/recommendations")
+def recommend_vendors(filters: Annotated[VendorRecommendations, Query()], session: Session = Depends(get_db)):
+    return discovery_page(session, VendorSearch(**filters.model_dump()), recommend=True)
+
+
+def discovery_page(session: Session, filters: VendorSearch, *, recommend: bool = False):
+    rows, areas, has_more = VendorDiscoveryService.search(session, filters, recommend=recommend)
     return {
         "items": [{
             **serialize_public_vendor(vendor, average, review_count),
@@ -115,6 +126,19 @@ def search_vendors(filters: Annotated[VendorSearch, Query()], session: Session =
         } for vendor, price, next_pickup, average, review_count in rows],
         "offset": filters.offset, "limit": filters.limit, "has_more": has_more,
     }
+
+
+@router.post("/{vendor_id}/route-plan", response_model=RoutePlan)
+def preview_route_plan(
+    vendor_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    data: RoutePlanRequest,
+    response: Response,
+    user_id: Annotated[int, Depends(get_current_user_id)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    response.headers["Cache-Control"] = "no-store"
+    with vendor_resource_errors(session):
+        return plan_route(session, user_id, vendor_id, data)
 
 
 @router.get("/{vendor_id}/service-areas")

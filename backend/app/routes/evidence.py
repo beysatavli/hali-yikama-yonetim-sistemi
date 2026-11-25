@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, Request, Response, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, ValidationError
@@ -14,10 +14,12 @@ from app.database import get_db
 from app.models.stain_type import StainType
 from app.routes.private_uploads import PRIVATE_HEADERS, bounded_multipart
 from app.routes.stain import serialize_stain
+from app.schemas.carpet_analysis import CarpetAnalysisPage, CarpetAnalysisRead
 from app.schemas.evidence import (
     DamageCreate, EvidenceStainCreate, ObservationPhotoCreate, PhotoCreate, PhotoPhase,
 )
 from app.services.evidence_service import EvidenceService
+from app.services.carpet_analysis_service import AnalysisUnavailable, analyze_photo, photo_analyses
 from app.services.photo_storage import MAX_PHOTO_BYTES, PhotoStorage, PhotoUploadError, get_photo_storage
 
 
@@ -181,6 +183,39 @@ def read_photo(photo_id: int, user_id: int = Depends(get_current_user_id),
     try:
         photo, media = EvidenceService.get_photo(session, user_id, photo_id)
         return photo_content_response(photo, media, storage)
+    except Exception as error:
+        raise translate_error(error)
+
+
+@router.post("/photos/{photo_id}/analyses", response_model=CarpetAnalysisRead, status_code=201,
+             responses={200: {"model": CarpetAnalysisRead}})
+def request_photo_analysis(
+    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)], response: Response,
+    user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db),
+    storage: PhotoStorage = Depends(get_photo_storage),
+):
+    try:
+        analysis, created = analyze_photo(session, user_id, photo_id, storage)
+        if not created:
+            response.status_code = 200
+        return analysis
+    except AnalysisUnavailable as error:
+        session.rollback()
+        raise HTTPException(503, detail=str(error)) from error
+    except Exception as error:
+        session.rollback()
+        raise translate_error(error)
+
+
+@router.get("/photos/{photo_id}/analyses", response_model=CarpetAnalysisPage)
+def read_photo_analyses(
+    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db),
+):
+    try:
+        return photo_analyses(session, user_id, photo_id, offset, limit)
     except Exception as error:
         raise translate_error(error)
 

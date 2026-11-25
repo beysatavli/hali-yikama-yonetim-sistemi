@@ -63,3 +63,12 @@ class VendorSearch(BaseModel):
         if self.pickup_from is not None and self.pickup_from >= self.pickup_until:
             raise ValueError("Alım aralığının bitişi başlangıcından sonra olmalıdır.")
         return self
+
+
+class VendorRecommendations(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    district_id: Annotated[int, Field(gt=0, le=2**63 - 1)]
+    carpet_type_id: Annotated[int, Field(gt=0, le=2**63 - 1)] | None = None
+    offset: int = Field(0, ge=0, le=2**63 - 1)
+    limit: int = Field(10, ge=1, le=100)

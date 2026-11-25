@@ -273,6 +273,51 @@ Canlı gönderim için bu sözleşmeyi uygulayan bir servis ve kanal sağlayıc�
 test hesapları gerekir. Hesaptaki e-posta ve telefonun sahiplik doğrulaması canlı
 kanallar açılmadan önce tamamlanmalıdır.
 
+## Fotoğraf analizi, firma önerisi ve operasyon planlama
+
+| İşlem | Yöntem ve yol |
+| --- | --- |
+| Siparişin analiz izin metnini ve kararını oku | `GET /api/orders/{order_id}/policies` |
+| Analiz iznini ver veya geri çek | `PUT /api/orders/{order_id}/ai-consent` |
+| Fotoğraf analizi iste veya geçmişini oku | `POST` veya `GET /api/evidence/photos/{photo_id}/analyses` |
+| Hizmet bölgesindeki firmaları öner | `GET /api/vendors/recommendations?district_id=1` |
+| Sipariş talep tahminini oku | `GET /api/admin/reports/demand-forecast?days=7` |
+| Seçilen randevular için rota önizle | `POST /api/vendors/{vendor_id}/route-plan` |
+
+Sipariş sahibi güncel izin `version` değeriyle `decision` alanına
+`granted` veya `withdrawn` gönderir. Analizi sipariş sahibi veya fotoğrafa
+erişebilen firma personeli isteyebilir. Başarılı analiz aynı fotoğraf ve model
+sürümü için yeniden kullanılır. Başarısız sonuçlar ve model sürümleri SQL 20'deki
+analiz geçmişinde tutulur. Bulgular firma kontrolünün ve teklifin dışında,
+ayrı bir analiz kaydı olarak saklanır.
+
+Analiz hizmeti `CARPET_ANALYSIS_URL`, `CARPET_ANALYSIS_TOKEN`,
+`CARPET_ANALYSIS_MODEL` ve `CARPET_ANALYSIS_MODEL_VERSION` ile yapılandırılır.
+HTTPS isteği Bearer token ile `photo` JPEG dosyasını ve `model_name` ile
+`model_version` alanlarını gönderir. JPEG kopyası en çok 1600 piksel uzun
+kenarla ve fotoğraf üstverileri kaldırılarak üretilir. Yanıt
+`{"image_usable":true,"findings":[{"kind":"stain","label":"Leke izi","confidence":0.8}]}`
+biçimindedir. `kind` değeri `stain` veya `damage` olabilir. İsteğe bağlı
+`region` alanı, analiz edilen görsele göre 0–1 aralığında `left`, `top`,
+`right` ve `bottom` sınırlarını alır.
+
+Firma önerisi aktif hizmet bölgelerini, isteğe bağlı `carpet_type_id`
+tarifesini ve müsait alımları kullanır. Müsait firmalar önce sıralanır. Puan
+sıralaması az yorumlu firmalarda beş adet 3 yıldızlık başlangıç ağırlığı kullanır.
+Eşitlikte en yakın alım, ilgili tarife ve hizmet süresi karşılaştırılır.
+
+Talep tahmini İstanbul takvimine göre son sekiz haftanın aynı hafta günündeki
+sipariş adetlerinin ortalamasını alır. Sonuç yarından başlayarak 1–14 gün için
+verilir. `vendor_id` ile tek firma seçilebilir. Geçmiş gözlem sayısı her günün
+yanıtında bulunur ve geçmiş yoksa beklenti `null` döner.
+
+Rota isteği 1–25 benzersiz `appointment_ids`, `origin` konumu ve saat dilimli
+`starts_at` alır. Varsayılan hesap saatte 30 km ve durak başına 10 dakika
+kullanır. Bu değerler `speed_kmh` ve `stop_minutes` ile değiştirilebilir.
+Önizleme kuş uçuşu mesafeyle tahmini en erken tamamlanabilen durağı seçer.
+Randevu penceresine sığmayan veya konumu eksik durakların gerekçesi listelenir.
+Sonuç bir önizlemedir. Yol ve trafik verileriyle planlama ayrı entegrasyon gerektirir.
+
 ## Firma abonelikleri
 
 SQL 64 üzerindeki abonelik paketlerini aktif platform yöneticisi yönetir.
