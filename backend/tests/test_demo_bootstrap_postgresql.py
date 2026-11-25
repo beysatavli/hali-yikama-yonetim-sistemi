@@ -60,6 +60,8 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
         assert session.scalar(text("SELECT to_regclass('public.quality_control_records')")) == "quality_control_records"
         assert session.scalar(text("SELECT to_regclass('public.delivery_confirmations')")) == "delivery_confirmations"
         assert session.scalar(text("SELECT to_regclass('public.notification_templates')")) == "notification_templates"
+        for table in ("vendor_review_replies", "vendor_review_moderation", "vendor_review_reports"):
+            assert session.scalar(text("SELECT to_regclass(:table)"), {"table": f"public.{table}"}) == table
         assert session.scalar(text(
             "SELECT count(*) FROM information_schema.columns WHERE table_name = 'quote_decisions'"
             " AND column_name = 'campaign_redemption_id'"

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.vendor_resources import FLEET_MANAGERS, STAFF_MANAGERS, resource_vendor
 from app.models.carpet_type import CarpetType
-from app.models.customer_feedback import VendorReview
+from app.models.customer_feedback import VendorReview, review_is_visible
 from app.models.location import City, District
 from app.models.user import User
 from app.models.vendor import Vendor
@@ -34,7 +34,7 @@ def vendor_review_stats():
     return (
         select(VendorReview.vendor_id, func.avg(VendorReview.rating).label("average_rating"),
                func.count().label("review_count"))
-        .group_by(VendorReview.vendor_id).subquery()
+        .where(review_is_visible()).group_by(VendorReview.vendor_id).subquery()
     )
 
 

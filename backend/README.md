@@ -56,6 +56,31 @@ Herkese açık firma liste, detay ve keşif yanıtlarında `average_rating` ve
 `review_count` bulunur. Henüz değerlendirme yoksa ortalama `null`, adet
 `0` olur. Keşifte `sort_by=average_rating` ve `min_average_rating` kullanılabilir.
 
+## Firma yorumları ve moderasyon
+
+| İşlem | Yöntem ve yol |
+| --- | --- |
+| Yayımdaki yorumları ve firma cevaplarını listele | `GET /api/vendors/{vendor_id}/reviews` |
+| Firma cevabı yaz veya güncelle | `PUT /api/vendors/{vendor_id}/reviews/{review_id}/reply` |
+| Yorum bildir | `POST /api/vendors/{vendor_id}/reviews/{review_id}/reports` |
+| Yönetici yorum listesi | `GET /api/admin/reviews?hidden=true` |
+| Yorumu gizle veya geri yayımla | `PATCH /api/admin/reviews/{review_id}/moderation` |
+| Yorum bildirimlerini incele | `GET /api/admin/review-reports?status=pending` |
+| Bildirimi sonuçlandır | `PATCH /api/admin/review-reports/{report_id}` |
+
+Firmanın sahibi veya yetkili yöneticisi `body` alanıyla yorum başına bir cevap
+kaydedebilir. Aktif kullanıcılar `reason` alanıyla yayımdaki bir yorumu bildirebilir.
+Aynı kullanıcının aynı bildirimi tekrarlaması mevcut kaydı döndürür.
+
+Platform yöneticisi `hidden` ve `reason` alanlarıyla yorumun görünürlüğünü
+değiştirir. Gizlenen yorum ve cevabı açık listeden çıkar. Firma puanı ve yorum
+adedi yayımdaki kayıtlar üzerinden hesaplanır. Yönetici bildirimi
+`status: "resolved"` veya `status: "dismissed"` ve `resolution` ile kapatır.
+Görünürlük ve bildirim kararları denetim kaydına eklenir.
+
+Demo başlatıcısı `backend/sql/vendor_review_moderation.sql` dosyasını
+uygulayarak mevcut yorumlara cevap ve moderasyon desteği ekler.
+
 ## Halı bazında kalite kontrol
 
 `POST /api/order-items/{order_item_id}/quality-checks` kalite aşamasında halının
