@@ -58,12 +58,13 @@ it('firma bulunamazsa veya API hata verirse firma 1 kullanmaz', async () => {
   expect(await screen.findByText('Bu hesap için onaylı ve aktif yetkili firma bulunamadı.')).toBeTruthy()
 })
 
-it('operasyon personeline firma finans menüsünü açmaz', async () => {
+it('operasyon personeline firma finans ve personel yönetimi menülerini açmaz', async () => {
   loginRoles = ['operations_staff']
   render(<App />)
   fireEvent.click(screen.getByText('Test Giriş'))
   await screen.findByText('Firma A')
   expect(await screen.findByRole('button', { name: 'Yıkama Operasyonları', exact: true })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Ödemeler', exact: true })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Personel Yönetimi', exact: true })).toBeNull()
   expect(fetchMock.mock.calls.some(([url]) => url.includes('/finance/'))).toBe(false)
 })

@@ -120,6 +120,19 @@ Chrome provasındaki kurgusal kayıtlarda iki doğrulanmış ödeme için
 ₺1.680,00 brüt tahsilat, ₺25,00 kısmi iade, ₺84,00 komisyon ve
 ₺50,00 bekleyen hakediş doğrulandı. Firma panelinin 34 testi geçti.
 
+### Firma personel yönetimi
+
+Firma sahibi veya yöneticisi **Personel Yönetimi** menüsünde mevcut bir
+hesabı kullanıcı numarasıyla firmaya ekleyebilir. Görev atama, görev kaldırma
+ve aktiflik değişiklikleri API'ye kaydedilir. Yönetici ataması firma sahibine
+açıktır. Kaldırılan görevler ayrıntıda geçmiş olarak görünür.
+
+Chrome provasındaki kurgusal personel adayı firmaya operasyon personeli
+olarak eklendi. Kalite kontrol görevi atandı ve kaldırıldı. Üyelik
+pasifleştirildikten sonra yeniden etkinleştirildi. API ve yeni oturum
+operasyon görevinin etkin, kalite görevinin geçmişte olduğunu doğruladı.
+37 firma paneli testi ile 57 personel ve araç API testi geçti.
+
 ## 19 Kasım entegrasyon doğrulaması
 
 `integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`

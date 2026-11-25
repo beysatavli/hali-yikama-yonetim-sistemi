@@ -18,7 +18,7 @@ import KuryeGorevleri from './KuryeGorevleri'
 
 const companyRoles = ['vendor_owner', 'vendor_manager', 'operations_staff', 'quality_control']
 const dispatchRoles = ['vendor_owner', 'vendor_manager', 'operations_staff']
-const managementPages = ['Halı ve Fiyat Yönetimi', 'Ödemeler']
+const managementPages = ['Halı ve Fiyat Yönetimi', 'Personel Yönetimi', 'Ödemeler']
 const dispatchPages = ['Randevular', 'Araç ve Teslimatlar']
 
 const menuItems = [
@@ -46,7 +46,7 @@ function App() {
     token: string
     kullanici: GirisKullanicisi
   } | null>(null)
-  const [firmalar, setFirmalar] = useState<Firma[]>([])
+  const [firmalar, setFirmalar] = useState<(Firma & { owner_user_id: number })[]>([])
   const [vendorId, setVendorId] = useState<number | null>(null)
   const [firmaHatasi, setFirmaHatasi] = useState('')
   const [firmaYukleniyor, setFirmaYukleniyor] = useState(true)
@@ -56,7 +56,7 @@ function App() {
   useEffect(() => {
     if (!firmaToken) return
     let iptal = false
-    api<Firma[]>('/api/vendors/accessible', firmaToken).then((veri) => {
+    api<(Firma & { owner_user_id: number })[]>('/api/vendors/accessible', firmaToken).then((veri) => {
       if (iptal) return
       setFirmalar(veri); setVendorId(veri.length === 1 ? veri[0].id : null)
       if (veri.length === 0) setFirmaHatasi('Bu hesap için onaylı ve aktif yetkili firma bulunamadı.')
@@ -230,8 +230,9 @@ useEffect(() => {
   <HaliFiyatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Yıkama Operasyonları' ? (
   <YikamaOperasyonlari key={vendorId} token={oturum.token} vendorId={vendorId} roles={oturum.kullanici.roles} />
-) : aktifSayfa === 'Personel Yönetimi' ? (
-  <PersonelYonetimi />
+) : aktifSayfa === 'Personel Yönetimi' && firmaYonetimYetkisi ? (
+  <PersonelYonetimi key={vendorId} vendorId={vendorId} token={oturum.token} actorId={oturum.kullanici.id}
+    ownerUserId={firmalar.find((firma) => firma.id === vendorId)?.owner_user_id} />
 ) : aktifSayfa === 'Araç ve Teslimatlar' ? (
   <AracTeslimatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Ödemeler' && firmaYonetimYetkisi ? (

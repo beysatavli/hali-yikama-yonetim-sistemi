@@ -250,3 +250,13 @@
 .finance-summary .stat-card p {
   overflow-wrap: anywhere;
 }
+
+.staff-details {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.staff-details li {
+  margin-block: 8px;
+}
