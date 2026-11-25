@@ -53,7 +53,7 @@ AS $$
           AND u.is_active IS TRUE
           AND u.deleted_at IS NULL
           AND s.is_active IS TRUE
-          AND s.joined_at <= clock_timestamp()
+          AND s.joined_at <= CURRENT_TIMESTAMP
           AND s.left_at IS NULL
           AND sr.revoked_at IS NULL
           AND sr.role_code IN ('vendor_manager', 'operations_staff')
