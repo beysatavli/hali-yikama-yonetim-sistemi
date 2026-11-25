@@ -51,6 +51,9 @@ class Order {
   bool get isBeforePickup =>
       const {'pending', 'pickup_scheduled'}.contains(status);
 
+  String? get handoffType =>
+      const {'out_for_delivery': 'delivery', 'returning': 'return'}[status];
+
   String get statusText {
     //turns backend's English code into Turkish text
     const labels = {

@@ -6,10 +6,12 @@ import '../models/order_policy.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
 import '../services/api_service.dart';
+import '../widgets/handoff_card.dart';
 import '../theme.dart';
 import '../widgets/policy_card.dart';
 import '../widgets/quote_card.dart';
 import 'carpet_evidence_screen.dart';
+import 'delivery_qr_screen.dart';
 import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
 
@@ -88,9 +90,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   List<Appointment> get _pastAppointments =>
-      _appointments.where((a) => a != _activeAppointment).toList();
+      _appointments.where((a) => !a.isActive).toList();
 
   String? get _bookingType => bookingTypeFor(_order.status);
+
+  bool get _courierDone => _appointments.any(
+    (a) => a.appointmentType == _order.handoffType && a.status == 'completed',
+  );
 
   String _slotText(int slotId) {
     for (final slot in _slots) {
@@ -107,18 +113,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
     try {
       await action();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      _showMessage(message);
       _selectedSlotId = null;
       await _load();
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      _showMessage(e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      _showMessage('Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _confirmCancel(Appointment appointment) async {
@@ -144,6 +153,82 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       await _doAction(
         () => api.cancelAppointment(appointment.id),
         'Randevunuz iptal edildi.',
+      );
+    }
+  }
+
+  Future<void> _reschedule(Appointment appointment) async {
+    final slots = _slots
+        .where(
+          (slot) =>
+              slot.slotType == appointment.appointmentType &&
+              slot.id != appointment.timeSlotId,
+        )
+        .toList();
+
+    final slotId = await showModalBottomSheet<int>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Yeni saat seçin',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 12),
+              SlotPicker(
+                slots: slots,
+                selectedId: null,
+                onSelected: (id) => Navigator.pop(sheetContext, id),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (slotId != null) {
+      await _doAction(
+        () => api.rescheduleAppointment(appointment.id, slotId),
+        'Yeni saat talebiniz firmaya iletildi.',
+      );
+    }
+  }
+
+  Future<void> _openDeliveryQr(OrderItem item) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => DeliveryQrScreen(item: item)));
+    await _load();
+  }
+
+  Future<void> _confirmReceipt() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Halılarınızı aldınız mı?'),
+        content: Text(
+          '${_order.itemCount} halının tamamını aldığınızı onaylayın.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Evet, aldım'),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) {
+      await _doAction(
+        () => api.confirmReceipt(_order.id),
+        'Teslim onayınız kaydedildi.',
       );
     }
   }
@@ -266,6 +351,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 busy: _busy,
                 onAccept: () => _acceptQuote(_quote!),
                 onReject: () => _rejectQuote(_quote!),
+              ),
+            ],
+            if (!_loading && _order.handoffType != null) ...[
+              const SizedBox(height: 16),
+              HandoffCard(
+                order: _order,
+                courierDone: _courierDone,
+                busy: _busy,
+                onShowQr: _openDeliveryQr,
+                onConfirm: _confirmReceipt,
               ),
             ],
             const SizedBox(height: 24),
@@ -560,11 +655,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             padding: const EdgeInsets.only(right: 8, bottom: 8),
             child: Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _busy ? null : () => _confirmCancel(appointment),
-                icon: const Icon(Icons.close),
-                label: const Text('Randevuyu iptal et'),
-                style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                children: [
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _reschedule(appointment),
+                    icon: const Icon(Icons.schedule),
+                    label: const Text('Saati değiştir'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _confirmCancel(appointment),
+                    icon: const Icon(Icons.close),
+                    label: const Text('Randevuyu iptal et'),
+                    style: TextButton.styleFrom(foregroundColor: Colors.red),
+                  ),
+                ],
               ),
             ),
           ),

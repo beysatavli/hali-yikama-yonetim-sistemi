@@ -19,6 +19,8 @@ import 'package:frontend/models/passport.dart';
 import 'package:frontend/models/evidence.dart';
 import 'package:frontend/models/order_policy.dart';
 import 'package:frontend/widgets/policy_card.dart';
+import 'package:frontend/models/delivery_qr.dart';
+import 'package:frontend/widgets/handoff_card.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -418,5 +420,57 @@ void main() {
     expect(order('pickup_scheduled').isBeforePickup, true);
     expect(order('picked_up').isBeforePickup, false);
     expect(order('quality_control').statusText, 'Kalite kontrolde');
+  });
+
+  Order handoffOrder(String status) => Order.fromJson({
+    'id': 1,
+    'vendor_id': 1,
+    'status': status,
+    'created_at': '2026-11-10T14:30:00',
+    'items': [
+      {'id': 8, 'carpet_id': 3, 'declared_name': 'Salon'},
+    ],
+  });
+
+  test('only travelling orders wait for a handoff', () {
+    expect(handoffOrder('out_for_delivery').handoffType, 'delivery');
+    expect(handoffOrder('returning').handoffType, 'return');
+    expect(handoffOrder('delivered').handoffType, null);
+  });
+
+  test('delivery code counts down and stops at zero', () {
+    final qr = DeliveryQr.fromJson({
+      'qr_payload': 'abc',
+      'expires_at': '2026-11-25T10:05:00Z',
+    });
+
+    expect(qr.secondsLeft(DateTime.utc(2026, 11, 25, 10, 4)), 60);
+    expect(qr.secondsLeft(DateTime.utc(2026, 11, 25, 10, 6)), 0);
+  });
+
+  testWidgets('handoff card changes when the courier is done', (tester) async {
+    OrderItem? shown;
+    var confirmed = false;
+    Widget card(bool courierDone) => MaterialApp(
+      home: Scaffold(
+        body: HandoffCard(
+          order: handoffOrder('out_for_delivery'),
+          courierDone: courierDone,
+          busy: false,
+          onShowQr: (item) => shown = item,
+          onConfirm: () => confirmed = true,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(card(false));
+    expect(find.text('Teslim aldım'), findsNothing);
+    await tester.tap(find.text('Salon'));
+    expect(shown?.id, 8);
+
+    await tester.pumpWidget(card(true));
+    expect(find.text('Salon'), findsNothing);
+    await tester.tap(find.text('Teslim aldım'));
+    expect(confirmed, true);
   });
 }

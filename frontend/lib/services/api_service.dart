@@ -12,6 +12,7 @@ import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/order_policy.dart';
 import '../models/appointment.dart';
+import '../models/delivery_qr.dart';
 import '../models/estimate.dart';
 import '../models/evidence.dart';
 import '../models/extra_service.dart';
@@ -651,6 +652,42 @@ class ApiService {
       throw ApiException(
         detail is String ? detail : 'Sipariş iptal edilemedi.',
       );
+    }
+  }
+
+  Future<void> rescheduleAppointment(int appointmentId, int slotId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/appointments/$appointmentId/reschedule'),
+      headers: _authHeaders,
+      body: jsonEncode({'time_slot_id': slotId}),
+    );
+    if (response.statusCode != 201) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Saat değiştirilemedi.');
+    }
+  }
+
+  Future<DeliveryQr> getDeliveryQr(int orderItemId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/order-items/$orderItemId/delivery-qr'),
+      headers: _authHeaders,
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'QR kodu alınamadı.');
+    }
+    return DeliveryQr.fromJson(data);
+  }
+
+  Future<void> confirmReceipt(int orderId) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/api/orders/$orderId/receipt'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Teslim onaylanamadı.');
     }
   }
 }
