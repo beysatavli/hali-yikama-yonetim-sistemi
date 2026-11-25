@@ -5,6 +5,7 @@ import '../models/extra_service.dart';
 import '../models/feedback.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/notification_bell.dart';
 import 'vendor_detail_screen.dart';
 
 class VendorListScreen extends StatefulWidget {
@@ -85,6 +86,12 @@ class _VendorListScreenState extends State<VendorListScreen> {
               expandedHeight: 200, // height of the photo area when fully open
               backgroundColor: AppColors.green,
               foregroundColor: Colors.white,
+              actions: const [
+                Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: NotificationBell(),
+                ),
+              ],
               title: AnimatedOpacity(
                 opacity: _collapsed ? 1 : 0,
                 duration: const Duration(milliseconds: 50),

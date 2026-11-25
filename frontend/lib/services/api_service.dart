@@ -11,6 +11,7 @@ import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/order_policy.dart';
+import '../models/app_notification.dart';
 import '../models/appointment.dart';
 import '../models/delivery_qr.dart';
 import '../models/estimate.dart';
@@ -746,5 +747,71 @@ class ApiService {
     return (data['items'] as List)
         .map((item) => Complaint.fromJson(item))
         .toList();
+  }
+
+  Future<List<AppNotification>> getNotifications({
+    bool unreadOnly = false,
+  }) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/notifications?limit=100&unread=$unreadOnly'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Bildirimler yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return (data['items'] as List)
+        .map((item) => AppNotification.fromJson(item))
+        .toList();
+  }
+
+  Future<void> markNotificationRead(int notificationId) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/api/notifications/$notificationId/read'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Bildirim güncellenemedi.');
+    }
+  }
+
+  Future<AppUser> updateProfile({
+    required String fullName,
+    required String phoneNumber,
+    required String? email,
+  }) async {
+    final response = await http.patch(
+      Uri.parse('$baseUrl/api/users/me'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'full_name': fullName,
+        'phone_number': phoneNumber,
+        'email': email,
+      }),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Bilgileriniz kaydedilemedi.',
+      );
+    }
+    currentUser = AppUser.fromJson(data);
+    return currentUser!;
+  }
+
+  Future<void> changePassword(String current, String newPassword) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/users/me/password'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'current_password': current,
+        'new_password': newPassword,
+      }),
+    );
+    if (response.statusCode != 204) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Şifre değiştirilemedi.');
+    }
   }
 }

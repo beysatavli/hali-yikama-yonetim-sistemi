@@ -23,6 +23,10 @@ import 'package:frontend/models/delivery_qr.dart';
 import 'package:frontend/widgets/handoff_card.dart';
 import 'package:frontend/models/feedback.dart';
 import 'package:frontend/screens/review_form_screen.dart';
+import 'package:frontend/models/app_notification.dart';
+import 'package:frontend/models/user.dart';
+import 'package:frontend/screens/profile_edit_screen.dart';
+import 'package:frontend/screens/password_screen.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -515,5 +519,56 @@ void main() {
 
     expect(find.byIcon(Icons.star), findsNWidgets(4));
     expect(button().onPressed, isNotNull);
+  });
+
+  test('notification says how long ago it came', () {
+    final notification = AppNotification.fromJson({
+      'id': 1,
+      'order_id': 4,
+      'notification_type': 'quote',
+      'title': 'Kesin teklif hazır',
+      'message': 'Ayrıntıları sipariş ekranından inceleyebilirsiniz.',
+      'is_read': false,
+      'created_at': '2026-11-25T10:00:00Z',
+    });
+
+    expect(
+      notification.agoText(DateTime.utc(2026, 11, 25, 10, 0, 30)),
+      'Az önce',
+    );
+    expect(
+      notification.agoText(DateTime.utc(2026, 11, 25, 10, 5)),
+      '5 dk önce',
+    );
+    expect(notification.agoText(DateTime.utc(2026, 11, 25, 13)), '3 saat önce');
+    expect(notification.agoText(DateTime.utc(2026, 11, 27, 11)), '2 gün önce');
+  });
+
+  testWidgets('profile form starts with the current values', (tester) async {
+    final user = AppUser(
+      id: 1,
+      fullName: 'Ayşe Yılmaz',
+      phoneNumber: '05551112233',
+      roles: ['customer'],
+    );
+    await tester.pumpWidget(MaterialApp(home: ProfileEditScreen(user: user)));
+    expect(find.text('Ayşe Yılmaz'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(2), 'yanlis');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pump();
+    expect(find.text('Geçerli bir e-posta girin.'), findsOneWidget);
+  });
+
+  testWidgets('password form compares the two new passwords', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: PasswordScreen()));
+
+    await tester.enterText(find.byType(TextFormField).at(1), 'yeni1234');
+    await tester.enterText(find.byType(TextFormField).at(2), 'yeni1235');
+    await tester.tap(find.text('Şifreyi Değiştir'));
+    await tester.pump();
+
+    expect(find.text('Mevcut şifrenizi yazın.'), findsOneWidget);
+    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
   });
 }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/user.dart';
 import '../theme.dart';
+import '../widgets/notification_bell.dart';
 import 'carpet_list_screen.dart';
 import 'vendor_list_screen.dart';
 import 'profile_screen.dart';
@@ -20,16 +21,18 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedTab =
       0; //holds which tab is open [firmalar, siparislerim, profil]
+  late AppUser _user = widget.user;
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       //list of the three widgets, one per tab
-      VendorListScreen(userName: widget.user.fullName),
+      VendorListScreen(userName: _user.fullName),
       const CarpetListScreen(),
       const OrderListScreen(),
       ProfileScreen(
-        user: widget.user,
+        user: _user,
+        onUserChanged: (user) => setState(() => _user = user),
         onOpenTab: (tab) => setState(() => _selectedTab = tab),
       ),
     ];
@@ -47,6 +50,12 @@ class _HomeScreenState extends State<HomeScreen> {
           : AppBar(
               title: Text(titles[_selectedTab]),
               bottom: const SheetEdge(),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: NotificationBell(key: ValueKey(_selectedTab)),
+                ),
+              ],
             ),
       body: pages[_selectedTab], //picks which tab to show
       bottomNavigationBar: NavigationBar(

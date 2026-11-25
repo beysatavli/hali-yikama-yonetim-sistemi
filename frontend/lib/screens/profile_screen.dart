@@ -6,6 +6,8 @@ import '../services/api_service.dart';
 import '../theme.dart';
 import 'login_screen.dart';
 import 'order_detail_screen.dart';
+import 'password_screen.dart';
+import 'profile_edit_screen.dart';
 
 // MOVED from home_screen.dart lines 13–18
 typedef ProfileSummary = ({
@@ -19,9 +21,14 @@ typedef ProfileSummary = ({
 class ProfileScreen extends StatefulWidget {
   final AppUser user;
   final ValueChanged<int> onOpenTab;
+  final ValueChanged<AppUser> onUserChanged;
 
-  const ProfileScreen({super.key, required this.user, required this.onOpenTab});
-
+  const ProfileScreen({
+    super.key,
+    required this.user,
+    required this.onOpenTab,
+    required this.onUserChanged,
+  });
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
@@ -55,6 +62,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ).push(MaterialPageRoute(builder: (_) => OrderDetailScreen(order: order)));
     if (!mounted) return;
     setState(() => _summary = _loadSummary());
+  }
+
+  Future<void> _editProfile() async {
+    final user = await Navigator.of(context).push<AppUser>(
+      MaterialPageRoute(builder: (_) => ProfileEditScreen(user: widget.user)),
+    );
+    if (user == null || !mounted) return;
+    widget.onUserChanged(user);
+    _showMessage('Bilgileriniz güncellendi.');
+  }
+
+  Future<void> _changePassword() async {
+    final changed = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const PasswordScreen()));
+    if (changed == true && mounted) _showMessage('Şifreniz değiştirildi.');
+  }
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _confirmLogout() async {
@@ -161,6 +187,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _buildInfoRow(Icons.phone_outlined, 'Telefon', user.phoneNumber),
               const Divider(height: 1, indent: 72, endIndent: 16),
               _buildInfoRow(Icons.mail_outline, 'E-posta', user.email ?? '-'),
+              const Divider(height: 1, indent: 72, endIndent: 16),
+              _buildActionRow(
+                Icons.edit_outlined,
+                'Bilgilerimi düzenle',
+                _editProfile,
+              ),
+              const Divider(height: 1, indent: 72, endIndent: 16),
+              _buildActionRow(
+                Icons.lock_outline,
+                'Şifremi değiştir',
+                _changePassword,
+              ),
             ],
           ),
         ),
@@ -240,6 +278,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildActionRow(IconData icon, String label, VoidCallback onTap) {
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: AppColors.green.withValues(alpha: 0.15),
+        child: Icon(icon, color: AppColors.green),
+      ),
+      title: Text(label),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
     );
   }
 
