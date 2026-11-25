@@ -86,7 +86,7 @@ BEGIN
         line_type, description, pricing_unit, quantity, unit_price
     )
     VALUES (
-        quote_id, order_id, order_item_id, inspection_id,
+        quote_id, test_order_id, order_item_id, inspection_id,
         'washing', 'Halı yıkama', 'per_sqm', 2, 100
     );
 
@@ -148,7 +148,7 @@ BEGIN
     BEGIN
         UPDATE public.order_address_change_history
            SET new_address = '{}'::JSONB
-         WHERE order_id = order_id
+         WHERE order_id = test_order_id
            AND order_address_id = address_id
            AND action = 'UPDATE';
     EXCEPTION WHEN SQLSTATE 'P0001' THEN
