@@ -1,8 +1,12 @@
 from decimal import Decimal
+from uuid import uuid4
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
+from app.models.location import City, District
+from app.models.order import Order
 from app.models.vendor import Vendor
+from app.models.vendor_service_area import VendorServiceArea
 from test_admin_orders_postgresql import admin  # noqa: F401
 from test_appointments_postgresql import pg_booking, pg_client  # noqa: F401
 from test_facility_quotes_postgresql import checked, facility  # noqa: F401
@@ -75,3 +79,35 @@ def test_admin_finance_reads_verified_commission_and_filters_payouts(admin, faci
     assert checked(pg_client.get(payouts, headers=admin_token, params={"status": "succeeded"})) == {
         "items": [], "has_more": False,
     }
+
+
+def test_public_vendor_rating_counts_and_filters_only_recorded_reviews(facility, pg_client, pg_sessions):
+    vendor_id = facility["vendor"]
+    order_id = facility["order"]
+    detail = f"/api/vendors/{vendor_id}"
+    customer = headers(facility["customer"], "customer")
+    assert checked(pg_client.get(detail))["average_rating"] is None
+    assert checked(pg_client.get(detail))["review_count"] == 0
+    decide_quote(pg_client, facility)
+    apply(pg_sessions, provider_result(bind(pg_sessions, begin(pg_sessions, facility))))
+    with pg_sessions() as session:
+        session.get(Order, order_id).status = "delivered"
+        city = session.scalar(select(City).where(City.plate_code == "34"))
+        if city is None:
+            city = City(plate_code="34", name="İstanbul")
+            session.add(city)
+            session.flush()
+        district = District(city_id=city.id, name="Puan testi " + uuid4().hex)
+        session.add(district)
+        session.flush()
+        district_id = district.id
+        session.add(VendorServiceArea(vendor_id=vendor_id, district_id=district_id))
+        session.commit()
+    checked(pg_client.post(f"/api/orders/{order_id}/review", headers=customer, json={"rating": 4}), 201)
+    vendor = checked(pg_client.get(detail))
+    assert vendor["average_rating"] == 4 and vendor["review_count"] == 1
+    listed = checked(pg_client.get("/api/vendors/"))
+    assert next(item for item in listed if item["id"] == vendor_id)["review_count"] == 1
+    params = {"district_id": district_id, "sort_by": "average_rating", "sort_order": "desc"}
+    assert checked(pg_client.get("/api/vendors/search", params=params | {"min_average_rating": 4}))["items"][0]["id"] == vendor_id
+    assert checked(pg_client.get("/api/vendors/search", params=params | {"min_average_rating": 5}))["items"] == []

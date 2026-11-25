@@ -49,3 +49,25 @@ class AdminOrderDetail(AdminOrderRead):
     carpets: list[AdminOrderCarpet]
     history: list[AdminOrderEvent]
     has_more_history: bool
+
+
+class AdminTimelineEvent(BaseModel):
+    event_id: int
+    occurred_at: datetime
+    kind: Literal[
+        "order", "order_status", "inspection", "photo", "stain", "damage", "quote", "decision",
+        "payment", "payment_status", "refund_status", "transport", "quality", "delivery_proof", "complaint",
+        "complaint_status",
+    ]
+    status: str
+    previous_status: str | None
+    reference_id: int
+    order_item_id: int | None
+    details: dict[str, str | int | bool | None] | None
+
+
+class AdminTimelinePage(BaseModel):
+    items: list[AdminTimelineEvent]
+    offset: int
+    limit: int
+    has_more: bool

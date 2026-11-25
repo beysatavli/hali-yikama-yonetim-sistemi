@@ -42,10 +42,14 @@ class VendorSearch(BaseModel):
     max_price_per_sqm: Money | None = None
     max_minimum_order_amount: Money | None = None
     max_service_days: int | None = Field(None, gt=0)
+    min_average_rating: Annotated[Decimal, Field(ge=1, le=5, allow_inf_nan=False)] | None = None
     available_pickup: bool = False
     pickup_from: AwareDatetime | None = None
     pickup_until: AwareDatetime | None = None
-    sort_by: Literal["company_name", "minimum_order_amount", "estimated_service_days", "price_per_sqm", "next_available_pickup"] = "company_name"
+    sort_by: Literal[
+        "company_name", "minimum_order_amount", "estimated_service_days", "price_per_sqm",
+        "next_available_pickup", "average_rating",
+    ] = "company_name"
     sort_order: Literal["asc", "desc"] = "asc"
     offset: int = Field(0, ge=0)
     limit: int = Field(20, ge=1, le=100)

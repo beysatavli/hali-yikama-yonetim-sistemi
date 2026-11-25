@@ -6,16 +6,13 @@ uygulama içi sipariş bildirimleri için bu şemanın ardından çalışır. Or
 SQL dosyaları kökteki `database/` dizininde bulunabilir. [SQL PR #19](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/19)
 
 Bu dalda PostgreSQL testini çalıştırmak için SQL kaynağını ayrı bir geçici
-dizine çıkarın. Aşağıdaki yama, sabitlenen kaynak commit'inde SQL 51 kurulumunu
-durduran fazla virgülü çıkarır.
+dizine çıkarın. Sabitlenen Gamze commit'i SQL 51 düzeltmesini içerir.
 
 ```bash
 # Depo kökünden çalıştırın.
-repo_dir=$(pwd)
 schema_copy=$(mktemp -d)
 git fetch origin gamze
-git archive b5ab8b0658f392b66f04d368bb064f65011c7f9d database | tar -x -C "$schema_copy"
-git -C "$schema_copy" apply --unidiff-zero "$repo_dir/backend/sql/gamze_51_payout_syntax.patch"
+git archive 81fed16c1545b2d6a6457e1fd6409ed2366412be database | tar -x -C "$schema_copy"
 export BACKEND_SQL_DIR="$schema_copy/database"
 ```
 
@@ -36,6 +33,28 @@ uvicorn app.main:app --reload
 OpenAPI sözleşmesi `/docs` adresindedir. Müşteri teslim onayı normal siparişi
 `delivered`, ret sonrası geri teslimi `returned` durumuna taşır. Komisyon ve
 hakediş API uçları yöneticiye okuma erişimi sağlar.
+
+## Durum geçmişi ve sipariş incelemesi
+
+| Erişim | Yöntem ve yol |
+| --- | --- |
+| Sipariş sahibi | `GET /api/orders/{order_id}/history` |
+| Platform yöneticisi | `GET /api/admin/orders/{order_id}/timeline` |
+| Platform yöneticisi | `GET /api/admin/orders/{order_id}/photos/{photo_id}/content` |
+| Platform yöneticisi | `GET /api/admin/payments/{payment_id}/history` |
+| Platform yöneticisi | `GET /api/admin/refunds/{refund_id}/history` |
+| Platform yöneticisi | `GET /api/admin/finance/payouts/{payout_id}/history` |
+
+Geçmiş listeleri `offset` ve `limit` ile en yeniden eskiye sayfalanır.
+Zaman çizelgesi sipariş durumlarını, halı gözlemlerini ve ölçümlerini, teklif
+kararlarını, ödeme ve iade adımlarını, taşıma ve QR teslim kanıtlarını,
+kalite kontrolü ve şikâyet adımlarını içerir. Fotoğraf içeriği aynı sipariş
+kimliğiyle ve yetkili yönetici oturumuyla okunur. Doğrulanmış tahsilat
+`kind=payment`, ödeme denemesinin geçişleri `kind=payment_status` olarak gelir.
+
+Herkese açık firma liste, detay ve keşif yanıtlarında `average_rating` ve
+`review_count` bulunur. Henüz değerlendirme yoksa ortalama `null`, adet
+`0` olur. Keşifte `sort_by=average_rating` ve `min_average_rating` kullanılabilir.
 
 ## Halı bazında kalite kontrol
 

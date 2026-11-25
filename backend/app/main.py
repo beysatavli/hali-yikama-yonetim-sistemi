@@ -39,6 +39,7 @@ from app.routes.evidence import router as evidence_router
 from app.routes.tracking import router as tracking_router
 from app.routes.locations import router as locations_router
 from app.routes.notification_templates import router as notification_templates_router
+from app.routes.status_history import router as status_history_router
 from app.routes.vendor_service_areas import router as vendor_service_areas_router
 from app.routes.vendor_pricing import router as vendor_pricing_router
 from app.routes.order_estimates import router as order_estimates_router
@@ -72,6 +73,7 @@ app.add_middleware(
 app.include_router(users_router)
 app.include_router(admin_audit_logs_router)
 app.include_router(notification_templates_router)
+app.include_router(status_history_router)
 app.include_router(admin_orders_router)
 app.include_router(admin_finance_router)
 app.include_router(admin_overview_router)

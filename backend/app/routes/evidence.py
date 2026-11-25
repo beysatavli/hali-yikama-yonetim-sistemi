@@ -84,6 +84,14 @@ def serialize_photo(photo, media):
     }
 
 
+def photo_content_response(photo, media, storage: PhotoStorage) -> Response:
+    return Response(storage.read(media), media_type=media.mime_type, headers={
+        **PRIVATE_HEADERS,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": f'inline; filename="photo-{photo.id}"',
+    })
+
+
 def serialize_record(record):
     return {column.key: getattr(record, column.key) for column in record.__table__.columns}
 
@@ -172,11 +180,7 @@ def read_photo(photo_id: int, user_id: int = Depends(get_current_user_id),
                session: Session = Depends(get_db), storage: PhotoStorage = Depends(get_photo_storage)):
     try:
         photo, media = EvidenceService.get_photo(session, user_id, photo_id)
-        content = storage.read(media)
-        return Response(content, media_type=media.mime_type, headers={
-            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": f'inline; filename="photo-{photo.id}"',
-        })
+        return photo_content_response(photo, media, storage)
     except Exception as error:
         raise translate_error(error)
 
