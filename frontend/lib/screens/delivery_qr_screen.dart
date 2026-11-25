@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -53,6 +54,13 @@ class _DeliveryQrScreenState extends State<DeliveryQrScreen> {
     }
   }
 
+  Future<void> _copyCode() async {
+    await Clipboard.setData(ClipboardData(text: _qr!.payload));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Kod kopyalandı.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -94,6 +102,11 @@ class _DeliveryQrScreenState extends State<DeliveryQrScreen> {
         ),
         const SizedBox(height: 16),
         Text('Kalan süre: $minutes:$rest'),
+        TextButton.icon(
+          onPressed: _copyCode,
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('Kodu kopyala'),
+        ),
         const SizedBox(height: 8),
         const Text(
           'Bu kodu yalnızca halınızı teslim alırken kuryeye gösterin.',

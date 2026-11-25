@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/notification_bell.dart';
 import 'vendor_detail_screen.dart';
+import 'vendor_search_screen.dart';
 
 class VendorListScreen extends StatefulWidget {
   final String userName;
@@ -133,6 +134,21 @@ class _VendorListScreenState extends State<VendorListScreen> {
                       style: const TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                    child: TextField(
+                      readOnly: true,
+                      decoration: const InputDecoration(
+                        hintText: 'Firma ara veya filtrele',
+                        prefixIcon: Icon(Icons.search),
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const VendorSearchScreen(),
+                        ),
                       ),
                     ),
                   ),

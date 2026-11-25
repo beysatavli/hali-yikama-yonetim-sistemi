@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user.dart';
 import '../models/vendor.dart';
+import '../models/vendor_search.dart';
 import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
@@ -813,5 +814,18 @@ class ApiService {
       final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
       throw ApiException(detail is String ? detail : 'Şifre değiştirilemedi.');
     }
+  }
+
+  Future<List<VendorResult>> searchVendors(Map<String, String> query) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/vendors/search').replace(queryParameters: query),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Firmalar aranamadı.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return (data['items'] as List)
+        .map((item) => VendorResult.fromJson(item))
+        .toList();
   }
 }

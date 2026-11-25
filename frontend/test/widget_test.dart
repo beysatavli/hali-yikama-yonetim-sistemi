@@ -27,6 +27,8 @@ import 'package:frontend/models/app_notification.dart';
 import 'package:frontend/models/user.dart';
 import 'package:frontend/screens/profile_edit_screen.dart';
 import 'package:frontend/screens/password_screen.dart';
+import 'package:frontend/models/price.dart';
+import 'package:frontend/models/vendor_search.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -570,5 +572,49 @@ void main() {
 
     expect(find.text('Mevcut şifrenizi yazın.'), findsOneWidget);
     expect(find.text('Şifreler aynı değil.'), findsOneWidget);
+  });
+
+  test('search sends only the chosen filters', () {
+    final filters = VendorFilters()
+      ..text = '  kadıköy '
+      ..onlyAvailable = true;
+
+    expect(filters.toQuery(), {
+      'limit': '100',
+      'sort_by': 'company_name',
+      'sort_order': 'asc',
+      'q': 'kadıköy',
+      'available_pickup': 'true',
+    });
+  });
+
+  test('price filter and sort need a carpet type', () {
+    final filters = VendorFilters()
+      ..maxPrice = 100
+      ..sort = 'price_per_sqm';
+    expect(filters.toQuery()['max_price_per_sqm'], null);
+    expect(filters.toQuery()['sort_by'], 'company_name');
+
+    filters.carpetType = CarpetType(id: 1, name: 'Makine Halısı');
+    expect(filters.toQuery()['max_price_per_sqm'], '100.0');
+    expect(filters.toQuery()['sort_by'], 'price_per_sqm');
+  });
+
+  test('search result shows what is known about the firm', () {
+    final result = VendorResult.fromJson({
+      'id': 1,
+      'company_name': 'Kadıköy Temiz Halı',
+      'phone_number': '02161112233',
+      'minimum_order_amount': 300,
+      'estimated_service_days': 3,
+      'price_per_sqm': 95,
+      'next_available_pickup': null,
+      'average_rating': 4.5,
+      'review_count': 2,
+    });
+
+    expect(result.detailText, '95 TL / m²  •  Min. 300 TL  •  3 gün');
+    expect(result.ratingText, '4.5 (2)');
+    expect(result.pickupText, 'Uygun alım saati yok');
   });
 }
