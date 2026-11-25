@@ -63,7 +63,7 @@ BEGIN
         declared_carpet_type_id, declared_length_m, declared_width_m
     )
     VALUES (
-        order_id, carpet_id, customer_id, 'Test halısı',
+        test_order_id, carpet_id, customer_id, 'Test halısı',
         carpet_type_id, 2, 1
     )
     RETURNING id INTO order_item_id;
@@ -82,7 +82,7 @@ BEGIN
     RETURNING id INTO quote_id;
 
     INSERT INTO public.quote_items (
-        quote_id, order_id, order_item_id, inspection_id,
+        quote_id, test_order_id, order_item_id, inspection_id,
         line_type, description, pricing_unit, quantity, unit_price
     )
     VALUES (
