@@ -183,3 +183,27 @@
   padding: 8px;
   font: inherit;
 }
+
+.finance-tabs button {
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #1e293b;
+  cursor: pointer;
+  padding: 8px 12px;
+}
+
+.finance-tabs button[aria-pressed="true"] {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: white;
+}
+
+.finance-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.finance-summary .stat-card p {
+  color: #1d4ed8;
+  overflow-wrap: anywhere;
+}
