@@ -242,3 +242,11 @@
 .facility-history {
   margin-block: 12px;
 }
+
+.finance-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.finance-summary .stat-card p {
+  overflow-wrap: anywhere;
+}

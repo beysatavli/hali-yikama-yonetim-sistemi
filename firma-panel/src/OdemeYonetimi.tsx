@@ -1,454 +1,144 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
+import { LoadFeedback } from './OperationsFeedback'
+import { useOperationsData } from './operationsApi'
+import { api } from './pricingApi'
 
-type OdemeDurumu = 'Ödendi' | 'Bekliyor' | 'İade Edildi'
-type OdemeYontemi = 'Kredi Kartı' | 'Havale/EFT' | 'Nakit'
+type Amount = { amount: string; currency: string }
+type PaymentSummary = { attempt_count: number; verified_count: number; gross_collected: string; currency: string }
+type Transaction = Amount & { id: number; order_number: string; customer_name: string; status: string; created_at: string }
+type Payment = Transaction & { provider: string; paid_at: string | null }
+type Refund = Transaction & { payment_id: number; refunded_at: string | null }
+type Commission = {
+  id: number; payment_id: number; order_id: number; gross_amount: string; commission_rate: string
+  commission_amount: string; vendor_net_amount: string; currency: string; created_at: string
+}
+type Payout = Amount & { id: number; status: string; provider: string; requested_at: string; paid_at: string | null }
+type FinanceRow = Payment | Refund | Commission | Payout
+type FinancePage = { items: FinanceRow[]; has_more: boolean; summary?: PaymentSummary }
 
-type Odeme = {
-  id: number
-  siparisNo: number
-  musteri: string
-  tutar: number
-  komisyonOrani: number
-  yontem: OdemeYontemi
-  durum: OdemeDurumu
-  tarih: string
+const tabs = {
+  payments: 'Ödemeler', refunds: 'İadeler', commissions: 'Komisyonlar', payouts: 'Hakedişler',
+}
+type Tab = keyof typeof tabs
+
+const processLabels = { pending: 'Bekliyor', processing: 'İşleniyor', failed: 'Başarısız', cancelled: 'İptal edildi' }
+const statuses: Record<Tab, Record<string, string>> = {
+  payments: { ...processLabels, verified: 'Doğrulandı', unverified: 'Doğrulanmadı' },
+  refunds: { ...processLabels, succeeded: 'İade tamamlandı' },
+  commissions: {},
+  payouts: { ...processLabels, succeeded: 'Firmaya ödendi' },
 }
 
-const ornekOdemeler: Odeme[] = [
-  {
-    id: 1,
-    siparisNo: 1001,
-    musteri: 'Ayşe Yılmaz',
-    tutar: 1200,
-    komisyonOrani: 10,
-    yontem: 'Kredi Kartı',
-    durum: 'Bekliyor',
-    tarih: '2026-10-16',
-  },
-  {
-    id: 2,
-    siparisNo: 1002,
-    musteri: 'Mehmet Demir',
-    tutar: 950,
-    komisyonOrani: 10,
-    yontem: 'Kredi Kartı',
-    durum: 'Ödendi',
-    tarih: '2026-10-15',
-  },
-  {
-    id: 3,
-    siparisNo: 1003,
-    musteri: 'Zeynep Kaya',
-    tutar: 1800,
-    komisyonOrani: 10,
-    yontem: 'Havale/EFT',
-    durum: 'Ödendi',
-    tarih: '2026-10-14',
-  },
-  {
-    id: 4,
-    siparisNo: 1004,
-    musteri: 'Ali Çelik',
-    tutar: 700,
-    komisyonOrani: 10,
-    yontem: 'Nakit',
-    durum: 'İade Edildi',
-    tarih: '2026-10-13',
-  },
-]
+const columns: Record<Tab, string[]> = {
+  payments: ['Kayıt', 'Sipariş', 'Müşteri', 'Tutar', 'Durum', 'Sağlayıcı', 'Oluşturulma', 'Ödeme Tarihi'],
+  refunds: ['Kayıt', 'Sipariş', 'Müşteri', 'Bağlı Ödeme', 'Tutar', 'Durum', 'Oluşturulma', 'İade Tarihi'],
+  commissions: ['Ödeme Kaydı', 'Sipariş Kaydı', 'Brüt Tutar', 'Komisyon Oranı', 'Komisyon', 'Komisyon Sonrası Tutar', 'Oluşturulma'],
+  payouts: ['Kayıt', 'Tutar', 'Durum', 'Sağlayıcı', 'Talep Tarihi', 'Ödeme Tarihi'],
+}
 
-const para = (tutar: number) =>
-  new Intl.NumberFormat('tr-TR', {
-    style: 'currency',
-    currency: 'TRY',
-  }).format(tutar)
+const empty: Record<Tab, string> = {
+  payments: 'Ödeme bulunamadı.', refunds: 'İade bulunamadı.',
+  commissions: 'Komisyon kaydı bulunamadı.', payouts: 'Hakediş kaydı bulunamadı.',
+}
+const pageSize = 25
+const dateOrDash = (value: string | null) => value === null ? '—' :
+  new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })
+const providerName = (value: string) => value === 'demo_rehearsal' ? 'Demo' : value
 
-function OdemeYonetimi() {
-  const [odemeler] = useState<Odeme[]>(ornekOdemeler)
-  const [arama, setArama] = useState('')
-  const [durumFiltresi, setDurumFiltresi] = useState('Tümü')
-  const [seciliOdemeId, setSeciliOdemeId] =
-    useState<number | null>(null)
+function financeMoney(amount: string, currency: string) {
+  // The API returns nonnegative decimal strings with up to two fractional digits.
+  const [whole, fraction = ''] = amount.split('.')
+  return new Intl.NumberFormat('tr-TR', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    .formatToParts(BigInt(whole))
+    .map((part) => part.type === 'fraction' ? fraction.padEnd(2, '0') : part.value)
+    .join('')
+}
 
-  const seciliOdeme = odemeler.find(
-    (odeme) => odeme.id === seciliOdemeId
-  )
+function FinanceCells({ row, labels }: { row: FinanceRow; labels: Record<string, string> }) {
+  if ('gross_amount' in row) return <>
+    <th scope="row">#{row.payment_id}</th><td>#{row.order_id}</td>
+    <td>{financeMoney(row.gross_amount, row.currency)}</td>
+    <td>%{Number(row.commission_rate).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}</td>
+    <td>{financeMoney(row.commission_amount, row.currency)}</td><td>{financeMoney(row.vendor_net_amount, row.currency)}</td>
+    <td>{dateOrDash(row.created_at)}</td>
+  </>
 
-  const odenenler = odemeler.filter(
-    (odeme) => odeme.durum === 'Ödendi'
-  )
+  const amount = financeMoney(row.amount, row.currency)
+  const status = labels[row.status] ?? row.status
+  if ('requested_at' in row) return <>
+    <th scope="row">#{row.id}</th><td>{amount}</td><td>{status}</td><td>{providerName(row.provider)}</td>
+    <td>{dateOrDash(row.requested_at)}</td><td>{dateOrDash(row.paid_at)}</td>
+  </>
 
-  const bekleyenler = odemeler.filter(
-    (odeme) => odeme.durum === 'Bekliyor'
-  )
+  return <>
+    <th scope="row">#{row.id}</th><td>{row.order_number}</td><td>{row.customer_name}</td>
+    {'refunded_at' in row && <td>#{row.payment_id}</td>}
+    <td>{amount}</td><td>{status}</td>
+    {'provider' in row && <td>{providerName(row.provider)}</td>}
+    <td>{dateOrDash(row.created_at)}</td><td>{dateOrDash('refunded_at' in row ? row.refunded_at : row.paid_at)}</td>
+  </>
+}
 
-  const iadeler = odemeler.filter(
-    (odeme) => odeme.durum === 'İade Edildi'
-  )
+function FinanceList({ tab, vendorId, token }: { tab: Tab; vendorId: number; token: string }) {
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [offset, setOffset] = useState(0)
+  const labels = statuses[tab]
+  const searchable = tab === 'payments' || tab === 'refunds'
+  const load = useCallback(() => {
+    const qs = new URLSearchParams({ offset: String(offset), limit: String(pageSize) })
+    if (query) qs.set('q', query)
+    if (status) qs.set('status', status)
+    return api<FinancePage>(`/api/vendors/${vendorId}/finance/${tab}?${qs}`, token)
+  }, [tab, vendorId, token, offset, query, status])
+  const records = useOperationsData(load)
+  const summary = records.data?.summary
 
-  const toplamTahsilat = odenenler.reduce(
-    (toplam, odeme) => toplam + odeme.tutar,
-    0
-  )
-
-  const bekleyenTutar = bekleyenler.reduce(
-    (toplam, odeme) => toplam + odeme.tutar,
-    0
-  )
-
-  const toplamKomisyon = odenenler.reduce(
-    (toplam, odeme) =>
-      toplam + (odeme.tutar * odeme.komisyonOrani) / 100,
-    0
-  )
-
-  const netKazanc = toplamTahsilat - toplamKomisyon
-
-  const toplamIade = iadeler.reduce(
-    (toplam, odeme) => toplam + odeme.tutar,
-    0
-  )
-
-  const filtrelenmisOdemeler = odemeler.filter((odeme) => {
-    const aranan = arama.toLocaleLowerCase('tr-TR')
-
-    const aramaUyuyor =
-      odeme.musteri
-        .toLocaleLowerCase('tr-TR')
-        .includes(aranan) ||
-      String(odeme.siparisNo).includes(aranan)
-
-    const durumUyuyor =
-      durumFiltresi === 'Tümü' ||
-      odeme.durum === durumFiltresi
-
-    return aramaUyuyor && durumUyuyor
-  })
-
-  const kartlar = [
-    {
-      baslik: 'Toplam Tahsilat',
-      deger: para(toplamTahsilat),
-      renk: '#0f766e',
-    },
-    {
-      baslik: 'Bekleyen Ödemeler',
-      deger: para(bekleyenTutar),
-      renk: '#b45309',
-    },
-    {
-      baslik: 'Platform Komisyonu',
-      deger: para(toplamKomisyon),
-      renk: '#475569',
-    },
-    {
-      baslik: 'Net Kazanç',
-      deger: para(netKazanc),
-      renk: '#166534',
-    },
-  ]
-
-  const hucreStili = {
-    padding: 12,
-    borderBottom: '1px solid #e2e8f0',
-    textAlign: 'left' as const,
-    whiteSpace: 'nowrap' as const,
-  }
-
-  return (
-    <section className="content-card">
-      <h2>Ödeme Yönetimi</h2>
-
-      <p>
-        Firmanızın tahsilatlarını, bekleyen ödemelerini
-        ve platform komisyonlarını takip edin.
-      </p>
-
-      <p>
-        <strong>Demo:</strong> Aşağıdaki ödemeler örnek
-        verilerdir. Gerçek ödeme işlemleri yapılmaz ve
-        bilgiler henüz backend'den alınmaz.
-      </p>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns:
-            'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: 16,
-          marginTop: 24,
-          marginBottom: 24,
-        }}
-      >
-        {kartlar.map((kart) => (
-          <div
-            key={kart.baslik}
-            style={{
-              border: '1px solid #e2e8f0',
-              borderRadius: 12,
-              padding: 20,
-              background: '#f8fafc',
-            }}
-          >
-            <p
-              style={{
-                color: '#64748b',
-                margin: '0 0 10px',
-              }}
-            >
-              {kart.baslik}
-            </p>
-
-            <h2
-              style={{
-                color: kart.renk,
-                margin: 0,
-              }}
-            >
-              {kart.deger}
-            </h2>
-          </div>
-        ))}
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          gap: 12,
-          flexWrap: 'wrap',
-          marginBottom: 22,
-        }}
-      >
-        <input
-          type="text"
-          placeholder="Müşteri veya sipariş numarası ara..."
-          aria-label="Ödeme ara"
-          value={arama}
-          onChange={(e) => setArama(e.target.value)}
-          style={{
-            flex: 1,
-            minWidth: 210,
-            padding: 11,
-            border: '1px solid #cbd5e1',
-            borderRadius: 8,
-          }}
-        />
-
-        <select
-          aria-label="Ödeme durumu filtresi"
-          value={durumFiltresi}
-          onChange={(e) => setDurumFiltresi(e.target.value)}
-          style={{
-            padding: 11,
-            border: '1px solid #cbd5e1',
-            borderRadius: 8,
-          }}
-        >
-          <option value="Tümü">Tüm Ödemeler</option>
-          <option value="Ödendi">Ödendi</option>
-          <option value="Bekliyor">Bekliyor</option>
-          <option value="İade Edildi">İade Edildi</option>
+  return <>
+    <form className="operation-tools" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); setOffset(0) }}>
+      {searchable && <label>Sipariş veya müşteri
+        <input maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>}
+      {tab !== 'commissions' && <label>Durum
+        <select value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0) }}>
+          <option value="">Tümü</option>
+          {Object.entries(labels).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select>
-      </div>
-
-      <div style={{ overflowX: 'auto' }}>
-        <table
-          style={{
-            width: '100%',
-            borderCollapse: 'collapse',
-          }}
-        >
-          <thead>
-            <tr>
-              {[
-                'Sipariş',
-                'Müşteri',
-                'Tutar',
-                'Komisyon',
-                'Ödeme Yöntemi',
-                'Durum',
-                'Tarih',
-                'İşlem',
-              ].map((baslik) => (
-                <th key={baslik} style={hucreStili}>
-                  {baslik}
-                </th>
-              ))}
-            </tr>
-          </thead>
-
-          <tbody>
-            {filtrelenmisOdemeler.map((odeme) => (
-              <tr key={odeme.id}>
-                <td style={hucreStili}>
-                  #{odeme.siparisNo}
-                </td>
-
-                <td style={hucreStili}>
-                  {odeme.musteri}
-                </td>
-
-                <td style={hucreStili}>
-                  {para(odeme.tutar)}
-                </td>
-
-                <td style={hucreStili}>
-                  %{odeme.komisyonOrani}
-                </td>
-
-                <td style={hucreStili}>
-                  {odeme.yontem}
-                </td>
-
-                <td style={hucreStili}>
-                  <span
-                    style={{
-                      fontWeight: 600,
-                      color:
-                        odeme.durum === 'Ödendi'
-                          ? '#166534'
-                          : odeme.durum === 'Bekliyor'
-                            ? '#b45309'
-                            : '#b91c1c',
-                    }}
-                  >
-                    {odeme.durum}
-                  </span>
-                </td>
-
-                <td style={hucreStili}>
-                  {odeme.tarih}
-                </td>
-
-                <td style={hucreStili}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSeciliOdemeId(odeme.id)
-                    }
-                  >
-                    Detay
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
+      </label>}
+      {searchable && <button type="submit">Ara</button>}
+      <button type="button" disabled={records.loading} onClick={records.reload}>Kayıtları yenile</button>
+    </form>
+    <LoadFeedback {...records} />
+    {summary && <div className="stats-grid finance-summary" role="region" aria-label="Filtrelenen ödemelerin özeti">
+      <div className="stat-card"><h3>Ödeme Denemesi</h3><p>{summary.attempt_count.toLocaleString('tr-TR')}</p></div>
+      <div className="stat-card"><h3>Doğrulanan Ödeme</h3><p>{summary.verified_count.toLocaleString('tr-TR')}</p></div>
+      <div className="stat-card"><h3>Brüt Tahsilat</h3><p>{financeMoney(summary.gross_collected, summary.currency)}</p></div>
+    </div>}
+    {records.data && <>
+      {records.data.items.length === 0 ? <p>{empty[tab]}</p> : <div className="operation-table">
+        <table aria-label={tabs[tab]}>
+          <thead><tr>{columns[tab].map((column) => <th scope="col" key={column}>{column}</th>)}</tr></thead>
+          <tbody>{records.data.items.map((row) => <tr key={row.id}><FinanceCells row={row} labels={labels} /></tr>)}</tbody>
         </table>
-
-        {filtrelenmisOdemeler.length === 0 && (
-          <p
-            style={{
-              padding: 24,
-              textAlign: 'center',
-            }}
-          >
-            Ödeme kaydı bulunamadı.
-          </p>
-        )}
-      </div>
-
-      <p
-        style={{
-          marginTop: 24,
-          color: '#475569',
-        }}
-      >
-        <strong>İade edilen ödeme toplamı:</strong>{' '}
-        {para(toplamIade)}
-      </p>
-
-      {seciliOdeme && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15,23,42,0.55)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20,
-            zIndex: 1000,
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Ödeme Detayları"
-            style={{
-              background: 'white',
-              borderRadius: 14,
-              padding: 28,
-              width: '100%',
-              maxWidth: 450,
-            }}
-          >
-            <h2>Ödeme Detayları</h2>
-
-            <p>
-              <strong>Sipariş:</strong>{' '}
-              #{seciliOdeme.siparisNo}
-            </p>
-
-            <p>
-              <strong>Müşteri:</strong>{' '}
-              {seciliOdeme.musteri}
-            </p>
-
-            <p>
-              <strong>Ödeme Tutarı:</strong>{' '}
-              {para(seciliOdeme.tutar)}
-            </p>
-
-            <p>
-              <strong>Platform Komisyonu:</strong>{' '}
-              {para(
-                (seciliOdeme.tutar *
-                  seciliOdeme.komisyonOrani) / 100
-              )}
-            </p>
-
-            <p>
-              <strong>Firma Payı:</strong>{' '}
-              {para(
-                seciliOdeme.tutar *
-                  (1 - seciliOdeme.komisyonOrani / 100)
-              )}
-            </p>
-
-            <p>
-              <strong>Ödeme Yöntemi:</strong>{' '}
-              {seciliOdeme.yontem}
-            </p>
-
-            <p>
-              <strong>Durum:</strong>{' '}
-              {seciliOdeme.durum}
-            </p>
-
-            <p>
-              <strong>Tarih:</strong>{' '}
-              {seciliOdeme.tarih}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => setSeciliOdemeId(null)}
-              style={{
-                background: '#00897b',
-                color: 'white',
-                border: 'none',
-                borderRadius: 8,
-                padding: '10px 20px',
-                cursor: 'pointer',
-              }}
-            >
-              Kapat
-            </button>
-          </div>
-        </div>
-      )}
-    </section>
-  )
+      </div>}
+      <nav className="operation-tools" aria-label="Finans kayıtları sayfaları">
+        <button disabled={offset === 0} onClick={() => setOffset(offset - pageSize)}>Önceki</button>
+        <span>Sayfa {Math.floor(offset / pageSize) + 1}</span>
+        <button disabled={!records.data.has_more} onClick={() => setOffset(offset + pageSize)}>Sonraki</button>
+      </nav>
+    </>}
+  </>
 }
 
-export default OdemeYonetimi
+export default function OdemeYonetimi({ vendorId, token }: { vendorId: number; token: string }) {
+  const [tab, setTab] = useState<Tab>('payments')
+  return <section className="content-card">
+    <h2>Firma Finans Kayıtları</h2>
+    <nav className="operation-tools" aria-label="Firma finans kayıtları">
+      {(Object.keys(tabs) as Tab[]).map((key) => <button key={key} aria-pressed={key === tab}
+        onClick={() => setTab(key)}>{tabs[key]}</button>)}
+    </nav>
+    <FinanceList key={vendorId + '-' + tab} tab={tab} vendorId={vendorId} token={token} />
+  </section>
+}

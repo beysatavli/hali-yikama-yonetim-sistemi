@@ -3,14 +3,16 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from '../src/App'
 
 vi.mock('../src/GirisEkrani', () => ({ default: ({ onGirisBasarili }: { onGirisBasarili: (v: unknown) => void }) =>
-  <button onClick={() => onGirisBasarili({ access_token: 'test-session', user: { id: 10, full_name: 'Test', roles: ['vendor_owner'] } })}>Test Giriş</button> }))
+  <button onClick={() => onGirisBasarili({ access_token: 'test-session', user: { id: 10, full_name: 'Test', roles: loginRoles } })}>Test Giriş</button> }))
 vi.mock('../src/HaliFiyatYonetimi', () => ({ default: ({ vendorId }: { vendorId: number }) => <p>Fiyat firması: {vendorId}</p> }))
 vi.mock('../src/SiparisYonetimi', () => ({ default: ({ vendorId }: { vendorId: number }) => <p>Sipariş firması: {vendorId}</p> }))
 
+let loginRoles: string[]
 let firms: { id: number; company_name: string }[]
 let failed: boolean
 let fetchMock: ReturnType<typeof vi.fn>
 beforeEach(() => {
+  loginRoles = ['vendor_owner']
   firms = [{ id: 7, company_name: 'Firma A' }]; failed = false
   fetchMock = vi.fn(async (url: string) => {
     if (url.endsWith('/api/vendors/accessible')) return new Response(JSON.stringify(failed ? { detail: 'Erişim hatası' } : firms), { status: failed ? 403 : 200 })
@@ -54,4 +56,14 @@ it('firma bulunamazsa veya API hata verirse firma 1 kullanmaz', async () => {
   failed = false; firms = []
   fireEvent.click(screen.getByRole('button', { name: 'Tekrar Dene' }))
   expect(await screen.findByText('Bu hesap için onaylı ve aktif yetkili firma bulunamadı.')).toBeTruthy()
+})
+
+it('operasyon personeline firma finans menüsünü açmaz', async () => {
+  loginRoles = ['operations_staff']
+  render(<App />)
+  fireEvent.click(screen.getByText('Test Giriş'))
+  await screen.findByText('Firma A')
+  expect(await screen.findByRole('button', { name: 'Yıkama Operasyonları', exact: true })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Ödemeler', exact: true })).toBeNull()
+  expect(fetchMock.mock.calls.some(([url]) => url.includes('/finance/'))).toBe(false)
 })

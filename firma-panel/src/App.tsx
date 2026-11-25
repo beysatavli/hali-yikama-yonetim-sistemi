@@ -18,6 +18,7 @@ import KuryeGorevleri from './KuryeGorevleri'
 
 const companyRoles = ['vendor_owner', 'vendor_manager', 'operations_staff', 'quality_control']
 const dispatchRoles = ['vendor_owner', 'vendor_manager', 'operations_staff']
+const managementPages = ['Halı ve Fiyat Yönetimi', 'Ödemeler']
 const dispatchPages = ['Randevular', 'Araç ve Teslimatlar']
 
 const menuItems = [
@@ -150,7 +151,7 @@ useEffect(() => {
       <button onClick={cikisYap}>Çıkış Yap</button>
     </main>
   }
-  const fiyatYetkisi = oturum.kullanici.roles.some((rol) => ['vendor_owner', 'vendor_manager'].includes(rol))
+  const firmaYonetimYetkisi = oturum.kullanici.roles.some((rol) => ['vendor_owner', 'vendor_manager'].includes(rol))
   const tasimaYetkisi = oturum.kullanici.roles.some((role) => dispatchRoles.includes(role))
 
   return (
@@ -167,7 +168,7 @@ useEffect(() => {
 
         <nav>
           {menuItems.filter((item) =>
-            (item !== 'Halı ve Fiyat Yönetimi' || fiyatYetkisi) && (!dispatchPages.includes(item) || tasimaYetkisi)
+            (!managementPages.includes(item) || firmaYonetimYetkisi) && (!dispatchPages.includes(item) || tasimaYetkisi)
           ).map((item) => (
             <button
               key={item}
@@ -224,7 +225,7 @@ useEffect(() => {
        ) : aktifSayfa === 'Sipariş Yönetimi' ? (
   <SiparisYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} roles={oturum.kullanici.roles} />
 ) : aktifSayfa === 'Randevular' ? (
-  <RandevuYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} canPlanPickup={fiyatYetkisi} />
+  <RandevuYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} canPlanPickup={firmaYonetimYetkisi} />
 ) : aktifSayfa === 'Halı ve Fiyat Yönetimi' ? (
   <HaliFiyatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Yıkama Operasyonları' ? (
@@ -233,13 +234,13 @@ useEffect(() => {
   <PersonelYonetimi />
 ) : aktifSayfa === 'Araç ve Teslimatlar' ? (
   <AracTeslimatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
-) : aktifSayfa === 'Ödemeler' ? (
-  <OdemeYonetimi />
+) : aktifSayfa === 'Ödemeler' && firmaYonetimYetkisi ? (
+  <OdemeYonetimi key={vendorId} vendorId={vendorId} token={oturum.token} />
 ) : aktifSayfa === 'Raporlar' ? (
   <Raporlar />
 ) : aktifSayfa === 'Firma Ayarları' ? (
   <>
-    {fiyatYetkisi && <FirmaProfilAyarlari key={vendorId} token={oturum.token} vendorId={vendorId}
+    {firmaYonetimYetkisi && <FirmaProfilAyarlari key={vendorId} token={oturum.token} vendorId={vendorId}
       onSaved={(name) => setFirmalar((onceki) => onceki.map((firma) => firma.id === vendorId ? { ...firma, company_name: name } : firma))} />}
     <details><summary>Çalışma saatleri ve kapasite taslağı (kaydedilmez)</summary><FirmaAyarlari /></details>
   </>

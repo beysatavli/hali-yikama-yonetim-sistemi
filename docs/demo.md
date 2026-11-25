@@ -109,6 +109,17 @@ tamamlayıp siparişi `ready_for_delivery` durumuna taşıdı. Kontrol, teklif
 ve kalite kayıtları API'den tekrar okundu. Firma panelinin 30 testi, lint
 ve derleme kontrolleri geçti.
 
+### Firma finans kayıtları
+
+Firma sahibi veya yöneticisi **Ödemeler** menüsünde kendi firmasının ödeme,
+iade, komisyon ve hakediş kayıtlarını görür. Brüt tahsilat özeti sunucuda
+hesaplanır. Ödeme denemesinin doğrulama durumu ve hakedişin işlem durumu
+ayrı ayrı gösterilir.
+
+Chrome provasındaki kurgusal kayıtlarda iki doğrulanmış ödeme için
+₺1.680,00 brüt tahsilat, ₺25,00 kısmi iade, ₺84,00 komisyon ve
+₺50,00 bekleyen hakediş doğrulandı. Firma panelinin 34 testi geçti.
+
 ## 19 Kasım entegrasyon doğrulaması
 
 `integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`
