@@ -13,6 +13,15 @@ const kinds = { 'Halı Türleri': 'carpets', 'Leke Çıkarma': 'stains', 'Ek Hiz
 const units: Record<FiyatBirimi, string> = { 'm²': 'per_sqm', Adet: 'per_carpet', Leke: 'per_stain', Sabit: 'fixed' }
 const labels: Record<string, FiyatBirimi> = { per_sqm: 'm²', per_carpet: 'Adet', per_stain: 'Leke', fixed: 'Sabit' }
 
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 export async function api<T>(path: string, token: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     method,
@@ -27,7 +36,7 @@ export async function api<T>(path: string, token: string, method = 'GET', body?:
       else if (Array.isArray(error.detail)) message = 'Alanları kontrol edin: geçerli, negatif olmayan ve en fazla iki ondalıklı tutarlar girin.'
     } catch { /* Boş/JSON olmayan hata yanıtı */ }
     if (response.status === 401) message = 'Oturumunuz sona erdi. Çıkış yapıp yeniden giriş yapın.'
-    throw new Error(message)
+    throw new ApiError(response.status, message)
   }
   return response.status === 204 ? undefined as T : response.json()
 }

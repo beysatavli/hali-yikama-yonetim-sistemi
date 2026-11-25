@@ -131,3 +131,55 @@
     grid-template-columns: 1fr;
   }
 }
+
+.api-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-block: 16px;
+}
+
+.api-controls label,
+.api-decision label {
+  display: grid;
+  gap: 5px;
+}
+
+.api-table {
+  overflow-x: auto;
+}
+
+.api-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.api-table th,
+.api-table td {
+  padding: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.api-detail {
+  margin-top: 20px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 16px;
+}
+
+.api-decision {
+  display: grid;
+  gap: 12px;
+  max-width: 38rem;
+}
+
+.api-controls input,
+.api-controls select,
+.api-decision select,
+.api-decision textarea {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}

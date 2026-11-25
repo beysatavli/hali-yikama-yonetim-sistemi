@@ -21,9 +21,20 @@ temizdi. Npm bağlantısında sertifika doğrulaması başarısız olduğu için
 testleri daha önce kurulmuş bağımlılıklarla yapıldı. Firma panelindeki altı
 geliştirme bağımlılığının sürümü kaynak kilidinden farklıydı.
 
-Admin sipariş, kullanıcı, şikâyet ve rapor ekranları örnek veri kullanıyor.
-Kurye QR onayı bu provada API üzerinden işlendi. Kurye panelinde QR adımının
-arayüz bağlantısı açık.
+### Sunum ekranlarının doğrulaması
+
+Kurye hesabı **Görevlerim** ekranında kendi görevlerini görür. Müşteri teslim
+kodunu Flutter ekranından kopyalayabilir. Kurye kodu **Teslim QR kodu** alanına
+yapıştırır veya tarayıcı destekliyorsa kamerayla okur. Panel her halının
+kanıtı kaydedildiğinde **Görevi Tamamla** işlemini açar. Sipariş müşteri
+onayıyla kapanır.
+
+Chrome'da sipariş **#6** için müşteri kodu kuryeye aktarıldı. Kurye görevi
+**#5**, bir QR kanıtıyla tamamlandı ve müşteri onayıyla sipariş teslim edildi.
+Admin panelinde aynı siparişin geçmişi, kullanıcılar ve dönem raporu açıldı.
+Kurgusal şikâyet **#1** incelemeye alındı ve karar PostgreSQL'den doğrulandı.
+Kamera seçeneği tarayıcı desteğine bağlıdır. Bu provada kod kopyalama akışı
+kullanıldı.
 
 ## 19 Kasım entegrasyon doğrulaması
 

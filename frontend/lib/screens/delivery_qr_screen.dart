@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -94,6 +95,23 @@ class _DeliveryQrScreenState extends State<DeliveryQrScreen> {
         ),
         const SizedBox(height: 16),
         Text('Kalan süre: $minutes:$rest'),
+        TextButton(
+          onPressed: () async {
+            final qr = _qr!;
+            if (qr.secondsLeft(DateTime.now()) == 0) return;
+            var message = 'Teslim kodu kopyalandı.';
+            try {
+              await Clipboard.setData(ClipboardData(text: qr.payload));
+            } on PlatformException {
+              message = 'Kod kopyalanamadı. QR kodunu kuryeye gösterin.';
+            }
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(message)),
+            );
+          },
+          child: const Text('Teslim kodunu kopyala'),
+        ),
         const SizedBox(height: 8),
         const Text(
           'Bu kodu yalnızca halınızı teslim alırken kuryeye gösterin.',

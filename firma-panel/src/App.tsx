@@ -14,8 +14,9 @@ import OdemeYonetimi from './OdemeYonetimi'
 import Raporlar from './Raporlar'
 import FirmaAyarlari from './FirmaAyarlari'
 import FirmaProfilAyarlari from './FirmaProfilAyarlari'
+import KuryeGorevleri from './KuryeGorevleri'
 
-
+const companyRoles = ['vendor_owner', 'vendor_manager', 'operations_staff', 'quality_control']
 
 const menuItems = [
   'Genel Bakış',
@@ -47,10 +48,12 @@ function App() {
   const [firmaHatasi, setFirmaHatasi] = useState('')
   const [firmaYukleniyor, setFirmaYukleniyor] = useState(true)
   const [firmaYenile, setFirmaYenile] = useState(0)
+  const [kuryeGorunumu, setKuryeGorunumu] = useState(false)
+  const firmaToken = kuryeGorunumu ? undefined : oturum?.token
   useEffect(() => {
-    if (!oturum?.token) return
+    if (!firmaToken) return
     let iptal = false
-    api<Firma[]>('/api/vendors/accessible', oturum.token).then((veri) => {
+    api<Firma[]>('/api/vendors/accessible', firmaToken).then((veri) => {
       if (iptal) return
       setFirmalar(veri); setVendorId(veri.length === 1 ? veri[0].id : null)
       if (veri.length === 0) setFirmaHatasi('Bu hesap için onaylı ve aktif yetkili firma bulunamadı.')
@@ -58,15 +61,16 @@ function App() {
       if (!iptal) setFirmaHatasi(error instanceof Error ? error.message : 'Firma bilgisi alınamadı.')
     }).finally(() => { if (!iptal) setFirmaYukleniyor(false) })
     return () => { iptal = true }
-  }, [oturum?.token, firmaYenile])
+  }, [firmaToken, firmaYenile])
 useEffect(() => {
-  if (!oturum?.token || vendorId === null) return
+  if (!firmaToken || vendorId === null) return
   let iptal = false
+  const token = firmaToken
 
   const istatistikleriGetir = async () => {
     try {
       const siparisler = await api<{ status: string }[]>(
-        `/api/orders/vendor/${vendorId}`, oturum.token
+        `/api/orders/vendor/${vendorId}`, token
       )
 
       if (iptal) return
@@ -89,12 +93,13 @@ useEffect(() => {
 
   istatistikleriGetir()
   return () => { iptal = true }
-}, [oturum?.token, vendorId, aktifSayfa])
+}, [firmaToken, vendorId, aktifSayfa])
   if (!oturum) {
     return (
       <GirisEkrani
         onGirisBasarili={(veri) => {
           setFirmaYukleniyor(true); setFirmaHatasi('')
+          setKuryeGorunumu(veri.user.roles.includes('courier') && !veri.user.roles.some((role) => companyRoles.includes(role)))
           setOturum({
             token: veri.access_token,
             kullanici: veri.user,
@@ -106,7 +111,23 @@ useEffect(() => {
 
   const cikisYap = () => {
     setOturum(null); setFirmalar([]); setVendorId(null); setFirmaHatasi(''); setAktifSayfa('Genel Bakış')
+    setKuryeGorunumu(false)
     setSiparisIstatistikleri({ toplam: 0, bekleyen: 0, yikamada: 0, hazir: 0 })
+  }
+  const canCourier = oturum.kullanici.roles.includes('courier')
+  const canCompany = oturum.kullanici.roles.some((role) => companyRoles.includes(role))
+  if (kuryeGorunumu && canCourier) {
+    return <div className="firma-layout">
+      <aside className="sidebar">
+        <h2>Halı Yıkama</h2>
+        <p>{oturum.kullanici.full_name}</p>
+        {canCompany && <button onClick={() => {
+          setFirmaHatasi(''); setFirmaYukleniyor(true); setKuryeGorunumu(false)
+        }}>Firma Paneline Geç</button>}
+        <button onClick={cikisYap}>Çıkış Yap</button>
+      </aside>
+      <main className="main-content"><KuryeGorevleri token={oturum.token} /></main>
+    </div>
   }
   if (firmaYukleniyor || vendorId === null) {
     return <main style={{ padding: 32 }}>
@@ -123,6 +144,7 @@ useEffect(() => {
         setFirmaYukleniyor(true); setFirmaHatasi(''); setFirmalar([]); setVendorId(null)
         setFirmaYenile((v) => v + 1)
       }}>Tekrar Dene</button>
+      {canCourier && <button onClick={() => setKuryeGorunumu(true)}>Görevlerim</button>}
       <button onClick={cikisYap}>Çıkış Yap</button>
     </main>
   }
@@ -138,6 +160,7 @@ useEffect(() => {
           setSiparisIstatistikleri({ toplam: 0, bekleyen: 0, yikamada: 0, hazir: 0 })
         }}>{firmalar.map((firma) => <option key={firma.id} value={firma.id}>{firma.company_name}</option>)}</select>}
         <button onClick={cikisYap}>Çıkış Yap</button>
+        {canCourier && <button onClick={() => setKuryeGorunumu(true)}>Görevlerim</button>}
 
         <nav>
           {menuItems.filter((item) => item !== 'Halı ve Fiyat Yönetimi' || fiyatYetkisi).map((item) => (
