@@ -144,6 +144,20 @@ bir teslim, ₺1.680,00 brüt tahsilat, ₺84,00 komisyon ve ₺25,00 tamamlanm�
 iade görüldü. Haftalık tarih sınırı ve teslim durum filtresi kontrol
 edildi. 39 firma paneli ve 526 backend testi geçti.
 
+### Admin kampanyaları ve bildirim şablonları
+
+**Kampanyalar ve Bildirimler** menüsünden platform veya onaylı firma
+kampanyası oluşturulabilir. Taslak düzenleme ve durum değişiklikleri API'ye
+kaydedilir. Arama, durum filtresi ve sayfalama sunucuda uygulanır.
+
+Bildirim şablonları kanal ve etkinlik durumuna göre listelenir. Yeni
+şablonlar pasif kaydedilir. Önizleme, girilen örnek değerleri
+API'de şablona uygular ve metni ekranda gösterir.
+
+Chrome provasındaki kurgusal kampanya düzenlendi, etkinleştirildi ve
+duraklatıldı. Pasif bildirim şablonunda sipariş numarası ile müşteri adı
+önizlendi. Sonuçlar API'den okundu. 527 backend ve 10 admin paneli testi geçti.
+
 ## 19 Kasım entegrasyon doğrulaması
 
 `integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`

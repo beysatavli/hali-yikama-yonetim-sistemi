@@ -47,3 +47,30 @@ export const orderLabels: Record<string, string> = {
   rework: 'Yeniden İşlem', packaged: 'Paketlendi', ready_for_delivery: 'Teslime Hazır', out_for_delivery: 'Dağıtımda',
   delivered: 'Teslim Edildi', cancelled: 'İptal Edildi',
 }
+
+export function useAdminAction() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  function reset() {
+    setError('')
+    setNotice('')
+  }
+
+  async function run(action: () => Promise<void>, message?: string) {
+    if (busy) return
+    reset()
+    setBusy(true)
+    try {
+      await action()
+      if (message) setNotice(message)
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return { busy, error, notice, reset, run }
+}

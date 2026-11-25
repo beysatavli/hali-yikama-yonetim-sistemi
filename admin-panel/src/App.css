@@ -207,3 +207,39 @@
   color: #1d4ed8;
   overflow-wrap: anywhere;
 }
+
+.admin-management-form {
+  margin-block: 18px;
+}
+
+.admin-management-form fieldset,
+fieldset.admin-management-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.admin-management-form input {
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}
+
+.management-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.api-table th small {
+  display: block;
+  font-weight: normal;
+}
+
+.template-preview p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -144,7 +144,9 @@ gerçekleşir.
 Firma sahibi ve yöneticisi `/api/vendors/{vendor_id}/campaigns` üzerinden
 kendi indirim kampanyalarını yönetir. Aktif platform yöneticisi
 `/api/admin/campaigns` üzerinden platform veya firma kampanyaları oluşturabilir,
-onaylı firmaları öne çıkarabilir. Taslak `PUT /{campaign_id}` ile düzenlenir.
+onaylı firmaları öne çıkarabilir. `GET /api/admin/campaigns` isteğinde `q` ile
+ad, kod veya açıklama aranır. `status` ile `draft`, `active`, `paused` veya
+`ended` durumları filtrelenir. Taslak `PUT /{campaign_id}` ile düzenlenir.
 Yayınlama, duraklatma ve bitirme işlemleri `PATCH /{campaign_id}/status` üzerinden
 yapılır. Kodsuz ve geçerli kampanyalar `GET /api/vendors/{vendor_id}/campaigns/active`
 ile listelenir.

@@ -190,6 +190,29 @@ def test_campaign_management_separates_vendor_and_admin_rights(discovery, admin,
     assert client.patch(url + "/status", headers=owner, json={"status": "active"}).status_code == 409
 
 
+def test_admin_campaign_list_filters_turkish_text_and_literal_wildcards(admin, pg_client):
+    _, administrator = admin
+    base = "/api/admin/campaigns"
+    draft = checked(pg_client.post(base, headers=administrator, json=campaign_body(
+        name="KIŞ indirimi", description="Müşteriye %10 indirim", campaign_code="SUNUM-10",
+    )), 201)
+    active = create_active(pg_client, base, administrator, campaign_body(
+        name="Kış bakımı", description="Müşteriye 110 puan", campaign_code="SUNUM-20",
+    ))
+
+    def ids(**filters):
+        response = pg_client.get(base, headers=administrator, params=filters)
+        return {item["id"] for item in checked(response)}
+
+    assert ids(q="kış") == {draft["id"], active["id"]}
+    assert ids(q="KIŞ", status="draft") == {draft["id"]}
+    assert ids(q="kış", status="active") == {active["id"]}
+    assert ids(q="%10") == {draft["id"]}
+    assert ids(q="sunum-20") == {active["id"]}
+    assert ids(q="_") == set()
+    assert pg_client.get(base, headers=administrator, params={"status": "invalid"}).status_code == 422
+
+
 def test_discount_preview_uses_saved_final_quote_and_counts_existing_reservations(facility, pg_client, pg_sessions):
     data, client = facility, pg_client
     owner = headers(data["owner"], "vendor_owner")

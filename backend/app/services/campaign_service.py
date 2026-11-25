@@ -12,7 +12,8 @@ from app.models.order import Order
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
-from app.schemas.campaign import CampaignAcceptance, CampaignPreviewRead, CampaignPreviewRequest, CampaignWrite
+from app.repositories.search import contains_turkish
+from app.schemas.campaign import CampaignAcceptance, CampaignPreviewRead, CampaignPreviewRequest, CampaignStatus, CampaignWrite
 from app.services.admin_audit_service import record_admin_action
 from app.services.order_policy_service import customer_order
 from app.services.vendor_discovery_service import MAX_MONEY
@@ -33,9 +34,20 @@ def _managed_campaigns(vendor_id: int | None):
     return statement
 
 
-def list_managed_campaigns(session: Session, vendor_id: int | None, *, offset: int, limit: int) -> list[Campaign]:
-    return list(session.scalars(_managed_campaigns(vendor_id)
-                               .order_by(Campaign.created_at.desc(), Campaign.id.desc()).offset(offset).limit(limit)))
+def list_managed_campaigns(
+    session: Session, vendor_id: int | None, *, offset: int, limit: int,
+    q: str | None = None, status: CampaignStatus | None = None,
+) -> list[Campaign]:
+    statement = _managed_campaigns(vendor_id)
+    if q:
+        statement = statement.where(or_(
+            contains_turkish(Campaign.name, q),
+            contains_turkish(Campaign.description, q),
+            contains_turkish(Campaign.campaign_code, q),
+        ))
+    if status:
+        statement = statement.where(Campaign.status == status)
+    return list(session.scalars(statement.order_by(Campaign.created_at.desc(), Campaign.id.desc()).offset(offset).limit(limit)))
 
 
 def _get_managed_campaign(session: Session, campaign_id: int, vendor_id: int | None) -> Campaign:
