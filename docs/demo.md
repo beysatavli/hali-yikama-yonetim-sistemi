@@ -36,6 +36,15 @@ Kurgusal şikâyet **#1** incelemeye alındı ve karar PostgreSQL'den doğruland
 Kamera seçeneği tarayıcı desteğine bağlıdır. Bu provada kod kopyalama akışı
 kullanıldı.
 
+### Yol ve görsel analiz doğrulaması
+
+Rota API'si randevu pencerelerini kuş uçuşu, OSRM yol süresi veya Google Routes
+trafik tahminiyle hesaplayabilir. Yol modu iki örnek koordinatla gerçek OSRM
+yanıtı üzerinden doğrulandı. Trafik ve görsel analiz bağdaştırıcıları kontrollü
+sağlayıcı yanıtlarıyla sınandı. Demo fotoğraf gönderim ayarı kapalı başlar.
+Canlı model doğruluğunu ölçmek için etiketli görseller ve sağlayıcı ayarı
+gereklidir. Ayrıntılar [Backend ve API rehberinde](../backend/README.md).
+
 ## 19 Kasım entegrasyon doğrulaması
 
 `integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`

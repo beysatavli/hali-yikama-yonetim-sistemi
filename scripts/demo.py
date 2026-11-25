@@ -53,7 +53,7 @@ def environment():
                JWT_SECRET_KEY=config["jwt_secret"], CORS_ORIGINS=f"{FIRM_URL},{CUSTOMER_URL},{ADMIN_URL}",
                VITE_API_URL=API_URL, VITE_CUSTOMER_URL=CUSTOMER_URL,
                BACKEND_SQL_DIR=str(ROOT / "database"), MEDIA_ROOT=str(STATE / "media"),
-               CARPET_ANALYSIS_URL="", NOTIFICATION_RELAY_URL="")
+               CARPET_ANALYSIS_URL="", CARPET_ANALYSIS_TOKEN="", NOTIFICATION_RELAY_URL="")
     return env
 
 

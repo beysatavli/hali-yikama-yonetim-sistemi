@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from math import asin, cos, radians, sin, sqrt
 
 from pydantic import ValidationError
@@ -11,11 +11,13 @@ from app.models.appointment import Appointment
 from app.models.order_address import OrderAddress
 from app.models.vendor_time_slot import VendorTimeSlot
 from app.schemas.route_plan import Coordinates, PlannedStop, RoutePlan, RoutePlanRequest, UnplannedStop
+from app.services.road_matrix_service import TravelLeg, road_matrix
 from app.services.transport_task_service import DISPATCH_ROLES
 
 
 @dataclass(frozen=True)
 class RouteStop:
+    location_index: int
     appointment_id: int
     location: Coordinates
     earliest: datetime
@@ -54,34 +56,55 @@ def plan_route(db: Session, user_id: int, vendor_id: int, request: RoutePlanRequ
         except ValidationError:
             unplanned.append(UnplannedStop(appointment_id=appointment_id, reason="missing_coordinates"))
             continue
-        pending.append(RouteStop(appointment_id, location, earliest, latest))
+        pending.append(RouteStop(len(pending) + 1, appointment_id, location, earliest, latest))
 
-    clock, location = request.starts_at, request.origin
+    clock, origin_index = request.starts_at, 0
+    locations = [request.origin, *(stop.location for stop in pending)]
+    matrix = None
+    traffic_reference = None
+    if request.travel_mode != "straight_line":
+        now = datetime.now(timezone.utc)
+        departure = request.starts_at.astimezone(timezone.utc)
+        if request.travel_mode == "traffic" and pending:
+            traffic_reference = departure if departure > now + timedelta(seconds=15) else now
+        matrix = road_matrix(request.travel_mode, locations, traffic_reference or departure)
+
+    def leg_from(start: int, end: int) -> TravelLeg | None:
+        if matrix is not None:
+            return matrix[start, end]
+        km = distance_km(locations[start], locations[end])
+        return TravelLeg(meters=km * 1000, seconds=km / request.speed_kmh * 3600)
+
     service_time = timedelta(minutes=request.stop_minutes)
     planned = []
     total = 0.0
     while pending:
         reachable = []
         for stop in pending:
-            distance = distance_km(location, stop.location)
-            travel_time = timedelta(hours=distance / request.speed_kmh)
+            leg = leg_from(origin_index, stop.location_index)
+            if leg is None:
+                continue
+            travel_time = timedelta(seconds=leg.seconds)
             if travel_time + service_time > stop.latest - clock:
                 continue
             starts = max(clock + travel_time, stop.earliest)
             if service_time <= stop.latest - starts:
-                reachable.append((starts + service_time, distance, stop.appointment_id, starts, stop))
+                reachable.append((starts + service_time, leg.meters, stop.appointment_id, starts, stop, leg))
         if not reachable:
             break
         # Earlier completion keeps later appointment windows open; distance breaks ties.
-        clock, distance, appointment_id, starts, stop = min(reachable)
+        clock, meters, appointment_id, starts, stop, leg = min(reachable)
         planned.append(PlannedStop(
-            appointment_id=appointment_id, starts_at=starts, ends_at=clock, distance_km=round(distance, 2),
+            appointment_id=appointment_id, starts_at=starts, ends_at=clock, distance_km=round(meters / 1000, 2),
+            travel_minutes=round(leg.seconds / 60, 2), traffic_applied=leg.traffic_applied,
         ))
         pending.remove(stop)
-        location = stop.location
-        total += distance
+        origin_index = stop.location_index
+        total += meters
 
     unplanned.extend(UnplannedStop(
-        appointment_id=stop.appointment_id, reason="time_window_unreachable",
+        appointment_id=stop.appointment_id,
+        reason="road_route_unavailable" if leg_from(origin_index, stop.location_index) is None else "time_window_unreachable",
     ) for stop in pending)
-    return RoutePlan(total_distance_km=round(total, 2), stops=planned, unplanned=unplanned)
+    return RoutePlan(method=f"earliest_completion_{request.travel_mode}", traffic_reference_at=traffic_reference,
+                     total_distance_km=round(total / 1000, 2), stops=planned, unplanned=unplanned)

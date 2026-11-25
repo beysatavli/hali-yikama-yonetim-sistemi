@@ -291,6 +291,7 @@ sürümü için yeniden kullanılır. Başarısız sonuçlar ve model sürümler
 analiz geçmişinde tutulur. Bulgular firma kontrolünün ve teklifin dışında,
 ayrı bir analiz kaydı olarak saklanır.
 
+Varsayılan `CARPET_ANALYSIS_PROVIDER=relay` mevcut HTTPS sözleşmesini kullanır.
 Analiz hizmeti `CARPET_ANALYSIS_URL`, `CARPET_ANALYSIS_TOKEN`,
 `CARPET_ANALYSIS_MODEL` ve `CARPET_ANALYSIS_MODEL_VERSION` ile yapılandırılır.
 HTTPS isteği Bearer token ile `photo` JPEG dosyasını ve `model_name` ile
@@ -300,6 +301,29 @@ kenarla ve fotoğraf üstverileri kaldırılarak üretilir. Yanıt
 biçimindedir. `kind` değeri `stain` veya `damage` olabilir. İsteğe bağlı
 `region` alanı, analiz edilen görsele göre 0–1 aralığında `left`, `top`,
 `right` ve `bottom` sınırlarını alır.
+
+`CARPET_ANALYSIS_PROVIDER=openai` doğrudan OpenAI Responses API'yi kullanır.
+`CARPET_ANALYSIS_TOKEN` sağlayıcı anahtarıdır. `CARPET_ANALYSIS_MODEL` görsel
+girdi ve yapılandırılmış çıktı destekleyen model kimliğini, tercihen model
+sürümüyle birlikte, alır. `CARPET_ANALYSIS_MODEL_VERSION` uygulamadaki sonuç
+sürümünü verir. Kayıtta bu sürüme sağlayıcı ve istem sürümü eklenir.
+Analiz, fotoğraf için geçerli müşteri izniyle başlatılır.
+[Görsel girdi](https://developers.openai.com/api/docs/guides/images-vision?api-mode=responses)
+[Yapılandırılmış çıktı](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+Paylaşımına izin verilen etiketli örneklerle ölçüm yapmak için backend
+dizininde `python -m app.scripts.evaluate_carpet_analysis /path/to/samples.json`
+çalıştırılabilir. Örnek dosyalar manifestle aynı dizinde veya onun altında
+tutulur. `expected` alanı `["stain"]`, `["damage"]`, iki bulgu birlikte,
+temiz halı için `[]` veya değerlendirilemeyen fotoğraf için `null` alır.
+
+```json
+{"samples":[{"file":"stain.jpg","expected":["stain"]},{"file":"clean.jpg","expected":[]}]}
+```
+
+Rapor örnek bazında tam eşleşme, hatalı analiz sayısı ve bulgu türüne göre
+precision ve recall verir. Başarısız istekler ayrı sayılır ve bulgu
+metriklerinin paydasına girmez. Fotoğraf dosya adı sağlayıcıya gönderilmez.
 
 Firma önerisi aktif hizmet bölgelerini, isteğe bağlı `carpet_type_id`
 tarifesini ve müsait alımları kullanır. Müsait firmalar önce sıralanır. Puan
@@ -312,11 +336,24 @@ verilir. `vendor_id` ile tek firma seçilebilir. Geçmiş gözlem sayısı her g
 yanıtında bulunur ve geçmiş yoksa beklenti `null` döner.
 
 Rota isteği 1–25 benzersiz `appointment_ids`, `origin` konumu ve saat dilimli
-`starts_at` alır. Varsayılan hesap saatte 30 km ve durak başına 10 dakika
-kullanır. Bu değerler `speed_kmh` ve `stop_minutes` ile değiştirilebilir.
-Önizleme kuş uçuşu mesafeyle tahmini en erken tamamlanabilen durağı seçer.
-Randevu penceresine sığmayan veya konumu eksik durakların gerekçesi listelenir.
-Sonuç bir önizlemedir. Yol ve trafik verileriyle planlama ayrı entegrasyon gerektirir.
+`starts_at` alır. Varsayılan `travel_mode=straight_line` kuş uçuşu mesafe
+ve `speed_kmh` değerini kullanır. `stop_minutes` her modda geçerlidir.
+
+| Mod | Sürüş hesabı |
+| --- | --- |
+| `straight_line` | Kuş uçuşu mesafe ve yerel hız varsayımı |
+| `road` | `ROUTING_OSRM_URL` üzerinde yol mesafesi ve sürüş süresi |
+| `traffic` | `ROUTING_GOOGLE_API_KEY` ile Google Routes trafik ağırlıklı sürüş süresi |
+
+Yol sağlayıcıları yalnızca seçilen modda çağrılır ve sadece koordinatlar
+gönderilir. `traffic_reference_at` tahminin hangi saat için alındığını verir.
+Trafik matrisi bu saatte bir kez hesaplanır ve bütün etaplarda aynı tahmin
+kullanılır. Sağlayıcı bir etapta başka hesaplamaya dönerse `traffic_applied`
+alanı `false` olur. Planlayıcı randevu penceresine sığan en erken tamamlanabilen
+durağı seçer. Konumu eksik, erişilemeyen ve zaman penceresine sığmayan duraklar
+ayrı gerekçelerle listelenir. Sağlayıcı yapılandırılmadığında ilgili mod 503
+döndürür. [OSRM Table](https://project-osrm.org/docs/v26.6.1/http)
+[Google Routes Matrix](https://developers.google.com/maps/documentation/routes/compute_route_matrix)
 
 ## Firma abonelikleri
 
