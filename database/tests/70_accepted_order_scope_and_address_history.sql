@@ -82,7 +82,7 @@ BEGIN
     RETURNING id INTO quote_id;
 
     INSERT INTO public.quote_items (
-        quote_id, test_order_id, order_item_id, inspection_id,
+        quote_id, order_id, order_item_id, inspection_id,
         line_type, description, pricing_unit, quantity, unit_price
     )
     VALUES (
