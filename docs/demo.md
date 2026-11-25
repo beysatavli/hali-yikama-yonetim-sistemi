@@ -94,6 +94,21 @@ Chrome'da sipariş **#7** için alım randevusu **#10** onaylandı. Alım planla
 ve yeni **34PROVA07** aracı Demo Kurye'yle birlikte görev **#6**'ya atandı.
 Sipariş, randevu, araç ve görev kayıtları PostgreSQL'de doğrulandı.
 
+### Tesis, kesin teklif ve kalite kontrolü
+
+Firma panelinde **Sipariş Yönetimi → Detay → Tesis işlemlerini aç**
+yolundan tesise kabul, halı bazında fiziksel kontrol ve kesin teklif
+hazırlanır. Gönderilen teklif müşteri onayını bekler. **Yıkama Operasyonları**
+ödeme doğrulamasını ve sunucunun izin verdiği adımları gösterir. Her halının
+güncel kalite sonucu başarılı olduğunda paketleme açılır.
+
+Chrome'daki izole provada firma 6 m² fiziksel kontrol kaydetti ve ₺840,00
+kesin teklif gönderdi. Müşteri kararı ile demo ödeme kaydı API üzerinden
+hazırlandı. Firma ekrandan yıkama, kurutma, kalite kontrol ve paketlemeyi
+tamamlayıp siparişi `ready_for_delivery` durumuna taşıdı. Kontrol, teklif
+ve kalite kayıtları API'den tekrar okundu. Firma panelinin 30 testi, lint
+ve derleme kontrolleri geçti.
+
 ## 19 Kasım entegrasyon doğrulaması
 
 `integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`

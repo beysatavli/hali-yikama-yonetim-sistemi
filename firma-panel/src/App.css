@@ -232,3 +232,13 @@
   background: #007568;
   border-color: #007568;
 }
+
+.facility-fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+.facility-history {
+  margin-block: 12px;
+}

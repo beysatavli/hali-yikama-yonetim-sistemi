@@ -228,7 +228,7 @@ useEffect(() => {
 ) : aktifSayfa === 'Halı ve Fiyat Yönetimi' ? (
   <HaliFiyatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Yıkama Operasyonları' ? (
-  <YikamaOperasyonlari />
+  <YikamaOperasyonlari key={vendorId} token={oturum.token} vendorId={vendorId} roles={oturum.kullanici.roles} />
 ) : aktifSayfa === 'Personel Yönetimi' ? (
   <PersonelYonetimi />
 ) : aktifSayfa === 'Araç ve Teslimatlar' ? (

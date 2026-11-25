@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import FacilityWorkspace from './FacilityWorkspace'
 import { api } from './pricingApi'
 import { durumEtiketleri, durumEtiketi, durumSecenekleri } from './orderStatus'
 type SiparisYonetimiProps = {
@@ -53,6 +54,7 @@ const siparisiDonustur = (veri: BackendSiparis): Siparis => ({
   not: veri.customer_note ?? '',
 })
 const durumlar = Object.keys(durumEtiketleri)
+const facilityStages = new Set(['picked_up', 'at_facility', 'under_inspection', 'awaiting_price_approval', 'price_rejected', 'awaiting_payment'])
 
 const paraYaz = (tutar: number | null) => tutar === null ? '—' :
   tutar.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
@@ -61,6 +63,8 @@ function SiparisYonetimi({ token, vendorId, roles }: SiparisYonetimiProps) {
   const [siparisler, setSiparisler] =
     useState<Siparis[]>([])
 
+  const [tesisId, setTesisId] = useState<number | null>(null)
+  const [yenileme, setYenileme] = useState(0)
   const [arama, setArama] = useState('')
   const [filtre, setFiltre] = useState('Tümü')
   const [seciliSiparisId, setSeciliSiparisId] =
@@ -80,9 +84,13 @@ function SiparisYonetimi({ token, vendorId, roles }: SiparisYonetimiProps) {
       })
       .finally(() => { if (!iptal) setYukleniyor(false) })
     return () => { iptal = true }
-  }, [token, vendorId])
+  }, [token, vendorId, yenileme])
 
   const seciliSiparis = siparisler.find((siparis) => siparis.id === seciliSiparisId)
+
+  const sonrakiDurumlar = seciliSiparis ? durumSecenekleri(seciliSiparis.durum, roles).filter((status) =>
+    !['at_facility', 'under_inspection', 'washing', 'stain_treatment', 'washed', 'drying',
+      'quality_control', 'rework', 'packaged', 'ready_for_delivery'].includes(status)) : []
 
   const durumGuncelle = async (id: number, yeniDurum: SiparisDurumu) => {
     setHata('')
@@ -111,6 +119,12 @@ function SiparisYonetimi({ token, vendorId, roles }: SiparisYonetimiProps) {
     return eslesiyor &&
       (filtre === 'Tümü' || siparis.durum === filtre)
   })
+
+  if (tesisId !== null) {
+    return <FacilityWorkspace orderId={tesisId} token={token} vendorId={vendorId} roles={roles} onBack={() => {
+      setTesisId(null); setHata(''); setYukleniyor(true); setYenileme((value) => value + 1)
+    }} />
+  }
 
   return (
     <section className="content-card">
@@ -264,6 +278,12 @@ function SiparisYonetimi({ token, vendorId, roles }: SiparisYonetimiProps) {
             <p><strong>Ödeme:</strong> {seciliSiparis.odeme}</p>
             <p><strong>Not:</strong> {seciliSiparis.not || 'Yok'}</p>
 
+            {facilityStages.has(seciliSiparis.durum) && <p>
+              <button type="button" disabled={guncellenenId !== null} onClick={() => {
+                setTesisId(seciliSiparis.id); setSeciliSiparisId(null)
+              }}>Tesis işlemlerini aç</button>
+            </p>}
+
             <label htmlFor="siparis-durum">
               <strong>Sipariş Durumu</strong>
             </label>
@@ -271,7 +291,7 @@ function SiparisYonetimi({ token, vendorId, roles }: SiparisYonetimiProps) {
             <select
               id="siparis-durum"
               value={seciliSiparis.durum}
-              disabled={guncellenenId !== null || durumSecenekleri(seciliSiparis.durum, roles).length === 0}
+              disabled={guncellenenId !== null || sonrakiDurumlar.length === 0}
               onChange={(e) =>
                 durumGuncelle(
                   seciliSiparis.id,
@@ -289,7 +309,7 @@ function SiparisYonetimi({ token, vendorId, roles }: SiparisYonetimiProps) {
               }}
             >
               <option value={seciliSiparis.durum}>{durumEtiketi(seciliSiparis.durum)}</option>
-              {durumSecenekleri(seciliSiparis.durum, roles).map((durum) => (
+              {sonrakiDurumlar.map((durum) => (
                 <option key={durum} value={durum}>{durumEtiketi(durum)}</option>
               ))}
             </select>
