@@ -9,7 +9,7 @@ DECLARE
     owner_id BIGINT;
     vendor_id BIGINT;
     carpet_type_id BIGINT;
-    order_id BIGINT;
+    test_order_id BIGINT;
     carpet_id BIGINT;
     order_item_id BIGINT;
     inspection_id BIGINT;
@@ -50,7 +50,7 @@ BEGIN
 
     INSERT INTO public.orders (order_number, customer_id, vendor_id)
     VALUES ('TEST-SCOPE-' || transaction_tag, customer_id, vendor_id)
-    RETURNING id INTO order_id;
+    RETURNING id INTO test_order_id;
 
     INSERT INTO public.carpets (
         customer_id, carpet_type_id, name, length_m, width_m
@@ -78,7 +78,7 @@ BEGIN
     INSERT INTO public.quotes (
         order_id, created_by, version_number, quote_type
     )
-    VALUES (order_id, owner_id, 1, 'final')
+    VALUES (test_order_id, owner_id, 1, 'final')
     RETURNING id INTO quote_id;
 
     INSERT INTO public.quote_items (
@@ -97,7 +97,7 @@ BEGIN
     INSERT INTO public.quote_decisions (
         quote_id, order_id, customer_id, decision, total_amount, currency
     )
-    VALUES (quote_id, order_id, customer_id, 'accepted', 0, 'TRY');
+    VALUES (quote_id, test_order_id, customer_id, 'accepted', 0, 'TRY');
 
     -- Olumsuz: kabulden sonra sipariş halısı bilgileri değiştirilemez.
     BEGIN
@@ -121,7 +121,7 @@ BEGIN
         city_name, district_name, neighborhood, address_line
     )
     VALUES (
-        order_id, 'pickup', 'Test Müşterisi', '5550000000',
+        test_order_id, 'pickup', 'Test Müşterisi', '5550000000',
         'İstanbul', 'Kadıköy', 'Moda', 'Eski adres No 1'
     )
     RETURNING id INTO address_id;
@@ -132,7 +132,7 @@ BEGIN
 
     SELECT COUNT(*) INTO history_count
     FROM public.order_address_change_history
-    WHERE order_id = order_id
+    WHERE order_id = test_order_id
       AND order_address_id = address_id
       AND action = 'UPDATE'
       AND old_address ->> 'address_line' = 'Eski adres No 1'
