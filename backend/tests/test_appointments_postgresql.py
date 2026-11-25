@@ -11,9 +11,7 @@ from app.main import app
 from app.models.appointment import Appointment
 from app.models.order import Order
 from app.models.order_address import OrderAddress
-from app.models.role import Role
 from app.models.transport_task import TransportTask
-from app.models.user import User
 from app.models.vendor_time_slot import VendorTimeSlot
 from app.services.appointment_service import AppointmentService
 from app.services.time_slot_service import OCCUPYING_STATUSES, TimeSlotService
@@ -29,10 +27,7 @@ def pg_booking(pg_sessions, pg_logistics):
         old = [session.get(Appointment, item) for item in data["appointments"]]
         data["orders"] = [item.order_id for item in old]
         data["slot"] = old[0].time_slot_id
-        customer_id = session.get(Order, data["orders"][0]).customer_id
-        customer = session.get(User, customer_id)
-        customer.roles.append(session.scalar(select(Role).where(Role.code == "customer")))
-        data["customer"] = customer_id
+        data["customer"] = session.get(Order, data["orders"][0]).customer_id
         for appointment in old:
             appointment.status = "cancelled"
         session.commit()

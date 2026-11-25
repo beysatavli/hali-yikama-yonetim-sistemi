@@ -16,7 +16,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -27,6 +27,7 @@ from app.main import app
 from app.models.appointment import Appointment
 from app.models.order import Order
 from app.models.order_address import OrderAddress
+from app.models.role import Role
 from app.models.transport_task import TransportTask, TransportTaskStatusHistory
 from app.models.user import User
 from app.models.vehicle import Vehicle
@@ -67,6 +68,7 @@ def pg_logistics(pg_sessions):
         session.add_all(users)
         session.flush()
         owner, courier, customer = users
+        customer.roles.append(session.scalar(select(Role).where(Role.code == "customer")))
         vendor = Vendor(owner_user_id=owner.id, company_name="SQL Test Firması", phone_number="5550000000",
                         status="approved", reviewed_by=owner.id, reviewed_at=now)
         session.add(vendor)

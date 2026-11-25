@@ -1,0 +1,296 @@
+# Demo 0.1 — yerel tarayıcı
+
+## 25 Kasım birleşik prova
+
+Yerel `integration/birlesik-demo-prova` dalı backend `d99e95e`, SQL
+`gamze/5b8c835`, Flutter `selma/9d39220` ve React panelleri
+`melike/e96b55d` kaynaklarını birleştirir. Flutter paket kilidi yerel SDK ile
+çözümlendi. Demo kendi PostgreSQL kümesini ve aşağıdaki loopback portlarını
+kullanır.
+
+Temiz kurulumda SQL 01–69 ve dört backend adımı çalıştı. Kurgusal sipariş
+**#5** ön fiyat ve alımdan sonra kesin teklif, simüle ödeme, kalite kontrol,
+QR teslimi ve müşteri onayıyla `delivered` durumuna geçti. Chrome'da müşteri
+ve firma ekranları teslim sonucunu gösterdi. Admin API aynı siparişi
+doğruladı. Admin panelinin Firma Yönetimi gerçek kaydı gösterdi.
+
+PostgreSQL üzerinde **511 backend testi** ve **2 SQL regresyonu** geçti.
+**26 Flutter**, **24 firma paneli** ve **4 admin paneli** testi geçti.
+Üç arayüz derlendi. React panellerinin lint kontrolleri ve Flutter analizi
+temizdi. Npm bağlantısında sertifika doğrulaması başarısız olduğu için panel
+testleri daha önce kurulmuş bağımlılıklarla yapıldı. Firma panelindeki altı
+geliştirme bağımlılığının sürümü kaynak kilidinden farklıydı.
+
+Admin sipariş, kullanıcı, şikâyet ve rapor ekranları örnek veri kullanıyor.
+Kurye QR onayı bu provada API üzerinden işlendi. Kurye panelinde QR adımının
+arayüz bağlantısı açık.
+
+## 19 Kasım entegrasyon doğrulaması
+
+`integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`
+müşteri sürümünü ve Melike'nin `e96b55d` sürümündeki admin başvuru yönetimi
+ile firma profilini bir araya getirir.
+
+- Temiz SQL 01–44 kurulumu ve ayrı PostgreSQL'de **430 backend testi** geçti.
+- Flutter analizi temiz, **26 test** ve release web derlemesi başarılı.
+  React panellerinin lint ve derlemeleri ile **4 admin testi** geçti.
+- Chrome'da admin başvurusu onay ve reddi ile firma profil düzenlemesi
+  denendi. Sonuçlar aynı geçici PostgreSQL'i kullanan API'den tekrar okundu.
+- HTTP provasında ön fiyat, alım ve tesis kontrolünden sonra iki ayrı sipariş
+  kesin teklif kararıyla `awaiting_payment` ve `price_rejected` durumlarına
+  geçti. Her iki siparişte ön fiyat geçmişi korundu.
+
+Melike'nin fiyat yönetimi sözleşmesiyle hizmet bölgelerinin uyumu ve diğer
+admin ekranlarının veri bağlantıları [#49](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/49)
+kapsamında açık. Flutter uygulaması Chrome'da açıldı. Müşteri sipariş
+akışının bu koşudaki doğrulaması HTTP ve Flutter testleriyle yapıldı.
+
+## Önceki demo doğrulaması
+
+16 Kasım 2026 kontrolünde Selma'nın `a60bad2` ve `a3b3514` commit'leri geçmişiyle
+birleştirildi. Kalıcı müşteri oturumu ve sipariş halısına leke bildirimi mevcut.
+API adresi ayarı ve enjekte edilebilir HTTP istemcisi korunur. Yeni oturum/leke
+çağrıları aynı istemciyi kullanır. Flutter SDK'nın çözümlediği kilit dosyasıyla
+analiz temiz, **23 test** ve release web build başarılı. Ayrı PostgreSQL üzerinde
+demo backend paketi **301 passed, 1 warning** verdi.
+
+Mevcut yerel demo çalıştığı için ek doğrulama ayrı geçici PostgreSQL ve
+8011/5174/8081 portlarında yapıldı. Bu test sürecinde kurulumun sabit port
+koruması, yalnızca aynı geçici veritabanının 55473 portunu kabul edecek biçimde
+bellekte uyarlandı. Depodaki başlatıcı standart 55440 port korumasını kullanır.
+Alım smoke testi geçici sipariş #1 ile başarılı. Chrome'da müşteri oturumu
+sayfa yenilendikten sonra korundu. Sipariş #2 formdan açıldı ve kahve/orta/sol
+köşe leke bildirimi kaydedildi. Kayıt müşteri API'sinden tekrar okunarak doğrulandı.
+Android/iOS cihaz kontrolü bu koşuda yapılmadı.
+
+Bu sürüm, SQL/backend/Flutter/React çalışmalarını tek yerel ortamda buluşturur.
+Gerçek API ve PostgreSQL üzerinden **müşteri siparişi → karşılıklı randevu onayı →
+kurye/araç atama → fiziksel alım bildirimi → tesis kontrolü → kesin teklif →
+müşteri kararı** gösterilir.
+
+## Çalıştırma
+
+macOS/Linux üzerinde PATH içinde Python, Node/npm, Flutter ve PostgreSQL'in
+`initdb`/`pg_ctl` araçları bulunmalı. Doğrulanan ortam: backend Python 3.13,
+başlatıcı Python 3.14, Node 24, Flutter 3.47.5 / Dart 3.13.4, PostgreSQL 16.
+Flutter projesi Dart `^3.13.4` ister. İlk çalıştırmada paket indirmek için internet gerekir.
+
+Repo kökünde:
+
+```bash
+python3 scripts/demo.py start
+python3 scripts/demo.py status
+```
+
+| Ekran | Adres |
+| --- | --- |
+| Müşteri (Flutter web) | http://127.0.0.1:8082 |
+| Firma / kurye (React) | http://127.0.0.1:5183 |
+| Admin (React) | http://127.0.0.1:5184 |
+| API / Swagger | http://127.0.0.1:8000/docs |
+
+İlk açılış üç arayüzü derler. Sonraki açılış kaynaklar değişmişse yeniden derler.
+Kod değişikliklerinden sonra:
+
+```bash
+python3 scripts/demo.py stop
+python3 scripts/demo.py start
+```
+
+Gerekirse `start --rebuild` ile derlemeyi zorlayın. Tarayıcıyı yenileyin; müşteri
+uygulamasında yeniden giriş gerekebilir. `stop` yalnızca başlatıcının kendi
+servislerini kapatır ve kayıtları korur. Dolu portta başka süreçleri sonlandırmaz.
+
+## Kurgusal hesaplar
+
+Tüm ilk kurulum hesaplarında parola **`Demo12345!`**. Önceden oluşturulmuş hesapların
+parolaları yeniden kurulumda değiştirilmez.
+
+| Hesap | Telefon | Kullanılacak ekran |
+| --- | --- | --- |
+| Müşteri | 5552000001 | Müşteri |
+| Firma sahibi | 5552000002 | Firma |
+| Kurye | 5552000003 | Firma, ayrı sekme |
+| Personel adayı | 5552000004 | Müşteri / Profil'de kullanıcı numarası |
+| Yönetici | 5552000099 | Admin |
+
+Örnek firma **Moda Halı Bakım**, araç **34DEMO01**. Müşterinin iki halısı ve
+önümüzdeki yedi gün için 10:00–12:00 alım aralıkları oluşturulur. Kapasite dolarsa
+firma Randevular ekranından yeni aralık açabilir. Saatler tarayıcının yerel saatine
+göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
+
+## Beş dakikalık gösterim
+
+1. Müşteri ekranında giriş yapın, Moda Halı Bakım → **Sipariş Ver**.
+2. Halıyı, uygun alım saatini, İstanbul/Kadıköy ve kurgusal açık adresi seçin.
+   **Fiyatı Hesapla** ile ön fiyatı alın ve **Siparişi Onayla** ile talebi gönderin.
+   Firma detayından geri dönüp **Siparişlerim** sekmesinde yeni siparişi açın.
+   Detayda firma onayı beklenir. Saat kaydı başarısız olursa
+   aynı sipariş detayından tekrar saat seçilir; ikinci sipariş açılması gerekmez.
+3. Ayrı sekmede firma sahibiyle giriş yapın. **Randevular → Onayla**. Randevu
+   onaylanır, sipariş alıma planlanır. İkinci işlem hata verirse Sipariş Yönetimi'ndeki
+   **Alımı planla** ile aynı sipariş sürdürülebilir.
+4. **Görev ata** üzerinden Demo Kurye ve 34DEMO01'i seçin. Firma personeli ve araçlar
+   gerçek kayıtlardır; pasifleştirme ve yeni kayıt ekleme de API'ye gider.
+5. Yeni bir sekmede firma adresine kurye hesabıyla giriş yapın. **Görevlerim →
+   Alımı başlat → Halıları teslim aldım**. Kurye yalnızca kendi görevlerini görür.
+6. Müşteri sipariş listesine dönüp siparişi yeniden açın. **Halılar teslim alındı**
+   görünür. Müşteri liste/detay ekranları aşağı çekilerek de yenilenebilir.
+   Firma/kurye ekranları sekiz saniyede bir yenilenir; **Yenile** ile hemen
+   kontrol edilebilir.
+7. Firma hesabında **Tesis ve Teklifler** menüsüne geçip aynı siparişi seçin.
+   **Tesise kabul et → Fiziksel kontrolü başlat** ile her halının ölçü/tür/leke
+   ve kondisyonunu kaydedin.
+8. Teklif taslağı açın. Her halıya son kontrolüne bağlı yıkama kalemi ekleyin;
+   m² miktarı kontrolden gelir, birim fiyatı girin. Teklifi müşteriye gönderin.
+9. Müşteri sipariş detayını yenileyip kesin fiyatı kabul veya reddetsin.
+   Kabulde **ödeme bekleniyor**, rette **fiyat reddedildi** görünür. Firma
+   panelindeki teklif geçmişinde müşteri kararı ve gerekçesi gösterilir.
+
+Tesis akışının rolleri, taslak düzeltme, teklif revizyonu ve sınırları
+[tesis ve teklif rehberinde](facility-quotes.md) açıklanır.
+
+Firma oturumları sekme bazlıdır; firma ve kurye aynı anda açık kalabilir.
+Yeni görev verilen personel tekrar giriş yapmalıdır.
+
+Firma sahibi ve yöneticisi **Firma Ayarları** ekranında seçili firmanın adını,
+telefonunu, e-postasını ve açıklamasını kaydedebilir. Yönetici hesabıyla admin
+panelindeki **Firma Yönetimi** ekranında başvurular listelenir ve bekleyen bir
+başvuru onaylanabilir veya reddedilebilir.
+
+Firma sahibi veya yöneticisi **Hizmet Bölgeleri** ekranında katalogdan il ve
+ilçe seçerek bölge ekleyebilir. Kayıtlı bir bölge için **Düzenle** ile alım,
+teslim ve koşullu geri teslim ücretleri veya hizmet durumu değiştirilebilir.
+Ücret değişikliğinin müşteri ön fiyatına yansımasını görmek için aynı ilçede
+yeniden **Fiyatı Hesapla** seçilir. Önceki ön fiyatla sipariş gönderilirse API
+yeniden hesaplama ister. Koşullu geri teslim ücreti ayrı görünür, ön fiyat
+toplamına katılmaz.
+
+Kesin teklifi reddeden müşteri geri teslim saati seçebilir. Firma
+**Randevular** ekranında **Geri teslim** türüyle saat açar ve müşterinin
+talebini onaylar. **Araç ve Teslimatlar** ekranında kurye ile araç atanır.
+Atanmış kurye kendi **Görevlerim** ekranında geri teslimi başlatır ve görevi
+tamamlar. Kurye bildirimi randevuyu `completed` yapar. Sipariş, müşterinin
+kalıcı teslim onayı devreye alınana kadar `returning` aşamasında kalır.
+
+Yıkama ve kalite adımlarından sonra **Teslimata hazır** sipariş için firma
+**Randevular** ekranında **Teslimat** türüyle saat açar. Müşteri sipariş
+detayından saat ister. Karşılıklı onaydan sonra firma kurye ve araç atar.
+Kurye **Görevlerim** ekranında **Teslimatı başlat** ve **Teslimat görevini
+tamamla** işlemlerini yapar. Müşteri sipariş detayı kurye görevinden sonra
+**Müşteri teslim onayı bekleniyor** durumunu gösterir.
+
+**Halı ve Fiyat Yönetimi** ekranında firma sahibi veya yöneticisi halı türü,
+leke işlemi ve ek hizmet tarifelerini düzenleyebilir. Halı yıkama m² başına
+fiyatlandırılır. Halı tarifesi ve seçilen ek hizmetin tarifesi yeniden
+hesaplanan müşteri ön fiyatına yansır. Leke türü tarifesi ayrı kaydedilir.
+Müşteri leke beyanı otomatik leke işlem ücreti oluşturmaz.
+
+## Veriler ve kapsam
+
+Başlatıcı yalnızca loopback üzerinden `55484` portunda ayrı PostgreSQL kümesi ve
+`hali_yikama_demo` veritabanını kullanır. Mevcut `.env` dosyalarına yazmaz.
+Veriler, günlükler, süreç numaraları ve yerel rastgele JWT anahtarı Git dışında
+`.demo/` altında tutulur. SQL 01–69 ve dört backend adımı kurulum günlüğü ve dosya özetleriyle izlenir.
+Kurulu bir SQL dosyası değişirse başlatıcı kayıtları koruyarak durur. Örnek hesap, halı,
+araç ve aynı gün/saat kayıtları tekrar eklenmez; tarihler ilerledikçe yeni günler açılır.
+
+Bu başlatıcı aynı bilgisayardaki yerel demo içindir. Örnek parola ve yerel PostgreSQL
+kurulumu canlı ortama taşınmaz. `stop` veri silmez; otomatik sıfırlama komutu yoktur.
+
+Taslağa göre kesin fiyat tesiste fiziksel kontrol sonrasında müşterinin onayına
+sunulmalıdır. Alım bildirimi görev ve randevuyu `completed`, siparişi `picked_up` yapar;
+ödeme veya yıkama onayı oluşturmaz. Genel taşıma `/status` API'si görevi
+tamamlarken bağlı randevuyu da tamamlar. Ayrı ve yetkili
+`POST /api/transport-tasks/{id}/complete-pickup` bu üç kaydı
+tek transaction'da günceller. SQL 43 durum geçmişini kaydeder;
+`GET /api/transport-tasks/{id}/history` yetkili kullanıcıya bu geçmişi sunar.
+`GET /api/transport-tasks/{id}/context`, yetkili firma
+personeline veya atanmış kuryeye görev adresi ve randevu bağlamını sağlar.
+
+Bu sürüm, teklif kararını ve ret sonrasında kurye görevinin tamamlanmasını gösterir.
+Müşteri uygulaması Selma'nın kayıt, randevu
+geçmişi/iptali, firma önerisini onaylama/reddetme, kesin teklif kararı ve
+geri teslimat/teslimat saati seçme ekranlarını da içerir. Kesin teklif ekranı
+backend'de gönderilmiş kesin teklif bulunduğunda açılır. Firma menüsündeki
+Tesis ve Teklifler ekranı kontrol, taslak, gönderim ve gerekçeli revizyonu sunar.
+Gerçek ödeme, fotoğraf/kanıt ekran bağlantıları, AI analizi, FCM, kalan admin
+ekranlarının veri bağlantıları ve firma yıkama/kalite/son teslimat arayüzleri
+sonraki iş paketleridir.
+Firma listeleri küçük demo verisi içindir; çok sayfalı operasyon arayüzü sonraki sürüme aittir.
+
+## Doğrulama
+
+Çalışan demoda tekrar edilebilir HTTP kontrolü:
+
+```bash
+python3 scripts/demo_smoke.py
+```
+
+Her çalıştırma **bir kurgusal ön fiyat, sipariş ve alım** ekler ve kayıtları
+gösterim için korur. Yalnız bu kopyanın API sürecini ve demo hesaplarını
+kullanır. Simüle ödeme, kalite kontrol ve QR teslimini de doğrulamak için
+depo kökünde `.venv/bin/python scripts/demo_smoke.py --through-delivery`
+çalıştırılır.
+
+Backend testleri uygulama veritabanını kullanmaz. PostgreSQL değişkeni verildiğinde
+benzersiz geçici test veritabanları kurup sadece onları kaldırır; yerel demoyu önce açın:
+
+```bash
+cd backend
+DATABASE_URL=sqlite:// JWT_SECRET_KEY=local-demo-test-key-only \
+TEST_POSTGRES_ADMIN_URL=postgresql://demo_user@127.0.0.1:55484/postgres ../.venv/bin/python -m pytest -q
+```
+
+Flutter: `cd frontend` ardından `flutter analyze`, `flutter test`.
+Firma paneli: `cd firma-panel` ardından `npm run lint`, `npm run build`.
+Admin prototipi: `cd admin-panel` ardından `npm ci`, `npm run build`.
+Tarayıcıda yukarıdaki adımlar ayrıca elle doğrulanmalıdır.
+
+15 Kasım 2026 Selma entegrasyonu doğrulaması (SQL 01–40):
+
+- Flutter analizi temiz; demo API adresiyle **18 test** ve yerel kaynaklarla
+  release web build başarılı.
+- Selma'nın 12 ekran/model testi korundu; 6 HTTP sözleşme testi sipariş/not/adres,
+  aynı siparişe yeniden saat talebi, alım/teslimat/geri teslimat saatleri,
+  randevu kararı/iptali, teklif kararı ve kayıt/girişi kontrol eder.
+- Chrome'da müşteri formundan sipariş **#3** açıldı; firma onayı/kurye/araç ataması,
+  ayrı kurye oturumunda alım ve müşterinin sipariş detayında `picked_up`
+  karşılığı **Halilar teslim alindi** gözlemlendi.
+- `python3 scripts/demo_smoke.py`, ayrı kurgusal sipariş **#4** ile başarılı.
+  Kayıtlar demo veritabanında korundu. Teklif kararı için bu doğrulamada
+  gerçek tarayıcı/ödeme akışı çalıştırılmadı; istemci HTTP sözleşmesi test edildi.
+
+15 Kasım 2026 SQL 01–44 ortak backend entegrasyonu:
+
+- Tam backend paketi ayrı PostgreSQL ortamında **301 passed, 1 warning**.
+- Başlatıcı 44 sıralı SQL dosyasını denetler. Mevcut SQL 01–40 demo veritabanının
+  yedeği `.demo/backups/` altında alındı; yalnızca 41–44 eklendi. Eski tablo
+  kayıt sayıları ve sipariş/randevu/görev durumları değişmedi.
+- Yükseltme, tekrar çalıştırma ve kurulum hash uyuşmazlığı ayrı geçici
+  veritabanıyla regresyona alındı. Önceden oluşmuş görevlere geçmiş uydurulmaz;
+  SQL 43 sonrası gerçekleşen geçişler kaydedilir.
+- Güncel `scripts/demo_smoke.py`, sipariş **#5** ile sipariş `picked_up`, görev
+  ve randevu `completed`, geçmiş `assigned → in_progress → completed` sonucunu
+  doğruladı. Demo kayıtları korundu.
+- Bu entegrasyonda Flutter/firma/admin kaynakları değiştirilmedi; Selma'nın
+  müşteri akışı ve mevcut alım bağlamı uçları korundu.
+
+## Ekip incelemesi
+
+Takip: [Issue #29](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/29).
+`demo/0.1` dalı `develop` tabanına SQL #19, backend #1, randevu #26, personel/araç
+#28, firma/admin #22 ve müşteri #23 çalışmalarını merge commit'leriyle alır; kaynak
+dalların commit geçmişleri korunur. `develop` hedefli demo PR'ı ekip incelemesine
+açılır. Bu demo hazırlığında diğer PR ve Issue durumları değiştirilmez.
+
+Selma'nın [PR #30 incelemesi](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/30#pullrequestreview-5907155609)
+doğrultusunda `selma/85d844a` demo dalına birleştirildi. Müşteri modelleri,
+ekranları, widget'ları ve mevcut ekran testlerinde Selma'nın sürümü esas alındı.
+Eski demo `CustomerOrder`/sipariş ekranları kaldırıldı. API servisinde demo için
+`--dart-define=API_BASE_URL=...` ve HTTP test desteği korundu; web başlığı/dili
+uyarlandı. Kaynak `selma` dalında değişiklik yapılmadı.
+
+SQL/backend ortak tabanı `gamze/60839d3` ve yerel `beyza/6d5d912` geçmişleriyle
+birleştirildi. Ekip teslim planı ve ilerleme [Issue #35](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/35)
+üzerinde takip edilir.

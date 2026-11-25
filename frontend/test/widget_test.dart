@@ -1,0 +1,476 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:frontend/main.dart';
+import 'package:frontend/models/vendor.dart';
+import 'package:frontend/screens/vendor_detail_screen.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:frontend/models/carpet.dart';
+import 'package:frontend/screens/carpet_form_screen.dart';
+import 'package:frontend/models/order.dart';
+import 'package:frontend/models/appointment.dart';
+import 'package:frontend/widgets/slot_picker.dart';
+import 'package:frontend/models/quote.dart';
+import 'package:frontend/screens/register_screen.dart';
+import 'package:frontend/models/stain.dart';
+import 'package:frontend/models/estimate.dart';
+import 'package:frontend/models/passport.dart';
+import 'package:frontend/models/evidence.dart';
+import 'package:frontend/models/order_policy.dart';
+import 'package:frontend/widgets/policy_card.dart';
+import 'package:frontend/models/delivery_qr.dart';
+import 'package:frontend/widgets/handoff_card.dart';
+
+void main() {
+  testWidgets('app opens on the login screen', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const HaliApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Giriş Yap'), findsOneWidget);
+    expect(find.text('Telefon Numarası'), findsOneWidget);
+  });
+
+  test('Vendor.fromJson reads the backend fields', () {
+    final vendor = Vendor.fromJson({
+      'id': 1,
+      'company_name': 'Kadikoy Temiz Hali',
+      'description': null,
+      'phone_number': '02161112233',
+      'minimum_order_amount': 300,
+      'estimated_service_days': 3,
+    });
+
+    expect(vendor.companyName, 'Kadikoy Temiz Hali');
+    expect(vendor.minimumOrderAmount, 300.0); //num.toDouble()
+    expect(vendor.description, null);
+  });
+
+  testWidgets('Vendor detail shows the company info', (
+    WidgetTester tester,
+  ) async {
+    final vendor = Vendor(
+      id: 1,
+      companyName: 'Kadikoy Temiz Hali',
+      phoneNumber: '02161112233',
+      minimumOrderAmount: 300,
+      estimatedServiceDays: 3,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: VendorDetailScreen(vendor: vendor)),
+    );
+
+    expect(find.text('02161112233'), findsOneWidget);
+    expect(find.text('300 TL'), findsOneWidget);
+    expect(find.text('Min. sipariş'), findsOneWidget);
+    expect(find.text('3 gün'), findsOneWidget);
+    expect(find.text('Tahmini teslim'), findsOneWidget);
+  });
+
+  test('Carpet.fromJson handles a carpet without sizes', () {
+    final carpet = Carpet.fromJson({
+      'id': 5,
+      'name': 'Salon halisi',
+      'carpet_type_id': null,
+      'width_m': null,
+      'length_m': null,
+      'sqm': null,
+      'color': null,
+    });
+
+    expect(carpet.name, 'Salon halisi');
+    expect(carpet.sqm, isNull);
+  });
+
+  testWidgets('carpet form calculates the area', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: CarpetFormScreen()));
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'En (m)'), '2');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Boy (m)'),
+      '3,5',
+    );
+    await tester.pump();
+
+    expect(find.text('Alan: 7.00 m²'), findsOneWidget);
+  });
+
+  test('Order.fromJson counts items and translates the status', () {
+    final order = Order.fromJson({
+      'id': 1,
+      'vendor_id': 2,
+      'status': 'pending',
+      'created_at': '2026-11-10T14:30:00',
+      'items': [
+        {'id': 1, 'carpet_id': 5, 'declared_name': 'Salon'},
+        {'id': 2, 'carpet_id': 6, 'declared_name': 'Yatak odasi'},
+      ],
+    });
+
+    expect(order.itemCount, 2);
+    expect(order.statusText, 'Sipariş alındı');
+    expect(order.dateText, '10-11-2026 14:30');
+  });
+
+  test('PickupSlot shows a readable day and hour', () {
+    final slot = TimeSlot(
+      id: 1,
+      slotType: 'pickup',
+      startsAt: DateTime(2026, 11, 16, 10, 0),
+      endsAt: DateTime(2026, 11, 16, 12, 0),
+      remainingCapacity: 3,
+    );
+
+    expect(slot.dayText, '16 Kas Pzt');
+    expect(slot.hourText, '10:00-12:00');
+  });
+
+  testWidgets('tapping a slot reports its id', (WidgetTester tester) async {
+    int? picked;
+    final slot = TimeSlot(
+      id: 7,
+      slotType: 'pickup',
+      startsAt: DateTime(2026, 11, 16, 10, 0),
+      endsAt: DateTime(2026, 11, 16, 12, 0),
+      remainingCapacity: 3,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SlotPicker(
+            slots: [slot],
+            selectedId: null,
+            onSelected: (id) => picked = id,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(ChoiceChip));
+
+    expect(picked, 7);
+  });
+
+  test('cancelled appointment is old history', () {
+    final appointment = Appointment.fromJson({
+      'id': 3,
+      'time_slot_id': 7,
+      'appointment_type': 'pickup',
+      'status': 'cancelled',
+      'proposal_source': 'vendor',
+    });
+
+    expect(appointment.isActive, false);
+    expect(appointment.statusText, 'İptal edildi');
+    expect(appointment.sourceText, 'Firma önerisi');
+  });
+
+  test('quote reads items, total and decision', () {
+    final quote = Quote.fromJson({
+      'id': 1,
+      'quote_type': 'final',
+      'status': 'sent',
+      'note': null,
+      'total_amount': 1018.0,
+      'decision': null,
+      'items': [
+        {
+          'description': 'Salon halisi yikama',
+          'pricing_unit': 'per_sqm',
+          'quantity': 6.2,
+          'unit_price': 140.0,
+          'line_total': 868.0,
+        },
+        {
+          'description': 'Leke cikarma',
+          'pricing_unit': 'per_stain',
+          'quantity': 1.0,
+          'unit_price': 150.0,
+          'line_total': 150.0,
+        },
+      ],
+    });
+
+    expect(quote.isSentFinal, true);
+    expect(quote.decision, null);
+    expect(quote.items[0].amountText, '6.2 m² x 140 TL');
+    expect(formatPrice(quote.totalAmount), '1018 TL');
+    expect(formatPrice(778.1), '778.10 TL');
+  });
+  testWidgets('register form checks the fields', (WidgetTester tester) async {
+    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+
+    await tester.tap(find.text('Kayıt Ol'));
+    await tester.pump();
+    expect(find.text('Ad soyad en az 2 harf olmalı.'), findsOneWidget);
+    expect(find.text('Geçerli bir telefon numarası girin.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(3), 'gizli123');
+    await tester.enterText(find.byType(TextFormField).at(4), 'gizli124');
+    await tester.tap(find.text('Kayıt Ol'));
+    await tester.pump();
+    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
+  });
+
+  test('order status decides which appointment can be booked', () {
+    expect(bookingTypeFor('pending'), 'pickup');
+    expect(bookingTypeFor('price_rejected'), 'return');
+    expect(bookingTypeFor('ready_for_delivery'), 'delivery');
+    expect(bookingTypeFor('washing'), null);
+  });
+
+  test('stain shows its type and details', () {
+    stainTypes = [const StainType(2, 'Kahve')];
+    final stain = Stain.fromJson({
+      'id': 1,
+      'stain_type_id': 2,
+      'custom_type_name': null,
+      'quantity': 2,
+      'severity': 'heavy',
+      'position_description': 'sol kose',
+    });
+
+    expect(stain.typeName, 'Kahve');
+    expect(stain.detailText, '2 adet  •  Yoğun  •  sol kose');
+  });
+
+  test('price estimate reads the backend text amounts', () {
+    final estimate = PriceEstimate.fromJson({
+      'total_amount': '840.00',
+      'conditional_return_fee': '75.00',
+      'preview_token': 'abc',
+      'warnings': [
+        {'code': 'final_inspection_required', 'message': 'Bu ön fiyattır.'},
+      ],
+      'items': [
+        {
+          'description': 'Makine Halisi yıkama',
+          'line_total': '570.00',
+          'item_index': 0,
+        },
+        {
+          'description': 'İstanbul / Kadıköy alım',
+          'line_total': '50.00',
+          'item_index': null,
+        },
+      ],
+    });
+
+    expect(estimate.total, 840);
+    expect(estimate.lines.length, 2);
+    expect(estimate.lines[1].itemIndex, null);
+    expect(estimate.warnings.first, 'Bu ön fiyattır.');
+  });
+
+  test('finished orders do not count as ongoing', () {
+    Order order(String status) => Order.fromJson({
+      'id': 1,
+      'vendor_id': 1,
+      'status': status,
+      'created_at': '2026-11-10T14:30:00',
+      'items': [],
+    });
+
+    expect(order('pending').isFinished, false);
+    expect(order('awaiting_payment').isFinished, false);
+    expect(order('delivered').isFinished, true);
+    expect(order('cancelled').isFinished, true);
+  });
+
+  test('passport entry reads one wash of the carpet', () {
+    final entry = PassportEntry.fromJson({
+      'order_id': 7,
+      'vendor_id': 1,
+      'status': 'delivered',
+      'created_at': '2026-11-10T22:17:41+03:00',
+      'company_name': 'Kadıköy Temiz Halı',
+      'stains': [{}, {}],
+      'inspections': [
+        {'sqm': 5.8},
+        {'sqm': 6.1},
+      ],
+      'quotes': [
+        {'quote_type': 'final', 'carpet_total_amount': 610.0},
+        {'quote_type': 'estimate', 'carpet_total_amount': 570.0},
+      ],
+    });
+
+    expect(entry.order.id, 7);
+    expect(entry.order.statusText, 'Teslim edildi');
+    expect(entry.stainCount, 2);
+    expect(entry.measuredSqm, 6.1);
+    expect(entry.price, 610);
+  });
+
+  test('carpets without is_active count as active', () {
+    expect(Carpet.fromJson({'id': 1, 'name': 'Salon'}).isActive, true);
+    expect(
+      Carpet.fromJson({'id': 1, 'name': 'Salon', 'is_active': false}).isActive,
+      false,
+    );
+  });
+
+  test('evidence reads photos and damages', () {
+    final evidence = CarpetEvidence.fromJson({
+      'photos': [
+        {
+          'id': 3,
+          'phase': 'after',
+          'caption': null,
+          'content_url': '/api/evidence/photos/3/content',
+        },
+      ],
+      'damages': [
+        {
+          'id': 5,
+          'source': 'facility',
+          'damage_type': 'burn',
+          'severity': null,
+          'position_description': 'sol kenar',
+          'description': 'Küçük yanık',
+        },
+      ],
+      'stains': [],
+      'links': [],
+    });
+
+    expect(evidence.photos.first.phaseText, 'Yıkama sonrası');
+    expect(evidence.damages.first.typeName, 'Yanık');
+    expect(evidence.damages.first.detailText, 'sol kenar  •  Küçük yanık');
+    expect(evidence.damages.first.sourceText, 'Firma tespit etti');
+  });
+
+  test('a damage draft leaves out the empty fields', () {
+    final draft = DamageDraft(
+      type: 'tear',
+      severity: null,
+      position: null,
+      description: 'Kenarı yırtık',
+    );
+
+    expect(draft.toJson(), {
+      'damage_type': 'tear',
+      'description': 'Kenarı yırtık',
+    });
+  });
+
+  test('image type comes from the first bytes', () {
+    Uint8List file(List<int> start) =>
+        Uint8List.fromList([...start, ...List.filled(20, 0)]);
+
+    expect(imageMimeType(file([0xFF, 0xD8])), 'image/jpeg');
+    expect(imageMimeType(file([0x89, 0x50])), 'image/png');
+    expect(imageMimeType(file('RIFF0000WEBP'.codeUnits)), 'image/webp');
+    expect(imageMimeType(file('%PDF'.codeUnits)), null);
+  });
+
+  Map<String, dynamic> policyJson({bool accepted = false, String? decision}) =>
+      {
+        'terms': {'version': 'v1', 'text': 'Koşullar', 'accepted': accepted},
+        'photo_storage': {
+          'version': 'v1',
+          'text': 'Fotoğraf metni',
+          'decision': decision,
+        },
+      };
+
+  test('photos are allowed only after the customer says yes', () {
+    bool allowed(String? decision) =>
+        OrderPolicies.fromJson(policyJson(decision: decision)).photoAllowed;
+
+    expect(allowed(null), false);
+    expect(allowed('withdrawn'), false);
+    expect(allowed('granted'), true);
+  });
+
+  testWidgets('policy card reports what the customer taps', (tester) async {
+    var accepted = false;
+    bool? photo;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PolicyCard(
+            policies: OrderPolicies.fromJson(policyJson()),
+            busy: false,
+            onAcceptTerms: () => accepted = true,
+            onPhotoChanged: (value) => photo = value,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Okudum, kabul ediyorum'));
+    await tester.tap(find.byType(Switch));
+
+    expect(accepted, true);
+    expect(photo, true);
+  });
+
+  test('an order can be cancelled only before pickup', () {
+    Order order(String status) => Order.fromJson({
+      'id': 1,
+      'vendor_id': 1,
+      'status': status,
+      'created_at': '2026-11-10T14:30:00',
+      'items': [],
+    });
+
+    expect(order('pickup_scheduled').isBeforePickup, true);
+    expect(order('picked_up').isBeforePickup, false);
+    expect(order('quality_control').statusText, 'Kalite kontrolde');
+  });
+
+  Order handoffOrder(String status) => Order.fromJson({
+    'id': 1,
+    'vendor_id': 1,
+    'status': status,
+    'created_at': '2026-11-10T14:30:00',
+    'items': [
+      {'id': 8, 'carpet_id': 3, 'declared_name': 'Salon'},
+    ],
+  });
+
+  test('only travelling orders wait for a handoff', () {
+    expect(handoffOrder('out_for_delivery').handoffType, 'delivery');
+    expect(handoffOrder('returning').handoffType, 'return');
+    expect(handoffOrder('delivered').handoffType, null);
+  });
+
+  test('delivery code counts down and stops at zero', () {
+    final qr = DeliveryQr.fromJson({
+      'qr_payload': 'abc',
+      'expires_at': '2026-11-25T10:05:00Z',
+    });
+
+    expect(qr.secondsLeft(DateTime.utc(2026, 11, 25, 10, 4)), 60);
+    expect(qr.secondsLeft(DateTime.utc(2026, 11, 25, 10, 6)), 0);
+  });
+
+  testWidgets('handoff card changes when the courier is done', (tester) async {
+    OrderItem? shown;
+    var confirmed = false;
+    Widget card(bool courierDone) => MaterialApp(
+      home: Scaffold(
+        body: HandoffCard(
+          order: handoffOrder('out_for_delivery'),
+          courierDone: courierDone,
+          busy: false,
+          onShowQr: (item) => shown = item,
+          onConfirm: () => confirmed = true,
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(card(false));
+    expect(find.text('Teslim aldım'), findsNothing);
+    await tester.tap(find.text('Salon'));
+    expect(shown?.id, 8);
+
+    await tester.pumpWidget(card(true));
+    expect(find.text('Salon'), findsNothing);
+    await tester.tap(find.text('Teslim aldım'));
+    expect(confirmed, true);
+  });
+}

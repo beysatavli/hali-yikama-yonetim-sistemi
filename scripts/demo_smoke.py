@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Çalışan yerel demoda kurgusal sipariş, alım ve isteğe bağlı QR teslimini doğrular."""
+import argparse
+from datetime import datetime, timedelta, timezone
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from uuid import uuid4
+
+import demo
+
+BASE = demo.API_URL
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def request(path, token=None, method="GET", body=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(BASE + path, method=method, headers=headers,
+                                 data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with OPENER.open(req, timeout=15) as response:
+            return None if response.status == 204 else json.load(response)
+    except urllib.error.HTTPError as error:
+        detail = json.loads(error.read()).get("detail", str(error.code))
+        raise RuntimeError(f"{method} {path}: {detail}") from error
+
+
+def login(phone):
+    return request("/api/auth/login", method="POST", body={"phone_number": phone, "password": "Demo12345!"})
+
+
+def main(through_delivery=False):
+    if not demo.own_process(demo.process_ids().get("api", 0)):
+        raise RuntimeError("Önce bu kopyanın yerel demo API'sini başlatın.")
+    request("/api/health")
+    customer, owner, courier = [login(phone) for phone in ("5552000001", "5552000002", "5552000003")]
+    ct, ot, dt = [account["access_token"] for account in (customer, owner, courier)]
+    vendor = request("/api/vendors/me", ot)
+    vendor_id = vendor["id"]
+    carpets = request(f'/api/carpets/customer/{customer["user"]["id"]}', ct)
+    slots = request(f"/api/vendor-time-slots/vendor/{vendor_id}?slot_type=pickup", ct)
+    options = request(f"/api/transport-tasks/vendor/{vendor_id}/assignment-options", ot)
+    memberships = request('/api/vendor-staff/me', dt)
+    driver_ids = {member['id'] for member in memberships if member['vendor_id'] == vendor_id}
+    driver = next((staff for staff in options["staff"] if staff["staff_id"] in driver_ids), None)
+    if not carpets or not slots or not driver or not options["vehicles"]:
+        raise RuntimeError("Demo halısı, uygun saat, aktif demo kuryesi ve araç gerekiyor.")
+    address = {"recipient_name": "Demo Müşteri", "recipient_phone": "5552000001", "city_name": "İstanbul",
+               "district_name": "Kadıköy", "neighborhood": "Moda", "address_line": "Demo Sokak No: 1, Daire: 1"}
+    cities = request("/api/locations/cities")
+    city = next(city for city in cities if city["plate_code"] == "34")
+    districts = request(f'/api/locations/cities/{city["id"]}/districts')
+    district = next(district for district in districts if district["name"] == address["district_name"])
+    body = {"vendor_id": vendor_id, "pickup_district_id": district["id"], "delivery_district_id": district["id"],
+            "pickup_address": address, "delivery_address": address, "items": [{"carpet_id": carpets[0]["id"]}],
+            "customer_note": "Demo 0.1 otomatik akış kontrolü — kurgusal kayıt."}
+    preview = request("/api/orders/preview", ct, "POST", body)
+    checkout = request("/api/orders/with-estimate", ct, "POST", {**body, "preview_token": preview["preview_token"]})
+    order = checkout["order"]
+    estimate = checkout["estimate"]
+    if estimate["quote_type"] != "estimate" or estimate["status"] != "sent":
+        raise RuntimeError("Onaylanan ön fiyat siparişle kaydedilmedi.")
+    order_id = order["id"]
+    print(f"Sipariş #{order_id} oluşturuldu. Sonraki adım hata verirse aynı kayıt panelden sürdürülebilir.", flush=True)
+    appointment = request("/api/appointments/", ct, "POST", {
+        "order_id": order_id, "appointment_type": "pickup", "time_slot_id": slots[0]["id"],
+    })
+    request(f'/api/appointments/{appointment["id"]}/status', ot, "PATCH", {"status": "confirmed"})
+    request(f"/api/orders/{order_id}/status?new_status=pickup_scheduled", ot, "PATCH")
+    task = request("/api/transport-tasks/", ot, "POST", {
+        "appointment_id": appointment["id"], "staff_id": driver["staff_id"], "vehicle_id": options["vehicles"][0]["vehicle_id"],
+    })
+    task_id = task["id"]
+    context = request(f"/api/transport-tasks/{task_id}/context", dt)
+    assert context["order_id"] == order_id
+    request(f"/api/transport-tasks/{task_id}/status", dt, "PATCH", {"status": "in_progress"})
+    result = request(f"/api/transport-tasks/{task_id}/complete-pickup", dt, "POST")
+    final = request(f"/api/orders/{order_id}", ct)
+    final_appointment = request(f'/api/appointments/{appointment["id"]}', ct)
+    history = request(f"/api/transport-tasks/{task_id}/history", dt)
+    if result["status"] != "completed" or final["status"] != "picked_up" or final_appointment["status"] != "completed":
+        raise RuntimeError("Görev, randevu ve müşteri sipariş durumu eşleşmedi.")
+    if [row["new_status"] for row in history] != ["assigned", "in_progress", "completed"]:
+        raise RuntimeError("Görev durum geçmişi beklenen üç geçişi içermiyor.")
+    print(f"BAŞARILI: Sipariş #{order_id} → picked_up; görev #{task_id} ve randevu → completed; geçmiş 3 kayıt. Kayıt demoda korundu.")
+    if through_delivery:
+        complete_delivery(order, vendor_id, driver["staff_id"], options["vehicles"][0]["vehicle_id"], customer, ot, dt)
+
+
+def demo_payment(order_id, customer_id):
+    # The payment provider is simulated by calling the internal verified-result service.
+    os.environ.update(demo.environment())
+    sys.path.insert(0, str(demo.ROOT / "backend"))
+
+    from app.database import SessionLocal
+    from app.schemas.payment import ProviderPaymentBinding, VerifiedPaymentResult
+    from app.scripts.seed_demo import require_demo_database
+    from app.services.payment_service import PaymentService
+
+    require_demo_database()
+    with SessionLocal() as session:
+        payment = PaymentService.begin(session, customer_id, order_id, "demo_rehearsal")
+        receipt_id = f"demo_receipt_{payment.id}"
+        binding = ProviderPaymentBinding(provider=payment.provider, attempt_key=payment.idempotency_key,
+                                         provider_payment_id=receipt_id)
+        result = VerifiedPaymentResult(
+            provider=payment.provider, attempt_key=payment.idempotency_key, provider_payment_id=receipt_id,
+            provider_event_id=f"demo_{uuid4().hex}", status="succeeded",
+            amount=payment.amount, currency=payment.currency, paid_at=datetime.now(timezone.utc),
+        )
+    with SessionLocal() as session:
+        PaymentService.bind_provider_payment(session, binding)
+    with SessionLocal() as session:
+        PaymentService.apply_verified_result(session, result)
+
+
+def complete_delivery(order, vendor_id, staff_id, vehicle_id, customer, owner_token, courier_token):
+    customer_token = customer["access_token"]
+    order_id = order["id"]
+    order_path = f"/api/orders/{order_id}"
+    for stage in ("at_facility", "under_inspection"):
+        request(f"{order_path}/status?new_status={stage}", owner_token, "PATCH")
+
+    inspections = []
+    for item in order["items"]:
+        inspections.append(request(f"/api/inspections/order-item/{item['id']}", owner_token, "POST", {
+            "carpet_type_id": item["declared_carpet_type_id"], "length_m": item["declared_length_m"],
+            "width_m": item["declared_width_m"], "has_stains": False, "condition_description": "Demo fiziksel kontrolü",
+        }))
+    quote = request("/api/quotes/", owner_token, "POST", {"order_id": order_id, "quote_type": "final"})
+    quote_path = f"/api/quotes/{quote['id']}"
+    for inspection in inspections:
+        request(quote_path + "/items", owner_token, "POST", {
+            "line_type": "washing", "description": "Demo halı yıkama", "pricing_unit": "per_sqm",
+            "quantity": inspection["sqm"], "unit_price": "140.00", "order_item_id": inspection["order_item_id"],
+            "inspection_id": inspection["id"],
+        })
+    request(quote_path + "/send", owner_token, "PATCH", {})
+    terms = request(order_path + "/policies", customer_token)["terms"]["version"]
+    request(quote_path + "/decision", customer_token, "POST", {"decision": "accepted", "terms_version": terms})
+    assert request(order_path, customer_token)["status"] == "awaiting_payment"
+    demo_payment(order_id, customer["user"]["id"])
+    assert request(order_path + "/payment", customer_token)["status"] == "succeeded"
+
+    for stage in ("washing", "washed", "drying", "quality_control"):
+        request(f"{order_path}/status?new_status={stage}", owner_token, "PATCH")
+    for item in order["items"]:
+        request(f"/api/order-items/{item['id']}/quality-checks", owner_token, "POST", {
+            "overall_result": "passed", "odor_result": "acceptable", "moisture_result": "dry",
+            "physical_condition_result": "unchanged",
+        })
+    for stage in ("packaged", "ready_for_delivery"):
+        request(f"{order_path}/status?new_status={stage}", owner_token, "PATCH")
+
+    start = datetime.now(timezone.utc) + timedelta(days=10)
+    slot = request(f"/api/vendor-time-slots/vendor/{vendor_id}", owner_token, "POST", {
+        "slot_type": "delivery", "starts_at": start.isoformat(),
+        "ends_at": (start + timedelta(hours=2)).isoformat(), "max_appointments": 1,
+    })
+    appointment = request("/api/appointments/", customer_token, "POST", {
+        "order_id": order_id, "appointment_type": "delivery", "time_slot_id": slot["id"],
+    })
+    appointment_path = f"/api/appointments/{appointment['id']}"
+    request(appointment_path + "/status", owner_token, "PATCH", {"status": "confirmed"})
+    task = request("/api/transport-tasks/", owner_token, "POST", {
+        "appointment_id": appointment["id"], "staff_id": staff_id, "vehicle_id": vehicle_id,
+    })
+    task_path = f"/api/transport-tasks/{task['id']}"
+    request(task_path + "/status", courier_token, "PATCH", {"status": "in_progress"})
+    for item in order["items"]:
+        code = request(f"/api/order-items/{item['id']}/delivery-qr", customer_token, "POST")
+        request(task_path + "/delivery-confirmations", courier_token, "POST", {"qr_payload": code["qr_payload"]})
+    request(task_path + "/status", courier_token, "PATCH", {"status": "completed"})
+    assert request(appointment_path, customer_token)["status"] == "completed"
+    assert request(order_path + "/receipt", customer_token, "PUT")["status"] == "delivered"
+    request(order_path + "/review", customer_token, "POST", {"rating": 5, "review_text": "Demo teslimat tamamlandı."})
+
+    admin_token = login("5552000099")["access_token"]
+    detail = request(f"/api/admin/orders/{order_id}", admin_token)
+    assert detail["status"] == "delivered"
+    print(f"BAŞARILI: Sipariş #{order_id} → delivered; kalite kontrol, QR teslimi ve müşteri onayı doğrulandı.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--through-delivery", action="store_true", help="Test ödemesi ve QR teslimiyle akışı tamamla")
+    args = parser.parse_args()
+    try:
+        main(args.through_delivery)
+    except (RuntimeError, OSError, AssertionError, KeyError, StopIteration) as error:
+        print(f"Demo kontrolü tamamlanamadı: {error}", file=sys.stderr)
+        sys.exit(1)

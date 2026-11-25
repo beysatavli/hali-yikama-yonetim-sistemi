@@ -17,7 +17,6 @@ from app.models.order import Order
 from app.models.order_item_extra_service import OrderItemExtraService
 from app.models.quote import Quote
 from app.models.quote_item import QuoteItem
-from app.models.role import Role
 from app.models.stain_type import StainType
 from app.models.user import User
 from app.models.vendor import Vendor
@@ -35,8 +34,6 @@ def checkout(discovery, pg_sessions):
     data = dict(discovery)
     with pg_sessions() as session:
         customer_id = session.get(Order, session.get(Appointment, data["appointments"][0]).order_id).customer_id
-        customer = session.get(User, customer_id)
-        customer.roles.append(session.scalar(select(Role).where(Role.code == "customer")))
         carpet = Carpet(customer_id=customer_id, name="Salon", carpet_type_id=data["type"],
                         length_m=Decimal("2"), width_m=Decimal("3"))
         session.add(carpet)

@@ -26,7 +26,8 @@ ACCOUNTS = (
 def require_demo_database():
     url = make_url(DATABASE_URL)
     if (os.getenv("DEMO_MODE") != "1" or url.database != "hali_yikama_demo"
-            or url.host not in {"127.0.0.1", "localhost"} or url.port != 55440 or url.query
+            or url.host not in {"127.0.0.1", "localhost"} or str(url.port) != os.getenv("DEMO_DB_PORT", "55440")
+            or url.query
             or not url.drivername.startswith("postgresql")):
         raise RuntimeError("Demo verileri yalnızca DEMO_MODE=1 ve yerel hali_yikama_demo veritabanında kurulabilir.")
 
