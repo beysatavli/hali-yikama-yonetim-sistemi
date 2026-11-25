@@ -108,9 +108,30 @@ Sipariş sahibi `POST /api/orders/{order_id}/campaign-preview` isteğinde
 `campaign_code` veya kodsuz kampanya için `campaign_id` gönderir. Sunucu
 kayıtlı teklif tutarını, asgari koşulu, indirim üst sınırını ve SQL 67 kullanım
 limitini kontrol eder. Yanıt kuruş hassasiyetinde bilgilendirme amaçlı bir
-`projected_total_amount` verir. Mevcut kullanım kaydı
+`projected_total_amount` verir. Müşteri güncel kesin teklifi kabul ederken
+`POST /api/quotes/{quote_id}/decision` gövdesinde aynı kampanyayı ve onayladığı
+net tutarı gönderir.
+
+```json
+{
+  "decision": "accepted",
+  "campaign": {"campaign_code": "YAZ-10", "expected_total_amount": "417.30"}
+}
+```
+
+Kodsuz kampanya için `campaign_code` alanı yerine `campaign_id` kullanılır.
+Sunucu indirimi yeniden hesaplar. Kampanya kullanımı ile kesin teklif kararı
+aynı işlemde kaydedilir. Kabul edilmiş kararın `total_amount` değeri net
+tutardır. Yanıtta ayrıca `base_amount`, `campaign_discount_amount` ve
+`campaign_id` alanları bulunur. Ödeme denemeleri bu sabit net tutarı kullanır.
+Başarısız ödeme sonrası kampanya ayrılmış kalır ve doğrulanmış başarılı
+ödemede `applied` durumuna geçer. Mevcut kullanım kaydı
 `GET /api/orders/{order_id}/campaign-redemption` ile okunur.
-Kampanyanın kesin teklif ve ödeme tutarına uygulanması ortak entegrasyon adımıdır.
+
+Bu akışta ödeme için pozitif bir net tutar gerekir.
+Yeni kurulum ve yükseltmede SQL 01–68 ile uygulama SQL'lerinden
+`backend/sql/campaign_quote_amount.sql` uygulanır. Demo başlatıcısı
+adımı kurulum günlüğü üzerinden sırasıyla çalıştırır.
 
 ## Firma evrakları
 

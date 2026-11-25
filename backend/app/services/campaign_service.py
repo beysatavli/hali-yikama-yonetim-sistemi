@@ -12,7 +12,7 @@ from app.models.order import Order
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
-from app.schemas.campaign import CampaignPreviewRead, CampaignPreviewRequest, CampaignWrite
+from app.schemas.campaign import CampaignAcceptance, CampaignPreviewRead, CampaignPreviewRequest, CampaignWrite
 from app.services.admin_audit_service import record_admin_action
 from app.services.order_policy_service import customer_order
 from app.services.vendor_discovery_service import MAX_MONEY
@@ -168,12 +168,20 @@ def _quote_amount(session: Session, order: Order) -> tuple[Quote, Decimal]:
 def preview_campaign(session: Session, order_id: int, customer_id: int,
                      choice: CampaignPreviewRequest) -> CampaignPreviewRead:
     order = customer_order(session, order_id, customer_id)
-    require_approved_vendor(session, order.vendor_id)
-    statement = _visible_campaigns(order.vendor_id).where(Campaign.campaign_type == "discount")
+    return _preview(session, order, choice)
+
+
+def _campaign_selector(choice: CampaignPreviewRequest):
     if choice.campaign_id is not None:
-        statement = statement.where(Campaign.id == choice.campaign_id, Campaign.campaign_code.is_(None))
-    else:
-        statement = statement.where(Campaign.campaign_code == choice.campaign_code)
+        return Campaign.id == choice.campaign_id, Campaign.campaign_code.is_(None)
+    return (Campaign.campaign_code == choice.campaign_code,)
+
+
+def _preview(session: Session, order: Order, choice: CampaignPreviewRequest, *, lock: bool = False) -> CampaignPreviewRead:
+    require_approved_vendor(session, order.vendor_id)
+    statement = _visible_campaigns(order.vendor_id).where(Campaign.campaign_type == "discount", *_campaign_selector(choice))
+    if lock:
+        statement = statement.with_for_update()
     campaign = session.scalar(statement)
     if campaign is None:
         raise LookupError("Kullanılabilir indirim kampanyası bulunamadı.")
@@ -201,6 +209,34 @@ def preview_campaign(session: Session, order_id: int, customer_id: int,
         order_id=order.id, campaign_id=campaign.id, quote_id=quote.id, quote_type=quote.quote_type, currency=quote.currency,
         base_amount=base, discount_amount=discount, projected_total_amount=base - discount,
     )
+
+
+def reserve_quote_campaign(session: Session, order: Order, quote_id: int, choice: CampaignAcceptance) -> CampaignRedemption:
+    preview = _preview(session, order, choice, lock=True)
+    if preview.quote_id != quote_id or preview.quote_type != "final":
+        raise ValueError("Kampanya güncel kesin teklif için uygulanabilir.")
+    if preview.base_amount > MAX_MONEY:
+        raise ValueError("Kampanya için teklif tutarı desteklenen para sınırını aşıyor.")
+    if preview.projected_total_amount <= 0:
+        raise ValueError("Kampanya sonrası ödenecek tutar sıfırdan büyük olmalıdır.")
+    if preview.projected_total_amount != choice.expected_total_amount:
+        raise ValueError("İndirimli tutar değişti; kampanyayı yeniden önizleyin.")
+    redemption = CampaignRedemption(
+        campaign_id=preview.campaign_id, order_id=order.id, customer_id=order.customer_id,
+        eligible_amount=preview.base_amount, discount_amount=preview.discount_amount,
+    )
+    session.add(redemption)
+    session.flush()
+    return redemption
+
+
+def matches_accepted_campaign(session: Session, decision: QuoteDecision, choice: CampaignAcceptance) -> bool:
+    if decision.campaign_redemption_id is None or decision.total_amount != choice.expected_total_amount:
+        return False
+    return session.scalar(
+        select(Campaign.id).join(CampaignRedemption, CampaignRedemption.campaign_id == Campaign.id)
+        .where(CampaignRedemption.id == decision.campaign_redemption_id, *_campaign_selector(choice))
+    ) is not None
 
 
 def get_redemption(session: Session, order_id: int, customer_id: int) -> CampaignRedemption | None:

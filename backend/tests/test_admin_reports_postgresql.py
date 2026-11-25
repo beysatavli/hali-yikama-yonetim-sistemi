@@ -1,8 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-import pytest
-
 from app.models.order import Order
 from app.models.user import User
 from app.routes import admin_reports
@@ -26,7 +24,6 @@ def freeze_report_clock(monkeypatch, value: datetime):
     monkeypatch.setattr(admin_reports, "datetime", FrozenDatetime)
 
 
-@pytest.mark.parametrize("pg_sessions", [53], indirect=True)
 def test_admin_reports_use_istanbul_period_and_capture_date(admin, facility, pg_client, pg_sessions, monkeypatch):
     admin_id, token = admin
     freeze_report_clock(monkeypatch, datetime(2026, 11, 2, 10, tzinfo=timezone.utc))
@@ -41,16 +38,21 @@ def test_admin_reports_use_istanbul_period_and_capture_date(admin, facility, pg_
     apply(pg_sessions, verified)
 
     with pg_sessions() as session:
-        session.get(Order, facility["order"]).created_at = datetime(2026, 10, 30, tzinfo=timezone.utc)
+        paid_order = session.get(Order, facility["order"])
+        paid_order.created_at = start - timedelta(seconds=1)
+        paid_order.status = "delivered"
         session.get(Order, facility["orders"][1]).created_at = datetime(2025, 12, 30, tzinfo=timezone.utc)
         for created_at, status in (
-            (start - timedelta(seconds=1), "delivered"),
-            (start, "delivered"),
+            (datetime(2026, 10, 30, tzinfo=timezone.utc), "pending"),
+            (start, "pending"),
             (end - timedelta(seconds=1), "returned"),
             (end, "pending"),
         ):
-            session.add(Order(customer_id=facility["customer"], vendor_id=facility["vendor"],
-                              created_at=created_at, status=status))
+            order = Order(customer_id=facility["customer"], vendor_id=facility["vendor"], created_at=created_at)
+            session.add(order)
+            if status != "pending":
+                session.flush()
+                order.status = status
         session.commit()
 
     assert pg_client.get(PATH).status_code == 401
@@ -62,22 +64,22 @@ def test_admin_reports_use_istanbul_period_and_capture_date(admin, facility, pg_
     assert (weekly["start_date"], weekly["end_date_exclusive"], weekly["timezone"]) == (
         "2026-11-02", "2026-11-09", "Europe/Istanbul",
     )
-    assert weekly["order_count"] == 2 and weekly["delivered_order_count"] == 1
+    assert weekly["order_count"] == 2 and weekly["delivered_order_count"] == 0
     assert Decimal(weekly["verified_gross_collected"]) == Decimal("447.30")
     assert [bucket["order_count"] for bucket in weekly["buckets"]] == [1, 0, 0, 0, 0, 0, 1]
     assert weekly["vendors"] == [{
         "vendor_id": facility["vendor"], "vendor_name": "SQL Test Firması", "order_count": 2,
-        "delivered_order_count": 1,
+        "delivered_order_count": 0,
     }]
 
     monthly = checked(pg_client.get(PATH, headers=token))
     assert monthly["period"] == "monthly"
     assert (monthly["start_date"], monthly["end_date_exclusive"]) == ("2026-11-01", "2026-12-01")
-    assert monthly["order_count"] == 4 and monthly["delivered_order_count"] == 2
+    assert monthly["order_count"] == 4 and monthly["delivered_order_count"] == 1
     assert [bucket["order_count"] for bucket in monthly["buckets"]] == [2, 2, 0, 0, 0]
     assert Decimal(monthly["verified_gross_collected"]) == Decimal("447.30")
     yearly = checked(pg_client.get(PATH, headers=token, params={"period": "yearly"}))
-    assert yearly["order_count"] == 5 and yearly["delivered_order_count"] == 2
+    assert yearly["order_count"] == 5 and yearly["delivered_order_count"] == 1
     assert len(yearly["buckets"]) == 12
     assert [bucket["order_count"] for bucket in yearly["buckets"][9:11]] == [1, 4]
 

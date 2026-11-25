@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.enums.order_status import OrderStatus
+from app.models.campaign import CampaignRedemption
 from app.models.order import Order
 from app.models.payment import Payment, PaymentEvent
 from app.models.quote import Quote
@@ -164,6 +165,16 @@ class PaymentService:
                     payment.paid_at = result.paid_at
                     payment.verified_at = datetime.now(timezone.utc)
                     session.flush()
+                    redemption = session.scalar(
+                        select(CampaignRedemption)
+                        .join(QuoteDecision, QuoteDecision.campaign_redemption_id == CampaignRedemption.id)
+                        .where(QuoteDecision.id == payment.quote_decision_id)
+                        .with_for_update(of=CampaignRedemption)
+                    )
+                    if redemption is not None:
+                        if redemption.status != "reserved":
+                            raise ValueError("Kampanya kullanımı ödeme için ayrılmış olmalıdır.")
+                        redemption.status = "applied"
                     order.status = OrderStatus.PAID.value
                 elif result.status == "failed":
                     payment.failure_reason = "Sağlayıcı ödemeyi başarısız olarak doğruladı."

@@ -16,6 +16,7 @@ SQL_ROOT = Path(os.getenv("BACKEND_SQL_DIR", BACKEND_ROOT.parent / "database"))
 APP_SQL_ROOT = BACKEND_ROOT / "sql"
 MINIMUM_UPSTREAM_SQL_STEPS = 68
 NOTIFICATIONS_SQL = APP_SQL_ROOT / "order_customer_notifications.sql"
+CAMPAIGN_QUOTE_SQL = APP_SQL_ROOT / "campaign_quote_amount.sql"
 
 
 def schema_files():
@@ -27,7 +28,7 @@ def schema_files():
             f"Gamze'nin en az SQL 01–{MINIMUM_UPSTREAM_SQL_STEPS} içeren sıralı dizinini BACKEND_SQL_DIR ile belirtin. "
             "Kurulum adımları backend/README.md dosyasındadır."
         )
-    return [*files, NOTIFICATIONS_SQL]
+    return [*files, NOTIFICATIONS_SQL, CAMPAIGN_QUOTE_SQL]
 
 
 def bootstrap():

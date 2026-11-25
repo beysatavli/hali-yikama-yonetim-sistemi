@@ -14,7 +14,10 @@ from app.services.transport_task_service import TransportTaskService
 from test_transport_postgresql import pg_logistics, pg_sessions, task_data  # noqa: F401
 
 
-@pytest.mark.parametrize(("pg_sessions", "old_step"), [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67)], indirect=["pg_sessions"])
+@pytest.mark.parametrize(
+    ("pg_sessions", "old_step"), [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67), (68, 68)],
+    indirect=["pg_sessions"],
+)
 def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, pg_logistics, monkeypatch, old_step):
     data = pg_logistics
     schema_files = bootstrap_demo.schema_files()
@@ -23,12 +26,13 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
     numbered_notification_file = 60 <= old_step <= 61
     if old_step >= 60:
         # SQL 60 ve 61 kurulumları bildirim dosyasını numaralı adla kaydetti.
-        notification_sql = schema_files[-1].read_bytes()
+        notification_path = bootstrap_demo.NOTIFICATIONS_SQL
+        notification_sql = notification_path.read_bytes()
         engine = pg_sessions.kw["bind"]
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
             connection.exec_driver_sql(notification_sql.decode("utf-8"))
         notification_name = (
-            f"{old_step + 1}_order_customer_notifications.sql" if numbered_notification_file else schema_files[-1].name
+            f"{old_step + 1}_order_customer_notifications.sql" if numbered_notification_file else notification_path.name
         )
         old_hashes[notification_name] = hashlib.sha256(notification_sql).hexdigest()
     with pg_sessions() as session:
@@ -56,6 +60,10 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
         assert session.scalar(text("SELECT to_regclass('public.quality_control_records')")) == "quality_control_records"
         assert session.scalar(text("SELECT to_regclass('public.delivery_confirmations')")) == "delivery_confirmations"
         assert session.scalar(text("SELECT to_regclass('public.notification_templates')")) == "notification_templates"
+        assert session.scalar(text(
+            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'quote_decisions'"
+            " AND column_name = 'campaign_redemption_id'"
+        )) == 1
         assert session.scalar(text(
             "SELECT count(*) FROM pg_trigger WHERE tgname = 'orders_notify_customer'"
         )) == 1
