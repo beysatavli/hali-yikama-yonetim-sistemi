@@ -199,3 +199,40 @@ def test_road_preview_uses_driving_times_and_does_not_invent_missing_routes(pg_l
     assert [stop["appointment_id"] for stop in plan["stops"]] == [second]
     assert plan["stops"][0]["travel_minutes"] == 4 and plan["stops"][0]["traffic_applied"] is None
     assert plan["unplanned"] == [{"appointment_id": first, "reason": "road_route_unavailable"}]
+
+
+def test_traffic_preview_preserves_provider_fallback_and_reference(pg_logistics, pg_sessions, pg_client, monkeypatch):
+    owner = headers(pg_logistics["owner"], "vendor_owner")
+    first, second = pg_logistics["appointments"]
+    with pg_sessions.begin() as db:
+        a, b = db.get(Appointment, first), db.get(Appointment, second)
+        starts_at = db.get(VendorTimeSlot, a.time_slot_id).starts_at
+        near, far = db.get(OrderAddress, a.address_id), db.get(OrderAddress, b.address_id)
+        near.latitude, near.longitude = 41, 29.01
+        far.latitude, far.longitude = 41, 29.02
+    body = {"appointment_ids": [first, second], "starts_at": starts_at.isoformat(),
+            "origin": {"latitude": 41, "longitude": 29}, "travel_mode": "traffic"}
+    path = f"/api/vendors/{pg_logistics['vendor']}/route-plan"
+    monkeypatch.delenv("ROUTING_GOOGLE_API_KEY", raising=False)
+    assert pg_client.post(path, headers=owner, json=body).status_code == 503
+    monkeypatch.setenv("ROUTING_GOOGLE_API_KEY", "provider-test-only")
+
+    def handler(request):
+        assert request.url.host == "routes.googleapis.com"
+        return httpx.Response(200, json=[
+            {"originIndex": i, "destinationIndex": j, "condition": "ROUTE_EXISTS",
+             "distanceMeters": 1000, "duration": f"{(j + 1) * 60}s",
+             **({"fallbackInfo": {"reason": "SERVER_ERROR"}} if j == 2 else {})}
+            for i in range(3) for j in range(3)
+        ])
+
+    client = httpx.Client
+    monkeypatch.setattr(road_matrix_service.httpx, "Client",
+                        lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs))
+    plan = checked(pg_client.post(path, headers=owner, json=body))
+    assert plan["method"] == "earliest_completion_traffic"
+    assert datetime.fromisoformat(plan["traffic_reference_at"]) == starts_at
+    assert plan["unplanned"] == []
+    assert [(stop["appointment_id"], stop["traffic_applied"], stop["travel_minutes"]) for stop in plan["stops"]] == [
+        (first, True, 2), (second, False, 3),
+    ]

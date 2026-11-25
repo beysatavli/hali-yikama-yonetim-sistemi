@@ -13,6 +13,13 @@ from app.services.photo_storage import MAX_PHOTO_BYTES, PhotoUploadError
 
 
 FindingKind = Literal["stain", "damage"]
+LABEL_GROUPS = {
+    None: "unusable",
+    (): "clean",
+    ("stain",): "stain",
+    ("damage",): "damage",
+    ("damage", "stain"): "stain_and_damage",
+}
 
 
 class Sample(BaseModel):
@@ -42,6 +49,31 @@ def sample_paths(path: Path, manifest: Manifest) -> list[Path]:
     return paths
 
 
+def prepare_sample(path: Path) -> bytes:
+    try:
+        with path.open("rb") as file:
+            content = file.read(MAX_PHOTO_BYTES + 1)
+        if len(content) > MAX_PHOTO_BYTES:
+            raise PhotoUploadError("Görsel 10 MiB sınırını aşıyor.")
+        return analysis_photo(content)
+    except (OSError, SyntaxError, Image.DecompressionBombError) as error:
+        raise PhotoUploadError("Fotoğraf okunamıyor veya bozuk.") from error
+
+
+def check_samples(manifest: Manifest, paths: list[Path]) -> dict:
+    counts = dict.fromkeys(LABEL_GROUPS.values(), 0)
+    invalid = []
+    for sample, path in zip(manifest.samples, paths, strict=True):
+        try:
+            prepare_sample(path)
+        except PhotoUploadError as error:
+            invalid.append({"file": sample.file, "error": str(error)})
+            continue
+        labels = None if sample.expected is None else tuple(sorted(sample.expected))
+        counts[LABEL_GROUPS[labels]] += 1
+    return {"samples": len(paths), "valid": len(paths) - len(invalid), "label_counts": counts, "invalid": invalid}
+
+
 def evaluate(analyzer: PhotoAnalyzer, manifest: Manifest, paths: list[Path]) -> dict:
     cases = []
     matched = failed = 0
@@ -51,12 +83,8 @@ def evaluate(analyzer: PhotoAnalyzer, manifest: Manifest, paths: list[Path]) -> 
         case = {"file": sample.file, "expected": None if expected is None else sorted(expected)}
         cases.append(case)
         try:
-            with path.open("rb") as file:
-                content = file.read(MAX_PHOTO_BYTES + 1)
-            if len(content) > MAX_PHOTO_BYTES:
-                raise PhotoUploadError("Görsel 10 MiB sınırını aşıyor.")
-            result = analyzer.analyze(analysis_photo(content))
-        except (AnalysisFailed, OSError, PhotoUploadError, Image.DecompressionBombError):
+            result = analyzer.analyze(prepare_sample(path))
+        except (AnalysisFailed, PhotoUploadError):
             case["error"] = "analysis_failed"
             failed += 1
             continue
@@ -87,17 +115,21 @@ def evaluate(analyzer: PhotoAnalyzer, manifest: Manifest, paths: list[Path]) -> 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--check-only", action="store_true", help="Örnek dosyalarını sağlayıcıya göndermeden kontrol et.")
+    parser.add_argument("--env-file", type=Path, default=Path(__file__).resolve().parents[2] / ".env")
     args = parser.parse_args()
-    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
     try:
         manifest = Manifest.model_validate_json(args.manifest.read_bytes())
         paths = sample_paths(args.manifest, manifest)
-        analyzer = configured_analyzer()
+        if args.check_only:
+            report = check_samples(manifest, paths)
+        else:
+            load_dotenv(args.env_file)
+            report = evaluate(configured_analyzer(), manifest, paths)
     except (OSError, ValidationError, ValueError, AnalysisUnavailable) as error:
         parser.error(str(error))
-    report = evaluate(analyzer, manifest, paths)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if report["failed"]:
+    if report.get("invalid") or report.get("failed"):
         raise SystemExit(1)
 
 

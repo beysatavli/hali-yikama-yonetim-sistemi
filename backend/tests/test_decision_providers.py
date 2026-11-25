@@ -8,6 +8,7 @@ from PIL import Image
 
 from app.schemas.carpet_analysis import FindingResult
 from app.schemas.route_plan import Coordinates
+from app.scripts import check_traffic_routing, evaluate_carpet_analysis
 from app.scripts.evaluate_carpet_analysis import Manifest, evaluate, sample_paths
 from app.services import carpet_analysis_provider
 from app.services.road_matrix_service import RoutingError, google_matrix, osrm_matrix
@@ -142,3 +143,61 @@ def test_evaluation_distinguishes_clean_unusable_and_provider_errors(tmp_path):
     assert report["cases"][1]["predicted"] is None
     assert report["findings"]["stain"]["precision"] == 1
     assert report["findings"]["damage"]["recall"] == 0
+
+
+def test_manifest_check_counts_valid_labels_without_provider(tmp_path, monkeypatch, capsys):
+    manifest = tmp_path / "samples.json"
+    manifest.write_text(json.dumps({"samples": [
+        {"file": "clean.png", "expected": []},
+        {"file": "blur.png", "expected": None},
+        {"file": "both.png", "expected": ["stain", "damage"]},
+        {"file": "broken.png", "expected": ["damage"]},
+    ]}))
+    for name in ("clean.png", "blur.png", "both.png"):
+        Image.new("RGB", (8, 8)).save(tmp_path / name)
+    (tmp_path / "broken.png").write_text("not an image")
+
+    def provider_must_not_run():
+        pytest.fail("Yerel kontrol sağlayıcıyı çağırmamalı.")
+
+    monkeypatch.setattr(evaluate_carpet_analysis, "configured_analyzer", provider_must_not_run)
+    monkeypatch.setattr("sys.argv", ["evaluate_carpet_analysis", str(manifest), "--check-only"])
+    with pytest.raises(SystemExit) as error:
+        evaluate_carpet_analysis.main()
+    assert error.value.code == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["samples"] == 4 and report["valid"] == 3
+    assert report["label_counts"] == {"clean": 1, "unusable": 1, "stain_and_damage": 1, "stain": 0, "damage": 0}
+    assert [item["file"] for item in report["invalid"]] == ["broken.png"]
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_traffic_check_requires_traffic_in_both_directions(tmp_path, monkeypatch, capsys, fallback):
+    monkeypatch.setenv("ROUTING_GOOGLE_API_KEY", "provider-test-only")
+    monkeypatch.setattr("sys.argv", ["check_traffic_routing", "--env-file", str(tmp_path / ".env")])
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["routingPreference"] == "TRAFFIC_AWARE"
+        assert datetime.fromisoformat(body["departureTime"]) > datetime.now(timezone.utc)
+        assert len(body["origins"]) == len(body["destinations"]) == 2
+        entries = [
+            {"originIndex": origin, "destinationIndex": destination, "condition": "ROUTE_EXISTS",
+             "distanceMeters": 1300, "duration": "210s"}
+            for origin in range(2) for destination in range(2)
+        ]
+        if fallback:
+            entries[2]["fallbackInfo"] = {"reason": "SERVER_ERROR"}
+        return httpx.Response(200, json=entries)
+
+    client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs))
+    if fallback:
+        with pytest.raises(SystemExit) as error:
+            check_traffic_routing.main()
+        assert error.value.code == 1
+    else:
+        check_traffic_routing.main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["confirmed"] is not fallback
+    assert [leg["traffic_applied"] for leg in report["legs"]] == [True, not fallback]

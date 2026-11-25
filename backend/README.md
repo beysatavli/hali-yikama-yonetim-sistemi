@@ -311,15 +311,25 @@ Analiz, fotoğraf için geçerli müşteri izniyle başlatılır.
 [Görsel girdi](https://developers.openai.com/api/docs/guides/images-vision?api-mode=responses)
 [Yapılandırılmış çıktı](https://developers.openai.com/api/docs/guides/structured-outputs)
 
-Paylaşımına izin verilen etiketli örneklerle ölçüm yapmak için backend
-dizininde `python -m app.scripts.evaluate_carpet_analysis /path/to/samples.json`
-çalıştırılabilir. Örnek dosyalar manifestle aynı dizinde veya onun altında
-tutulur. `expected` alanı `["stain"]`, `["damage"]`, iki bulgu birlikte,
-temiz halı için `[]` veya değerlendirilemeyen fotoğraf için `null` alır.
+Paylaşımına izin verilen etiketli fotoğrafları manifestle aynı dizinde veya
+onun altında tutun. `expected` alanı `["stain"]`, `["damage"]`, iki bulgu
+birlikte, temiz halı için `[]` veya değerlendirilemeyen fotoğraf için `null` alır.
 
 ```json
 {"samples":[{"file":"stain.jpg","expected":["stain"]},{"file":"clean.jpg","expected":[]}]}
 ```
+
+Backend dizininden önce yerel kontrolü, sağlayıcı ayarları hazır olduğunda
+model ölçümünü çalıştırın.
+
+```bash
+python -m app.scripts.evaluate_carpet_analysis --check-only /path/to/samples.json
+python -m app.scripts.evaluate_carpet_analysis /path/to/samples.json
+```
+
+Yerel kontrol fotoğrafların biçim ve boyutunu doğrular, etiket dağılımını
+gösterir ve ağ isteği yapmaz. Model ölçümü backend `.env` dosyasını okur.
+Başka bir ayar dosyası için `--env-file` kullanılabilir.
 
 Rapor örnek bazında tam eşleşme, hatalı analiz sayısı ve bulgu türüne göre
 precision ve recall verir. Başarısız istekler ayrı sayılır ve bulgu
@@ -354,6 +364,19 @@ durağı seçer. Konumu eksik, erişilemeyen ve zaman penceresine sığmayan dur
 ayrı gerekçelerle listelenir. Sağlayıcı yapılandırılmadığında ilgili mod 503
 döndürür. [OSRM Table](https://project-osrm.org/docs/v26.6.1/http)
 [Google Routes Matrix](https://developers.google.com/maps/documentation/routes/compute_route_matrix)
+
+`ROUTING_GOOGLE_API_KEY` test anahtarı backend `.env` dosyasına eklendikten
+sonra trafik sağlayıcısını backend dizininden kontrol edin.
+
+```bash
+python -m app.scripts.check_traffic_routing
+```
+
+Komut İstanbul'daki iki örnek koordinatla dört matris elemanı ister.
+İki yönde de geçerli mesafe ve süre ile `traffic_applied=true` geldiğinde
+`confirmed=true` döner. Sağlayıcının alternatif hesaplamasını veya eksik
+bir yönü ayrıca gösterir ve çıkış kodu 1 olur. `--env-file` ile farklı bir
+yerel ayar dosyası seçilebilir.
 
 ## Firma abonelikleri
 
