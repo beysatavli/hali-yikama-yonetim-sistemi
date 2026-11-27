@@ -30,6 +30,7 @@ import 'package:frontend/screens/password_screen.dart';
 import 'package:frontend/models/price.dart';
 import 'package:frontend/models/vendor_search.dart';
 import 'package:frontend/models/address.dart';
+import 'package:frontend/widgets/quote_card.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -644,5 +645,70 @@ void main() {
       'neighborhood': 'Moda',
       'address_line': 'Bahariye Cd. 5',
     });
+  });
+
+  test('stains and damages can be counted by their linked photos', () {
+    final evidence = CarpetEvidence.fromJson({
+      'photos': [],
+      'stains': [
+        {
+          'id': 4,
+          'custom_type_name': null,
+          'stain_type_name': 'Kahve',
+          'source': 'customer',
+        },
+      ],
+      'damages': [
+        {
+          'id': 4,
+          'source': 'facility',
+          'damage_type': 'tear',
+          'severity': null,
+          'position_description': null,
+          'description': 'Kenar yırtık',
+        },
+      ],
+      'links': [
+        {'photo_id': 1, 'stain_id': 4, 'damage_id': null},
+        {'photo_id': 2, 'stain_id': 4, 'damage_id': null},
+      ],
+    });
+
+    final stain = evidence.observations.first;
+    final damage = evidence.observations.last;
+    expect(stain.label, 'Kahve');
+    expect(evidence.photoCount(stain), 2);
+    expect(damage.label, 'Yırtık');
+    expect(evidence.photoCount(damage), 0);
+  });
+
+  testWidgets('estimate card shows no decision buttons', (tester) async {
+    final quote = Quote.fromJson({
+      'id': 1,
+      'quote_type': 'estimate',
+      'status': 'sent',
+      'note': null,
+      'items': [],
+      'total_amount': 840,
+      'decision': null,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: QuoteCard(
+            quote: quote,
+            title: 'Ön Fiyat',
+            canDecide: false,
+            busy: false,
+            onAccept: () {},
+            onReject: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Ön Fiyat'), findsOneWidget);
+    expect(find.text('840 TL'), findsOneWidget);
+    expect(find.text('Onayla'), findsNothing);
   });
 }

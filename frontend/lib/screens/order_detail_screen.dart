@@ -14,6 +14,7 @@ import '../widgets/quote_card.dart';
 import 'carpet_evidence_screen.dart';
 import 'complaint_form_screen.dart';
 import 'delivery_qr_screen.dart';
+import 'quote_evidence_screen.dart';
 import 'review_form_screen.dart';
 import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
@@ -92,6 +93,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Quote? get _quote {
     for (final quote in _quotes) {
       if (quote.isSentFinal) return quote;
+    }
+    return null;
+  }
+
+  Quote? get _estimateQuote {
+    for (final quote in _quotes) {
+      if (quote.quoteType == 'estimate') return quote;
     }
     return null;
   }
@@ -380,6 +388,24 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 busy: _busy,
                 onAccept: () => _acceptQuote(_quote!),
                 onReject: () => _rejectQuote(_quote!),
+                onShowEvidence: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => QuoteEvidenceScreen(
+                      quoteId: _quote!.id,
+                      items: _order.items,
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (_estimateQuote != null) ...[
+              const SizedBox(height: 16),
+              QuoteCard(
+                quote: _estimateQuote!,
+                title: 'Ön Fiyat',
+                canDecide: false,
+                busy: _busy,
+                onAccept: () {},
+                onReject: () {},
               ),
             ],
             if (!_loading && _order.handoffType != null) ...[

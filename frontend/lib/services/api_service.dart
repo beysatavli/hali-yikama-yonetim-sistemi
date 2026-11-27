@@ -870,4 +870,33 @@ class ApiService {
     );
     if (response.statusCode != 204) throw ApiException('Adres silinemedi.');
   }
+
+  Future<void> linkPhoto(int photoId, Observation observation) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/evidence/photos/$photoId/links'),
+      headers: _authHeaders,
+      body: jsonEncode({
+        observation.isStain ? 'stain_id' : 'damage_id': observation.id,
+      }),
+    );
+    if (response.statusCode != 201) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Fotoğraf bağlanamadı.');
+    }
+  }
+
+  Future<Map<int, CarpetEvidence>> getQuoteEvidence(int quoteId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/evidence/quote/$quoteId'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Kanıtlar yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return {
+      for (final item in data['items'] as List)
+        item['order_item_id'] as int: CarpetEvidence.fromJson(item),
+    };
+  }
 }
