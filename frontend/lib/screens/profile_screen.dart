@@ -4,6 +4,7 @@ import '../models/order.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import 'address_list_screen.dart';
 import 'login_screen.dart';
 import 'order_detail_screen.dart';
 import 'password_screen.dart';
@@ -62,6 +63,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ).push(MaterialPageRoute(builder: (_) => OrderDetailScreen(order: order)));
     if (!mounted) return;
     setState(() => _summary = _loadSummary());
+  }
+
+  Future<void> _openAddresses() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const AddressListScreen()));
   }
 
   Future<void> _editProfile() async {
@@ -187,6 +193,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _buildInfoRow(Icons.phone_outlined, 'Telefon', user.phoneNumber),
               const Divider(height: 1, indent: 72, endIndent: 16),
               _buildInfoRow(Icons.mail_outline, 'E-posta', user.email ?? '-'),
+              const Divider(height: 1, indent: 72, endIndent: 16),
+              _buildActionRow(
+                Icons.location_on_outlined,
+                'Adreslerim',
+                _openAddresses,
+              ),
               const Divider(height: 1, indent: 72, endIndent: 16),
               _buildActionRow(
                 Icons.edit_outlined,

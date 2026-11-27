@@ -3,17 +3,18 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
+import '../models/address.dart';
 import '../models/appointment.dart';
 import '../models/carpet.dart';
 import '../models/estimate.dart';
 import '../models/extra_service.dart';
-import '../models/place.dart';
 import '../models/quote.dart' show formatPrice;
 import '../models/stain.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
 import '../widgets/estimate_card.dart';
 import '../widgets/slot_picker.dart';
+import 'address_form_screen.dart';
 import 'stain_form_screen.dart';
 
 class OrderFormScreen extends StatefulWidget {
@@ -27,8 +28,6 @@ class OrderFormScreen extends StatefulWidget {
 
 class _OrderFormScreenState extends State<OrderFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _neighborhoodController = TextEditingController();
-  final _addressController = TextEditingController();
   final _noteController = TextEditingController();
 
   List<Carpet> _carpets = [];
@@ -37,10 +36,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   final Map<int, Set<int>> _extrasByCarpet = {};
   List<ExtraService> _extraServices = [];
   Set<int> _pricedTypeIds = {};
-  List<Place> _cities = [];
-  List<Place> _districts = [];
-  Place? _city;
-  Place? _district;
+  List<Address> _addresses = [];
+  int? _pickupId;
+  int? _deliveryId;
+  bool _sameAddress = true;
   PriceEstimate? _estimate;
   String? _estimatedBody;
   List<TimeSlot> _slots = [];
@@ -60,14 +59,15 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final carpets = await api.getMyCarpets();
       final slots = await api.getTimeSlots(widget.vendor.id, type: 'pickup');
       final extras = await api.getExtraServices(widget.vendor.id);
-      final cities = await api.getCities();
+      final addresses = await api.getAddresses();
       final prices = await api.getVendorPrices(widget.vendor.id);
       if (mounted) {
         setState(() {
           _carpets = carpets;
           _slots = slots;
           _extraServices = extras;
-          _cities = cities;
+          _addresses = addresses;
+          _pickupId = addresses.firstOrNull?.id; // the default comes first
           _pricedTypeIds = {for (final price in prices) price.carpetTypeId};
         });
       }
@@ -78,26 +78,24 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     }
   }
 
-  String? _required(String? value, int minLength) {
-    if (value == null || value.trim().length < minLength) {
-      return 'En az $minLength karakter girin.';
+  Address? _addressById(int? id) {
+    for (final address in _addresses) {
+      if (address.id == id) return address;
     }
     return null;
   }
 
-  Future<void> _selectCity(Place? city) async {
-    setState(() {
-      _city = city;
-      _district = null;
-      _districts = [];
-    });
-    if (city == null) return;
-    try {
-      final districts = await api.getDistricts(city.id);
-      if (mounted) setState(() => _districts = districts);
-    } catch (e) {
-      if (mounted) setState(() => _error = 'İlçeler yüklenemedi.');
-    }
+  Address? get _pickup => _addressById(_pickupId);
+
+  Address? get _delivery => _sameAddress ? _pickup : _addressById(_deliveryId);
+
+  Future<void> _addAddress(ValueChanged<int> onAdded) async {
+    final address = await Navigator.of(context).push<Address>(
+      MaterialPageRoute(builder: (_) => const AddressFormScreen()),
+    );
+    if (address == null || !mounted) return;
+    setState(() => _addresses = [..._addresses, address]);
+    onAdded(address.id);
   }
 
   String? _carpetProblem(Carpet carpet) {
@@ -114,23 +112,14 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       _carpets.where((carpet) => _selectedIds.contains(carpet.id)).toList();
 
   Map<String, dynamic> _buildOrderBody() {
-    final user = api.currentUser!;
     final note = _noteController.text.trim();
-    final address = {
-      'recipient_name': user.fullName,
-      'recipient_phone': user.phoneNumber,
-      'city_name': _city?.name ?? '',
-      'district_name': _district?.name ?? '',
-      'neighborhood': _neighborhoodController.text.trim(),
-      'address_line': _addressController.text.trim(),
-    };
     return {
       'vendor_id': widget.vendor.id,
-      'pickup_district_id': _district?.id,
-      'delivery_district_id': _district?.id,
+      'pickup_district_id': _pickup?.districtId,
+      'delivery_district_id': _delivery?.districtId,
       if (note.isNotEmpty) 'customer_note': note,
-      'pickup_address': address,
-      'delivery_address': address,
+      'pickup_address': _pickup?.toOrderJson(),
+      'delivery_address': _delivery?.toOrderJson(),
       'items': [
         for (final carpet in _selectedCarpets)
           {
@@ -259,6 +248,48 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     );
   }
 
+  Widget _buildAddressPicker(
+    String label,
+    int? selectedId,
+    ValueChanged<int?> onChanged,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          key: ValueKey('$label-$selectedId-${_addresses.length}'),
+          initialValue: selectedId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Kayıtlı adres'),
+          items: [
+            for (final address in _addresses)
+              DropdownMenuItem(value: address.id, child: Text(address.title)),
+          ],
+          onChanged: onChanged,
+          validator: (value) => value == null ? 'Bir adres seçin.' : null,
+        ),
+        if (_addressById(selectedId) != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _addressById(selectedId)!.fullText,
+              style: const TextStyle(color: Colors.black54),
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () => _addAddress(onChanged),
+            icon: const Icon(Icons.add),
+            label: const Text('Yeni adres'),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildStainDrafts(Carpet carpet) {
     final drafts = _stainDrafts[carpet.id] ?? [];
     return Padding(
@@ -293,8 +324,6 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   @override
   void dispose() {
-    _neighborhoodController.dispose();
-    _addressController.dispose();
     _noteController.dispose();
     super.dispose();
   }
@@ -377,52 +406,23 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                     onSelected: (id) => setState(() => _selectedSlotId = id),
                   ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Adres (teslim alma ve teslim etme)',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                _buildAddressPicker(
+                  'Alım adresi',
+                  _pickupId,
+                  (id) => setState(() => _pickupId = id),
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<Place>(
-                  initialValue: _city,
-                  decoration: const InputDecoration(labelText: 'İl'),
-                  items: [
-                    for (final city in _cities)
-                      DropdownMenuItem(value: city, child: Text(city.name)),
-                  ],
-                  onChanged: _selectCity,
-                  validator: (value) => value == null ? 'Bir il seçin.' : null,
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Aynı adrese teslim edilsin'),
+                  value: _sameAddress,
+                  onChanged: (value) => setState(() => _sameAddress = value),
                 ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<Place>(
-                  key: ValueKey(_city?.id),
-                  initialValue: _district,
-                  decoration: const InputDecoration(labelText: 'İlçe'),
-                  items: [
-                    for (final district in _districts)
-                      DropdownMenuItem(
-                        value: district,
-                        child: Text(district.name),
-                      ),
-                  ],
-                  onChanged: (district) => setState(() => _district = district),
-                  validator: (value) =>
-                      value == null ? 'Bir ilçe seçin.' : null,
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _neighborhoodController,
-                  decoration: const InputDecoration(labelText: 'Mahalle'),
-                  validator: (value) => _required(value, 1),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _addressController,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Açık adres (sokak, no, daire)',
+                if (!_sameAddress)
+                  _buildAddressPicker(
+                    'Teslimat adresi',
+                    _deliveryId,
+                    (id) => setState(() => _deliveryId = id),
                   ),
-                  validator: (value) => _required(value, 5),
-                ),
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _noteController,

@@ -29,6 +29,7 @@ import 'package:frontend/screens/profile_edit_screen.dart';
 import 'package:frontend/screens/password_screen.dart';
 import 'package:frontend/models/price.dart';
 import 'package:frontend/models/vendor_search.dart';
+import 'package:frontend/models/address.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -616,5 +617,32 @@ void main() {
     expect(result.detailText, '95 TL / m²  •  Min. 300 TL  •  3 gün');
     expect(result.ratingText, '4.5 (2)');
     expect(result.pickupText, 'Uygun alım saati yok');
+  });
+
+  test('an order copies the address without its book details', () {
+    final address = Address.fromJson({
+      'id': 3,
+      'title': 'Ev',
+      'recipient_name': 'Ayşe Yılmaz',
+      'recipient_phone': '05551112233',
+      'city_id': 1,
+      'city_name': 'İstanbul',
+      'district_id': 3,
+      'district_name': 'Kadıköy',
+      'neighborhood': 'Moda',
+      'address_line': 'Bahariye Cd. 5',
+      'directions': null,
+      'is_default': true,
+    });
+
+    expect(address.fullText, 'Moda, Bahariye Cd. 5\nKadıköy / İstanbul');
+    expect(address.toOrderJson(), {
+      'recipient_name': 'Ayşe Yılmaz',
+      'recipient_phone': '05551112233',
+      'city_name': 'İstanbul',
+      'district_name': 'Kadıköy',
+      'neighborhood': 'Moda',
+      'address_line': 'Bahariye Cd. 5',
+    });
   });
 }

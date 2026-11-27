@@ -12,6 +12,7 @@ import '../models/price.dart';
 import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/order_policy.dart';
+import '../models/address.dart';
 import '../models/app_notification.dart';
 import '../models/appointment.dart';
 import '../models/delivery_qr.dart';
@@ -827,5 +828,46 @@ class ApiService {
     return (data['items'] as List)
         .map((item) => VendorResult.fromJson(item))
         .toList();
+  }
+
+  Future<List<Address>> getAddresses() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/addresses?limit=100'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Adresler yüklenemedi.');
+    }
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data.map((item) => Address.fromJson(item)).toList();
+  }
+
+  Future<Address> saveAddress(Map<String, dynamic> body, {int? id}) async {
+    final json = jsonEncode(body);
+    final response = id == null
+        ? await http.post(
+            Uri.parse('$baseUrl/api/addresses'),
+            headers: _authHeaders,
+            body: json,
+          )
+        : await http.patch(
+            Uri.parse('$baseUrl/api/addresses/$id'),
+            headers: _authHeaders,
+            body: json,
+          );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != (id == null ? 201 : 200)) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Adres kaydedilemedi.');
+    }
+    return Address.fromJson(data);
+  }
+
+  Future<void> deleteAddress(int id) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/api/addresses/$id'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 204) throw ApiException('Adres silinemedi.');
   }
 }
