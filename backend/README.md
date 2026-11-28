@@ -6,6 +6,10 @@ Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–71
 Kurulu demo veritabanında geçmiş adımların dosya özetleri doğrulanır ve
 yalnızca yeni adımlar uygulanır.
 
+`beyza` dalında tek başına çalışırken `BACKEND_SQL_DIR` değişkenini SQL
+01–71 dosyalarını içeren `gamze` dalının `database/` dizinine ayarlayın.
+Sunum için doğrulanan SQL sürümü [Gamze 7c50d89](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/commit/7c50d8969d799121ab21342ab0b4fee5213b2a66).
+
 `backend/.env.example` dosyasındaki API ayarlarını yerel ortama uygulayın.
 `TEST_POSTGRES_ADMIN_URL` için veritabanı oluşturma yetkisi olan ayrı bir
 yerel PostgreSQL test sunucusu kullanın. Testler kendi geçici veritabanlarını
