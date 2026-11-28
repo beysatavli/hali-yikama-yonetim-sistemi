@@ -74,7 +74,7 @@ class QuoteCard extends StatelessWidget {
                     const Expanded(child: Text('Kampanya indirimi')),
                     Text(
                       '-${formatPrice(quote.campaignDiscount!)}',
-                      style: const TextStyle(color: AppColors.green),
+                      style: const TextStyle(color: AppColors.highlight),
                     ),
                   ],
                 ),
@@ -93,7 +93,7 @@ class QuoteCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.green,
+                    color: AppColors.highlight,
                   ),
                 ),
               ],
@@ -142,7 +142,7 @@ class QuoteCard extends StatelessWidget {
                     quote.decision == 'accepted'
                         ? Icons.check_circle
                         : Icons.cancel,
-                    color: AppColors.green,
+                    color: AppColors.icon,
                   ),
                   const SizedBox(width: 8),
                   Text(

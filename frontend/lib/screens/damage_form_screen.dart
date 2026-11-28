@@ -101,9 +101,9 @@ class _DamageFormScreenState extends State<DamageFormScreen> {
                     labelStyle: TextStyle(
                       color: _severity == entry.key
                           ? Colors.white
-                          : AppColors.green,
+                          : AppColors.selected,
                     ),
-                    selectedColor: AppColors.green,
+                    selectedColor: AppColors.selected,
                     showCheckmark: false,
                     onSelected: (selected) =>
                         setState(() => _severity = selected ? entry.key : null),

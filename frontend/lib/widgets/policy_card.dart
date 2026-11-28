@@ -37,7 +37,7 @@ class PolicyCard extends StatelessWidget {
             if (policies.termsAccepted)
               const Row(
                 children: [
-                  Icon(Icons.check_circle, color: AppColors.green),
+                  Icon(Icons.check_circle, color: AppColors.icon),
                   SizedBox(width: 8),
                   Text('Kabul ettiniz'),
                 ],

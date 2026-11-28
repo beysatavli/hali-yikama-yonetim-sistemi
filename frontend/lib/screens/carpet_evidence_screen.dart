@@ -289,7 +289,7 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
                     observation.isStain
                         ? Icons.water_drop_outlined
                         : Icons.report_problem_outlined,
-                    color: AppColors.green,
+                    color: AppColors.icon,
                   ),
                   title: Text(observation.label),
                   subtitle: Text(
@@ -321,7 +321,7 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
         style: const TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.bold,
-          color: AppColors.green,
+          color: AppColors.title,
         ),
       ),
     );

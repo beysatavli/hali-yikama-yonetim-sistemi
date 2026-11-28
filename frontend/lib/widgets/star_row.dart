@@ -25,7 +25,7 @@ class StarRow extends StatelessWidget {
             child: Icon(
               star <= rating ? Icons.star : Icons.star_outline,
               size: size,
-              color: AppColors.green,
+              color: AppColors.star,
             ),
           ),
       ],

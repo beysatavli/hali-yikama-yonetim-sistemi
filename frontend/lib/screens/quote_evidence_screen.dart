@@ -68,7 +68,7 @@ class _QuoteEvidenceScreenState extends State<QuoteEvidenceScreen> {
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.green,
+                    color: AppColors.title,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -81,7 +81,7 @@ class _QuoteEvidenceScreenState extends State<QuoteEvidenceScreen> {
                       observation.isStain
                           ? Icons.water_drop_outlined
                           : Icons.report_problem_outlined,
-                      color: AppColors.green,
+                      color: AppColors.icon,
                     ),
                     title: Text(observation.label),
                     subtitle: Text(observation.sourceText),

@@ -119,7 +119,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
       child: ListTile(
         leading: Icon(
           _icons[notification.type] ?? Icons.notifications_outlined,
-          color: AppColors.green,
+          color: AppColors.icon,
         ),
         title: Text(
           notification.title,
@@ -135,7 +135,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
         isThreeLine: true,
         trailing: notification.isRead
             ? null
-            : const Icon(Icons.circle, size: 10, color: AppColors.green),
+            : const Icon(Icons.circle, size: 10, color: AppColors.icon),
         onTap: () => _open(notification),
       ),
     );

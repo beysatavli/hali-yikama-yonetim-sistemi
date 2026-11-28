@@ -89,7 +89,7 @@ class _NotificationChannelsCardState extends State<NotificationChannelsCard> {
                   entry.key == 'email'
                       ? Icons.mail_outline
                       : Icons.sms_outlined,
-                  color: AppColors.green,
+                  color: AppColors.icon,
                 ),
                 title: Text(entry.value),
                 value: channels[entry.key] ?? false,

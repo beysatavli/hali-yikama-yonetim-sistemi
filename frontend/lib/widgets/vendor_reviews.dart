@@ -40,7 +40,7 @@ class _VendorReviewsState extends State<VendorReviews> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.green,
+                    color: AppColors.title,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -77,7 +77,7 @@ class _VendorReviewsState extends State<VendorReviews> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: AppColors.green.withValues(alpha: 0.08),
+                          color: AppColors.tag.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Column(
@@ -88,7 +88,7 @@ class _VendorReviewsState extends State<VendorReviews> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.green,
+                                color: AppColors.tag,
                               ),
                             ),
                             const SizedBox(height: 2),

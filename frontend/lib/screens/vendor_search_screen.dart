@@ -148,7 +148,7 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         controller: _panelController,
-        leading: const Icon(Icons.tune, color: AppColors.green),
+        leading: const Icon(Icons.tune, color: AppColors.icon),
         title: const Text('Filtreler'),
         shape: const Border(),
         childrenPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),

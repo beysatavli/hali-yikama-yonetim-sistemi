@@ -104,7 +104,7 @@ class _AddressListScreenState extends State<AddressListScreen> {
                   child: ListTile(
                     leading: Icon(
                       address.isDefault ? Icons.star : Icons.home_outlined,
-                      color: AppColors.green,
+                      color: AppColors.icon,
                     ),
                     title: Text(address.title),
                     subtitle: Text(address.fullText),

@@ -139,7 +139,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 CircleAvatar(
                   radius: 44,
-                  backgroundColor: AppColors.green,
+                  backgroundColor: AppColors.avatar,
                   child: Text(
                     initials,
                     style: const TextStyle(
@@ -241,7 +241,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.green,
+                  color: AppColors.highlight,
                 ),
               ),
               const SizedBox(height: 4),
@@ -299,8 +299,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildActionRow(IconData icon, String label, VoidCallback onTap) {
     return ListTile(
       leading: CircleAvatar(
-        backgroundColor: AppColors.green.withValues(alpha: 0.15),
-        child: Icon(icon, color: AppColors.green),
+        backgroundColor: AppColors.iconCircle.withValues(alpha: 0.15),
+        child: Icon(icon, color: AppColors.icon),
       ),
       title: Text(label),
       trailing: const Icon(Icons.chevron_right),
@@ -311,8 +311,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildInfoRow(IconData icon, String label, String value) {
     return ListTile(
       leading: CircleAvatar(
-        backgroundColor: AppColors.green.withValues(alpha: 0.15),
-        child: Icon(icon, color: AppColors.green),
+        backgroundColor: AppColors.iconCircle.withValues(alpha: 0.15),
+        child: Icon(icon, color: AppColors.icon),
       ),
       title: Text(
         label,

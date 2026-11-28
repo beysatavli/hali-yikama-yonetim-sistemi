@@ -519,7 +519,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.green,
+                color: AppColors.title,
               ),
             ),
             const SizedBox(height: 8),
@@ -630,7 +630,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.green,
+        color: AppColors.headerPanel,
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
@@ -689,7 +689,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
-            color: AppColors.green,
+            color: AppColors.title,
           ),
         ),
         const SizedBox(height: 8),
@@ -743,7 +743,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       child: ListTile(
         leading: Icon(
           payment.isPaid ? Icons.check_circle : Icons.payments_outlined,
-          color: AppColors.green,
+          color: AppColors.icon,
         ),
         title: Text(payment.statusText),
         subtitle: Text(payment.detailText),
@@ -755,7 +755,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
-        leading: const Icon(Icons.timeline, color: AppColors.green),
+        leading: const Icon(Icons.timeline, color: AppColors.icon),
         title: const Text('Sipariş geçmişi'),
         shape: const Border(),
         children: [
@@ -765,7 +765,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               leading: const Icon(
                 Icons.circle,
                 size: 10,
-                color: AppColors.green,
+                color: AppColors.icon,
               ),
               title: Text(orderStatusNames[change.status] ?? change.status),
               trailing: Text(change.dateText),
@@ -784,7 +784,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             child: ListTile(
               leading: const Icon(
                 Icons.support_agent_outlined,
-                color: AppColors.green,
+                color: AppColors.icon,
               ),
               title: Text(
                 '${complaint.categoryText}  •  ${complaint.statusText}',
@@ -899,7 +899,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           ListTile(
             leading: Icon(
               confirmed ? Icons.check_circle : Icons.hourglass_top,
-              color: AppColors.green,
+              color: AppColors.icon,
             ),
             title: Text(
               confirmed ? 'Randevunuz onaylandı' : 'Firma onayı bekleniyor',

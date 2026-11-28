@@ -85,8 +85,8 @@ class _VendorListScreenState extends State<VendorListScreen> {
             SliverAppBar(
               pinned: true, // the bar stays at the top when collapsed
               expandedHeight: 200, // height of the photo area when fully open
-              backgroundColor: AppColors.green,
-              foregroundColor: Colors.white,
+              backgroundColor: AppColors.appBar,
+              foregroundColor: AppColors.appBarText,
               actions: const [
                 Padding(
                   padding: EdgeInsets.only(right: 8),
@@ -99,7 +99,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                 child: const Text(
                   'Firmalar',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppColors.appBarText,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -177,8 +177,8 @@ class _VendorListScreenState extends State<VendorListScreen> {
                           height: 8,
                           decoration: BoxDecoration(
                             color: i == _currentPage
-                                ? AppColors.green
-                                : AppColors.green.withValues(alpha: 0.3),
+                                ? AppColors.selected
+                                : AppColors.selected.withValues(alpha: 0.3),
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
@@ -252,7 +252,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   children: [
                     CircleAvatar(
                       radius: 24,
-                      backgroundColor: AppColors.green,
+                      backgroundColor: AppColors.avatar,
                       child: Text(
                         vendor.companyName[0],
                         style: const TextStyle(
@@ -292,7 +292,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   children: [
                     const Icon(
                       Icons.shopping_bag_outlined,
-                      color: AppColors.green,
+                      color: AppColors.icon,
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -300,7 +300,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const Spacer(),
-                    const Icon(Icons.arrow_forward, color: AppColors.green),
+                    const Icon(Icons.arrow_forward, color: AppColors.icon),
                   ],
                 ),
               ],
@@ -327,7 +327,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
             Icon(
               average == null ? Icons.star_outline : Icons.star,
               size: 18,
-              color: AppColors.green,
+              color: AppColors.star,
             ),
             const SizedBox(width: 4),
             Text(
@@ -385,14 +385,14 @@ class _VendorListScreenState extends State<VendorListScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.green.withValues(alpha: 0.12),
+        color: AppColors.tag.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12, color: AppColors.green),
+        style: const TextStyle(fontSize: 12, color: AppColors.tag),
       ),
     );
   }

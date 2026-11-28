@@ -42,7 +42,7 @@ class _StartScreenState extends State<StartScreen> {
               style: TextStyle(
                 fontSize: 30,
                 fontWeight: FontWeight.bold,
-                color: AppColors.green,
+                color: AppColors.title,
               ),
             ),
             SizedBox(height: 24),

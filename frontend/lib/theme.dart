@@ -1,15 +1,55 @@
 import 'package:material_ui/material_ui.dart';
 
 class AppColors {
-  //static const green = Color.fromARGB(255, 145, 163, 149);
-  static const green = Color.fromARGB(255, 115, 178, 224);
-  //static const cream = Color.fromARGB(255, 234, 226, 222);
-  static const cream = Color.fromARGB(255, 230, 235, 235);
-  static const card = Color(0xFFFFFBF6);
-  static const sand = Color.fromARGB(255, 205, 181, 156);
-  static const border = Color.fromARGB(255, 92, 199, 57);
-  static const glass = Color(0x99FFFFFF);
+  // ---------- BASE COLORS ----------
+  static const brand = Color.fromARGB(255, 115, 178, 224);
+  //static const brand = Color.fromARGB(255, 145, 163, 149);
+  static const pageBackground = Color.fromARGB(255, 230, 235, 235);
+  //static const pageBackground = Color.fromARGB(255, 234, 226, 222);
+  static const surface = Color(0x99FFFFFF); // see-through white
   static const shadow = Color(0x33000000);
+  static const error = Colors.red;
+
+  // ---------- APP BAR ----------
+  static const appBar = brand;
+  static const appBarText = Colors.white; // title and back arrow
+
+  // ---------- BOTTOM NAVIGATION BAR ----------
+  static const navBar = surface;
+  static const navIcon = brand;
+  static const navSelected = brand; // pill behind the selected tab
+  static const navSelectedIcon = Colors.white;
+
+  // ---------- CARDS AND BOXES ----------
+  static const cardBackground = surface;
+  static const headerPanel = brand; // big colored box on order / carpet detail
+
+  // ---------- TEXT ----------
+  static const title = brand; // section headings, "Halı Yıkama"
+  static const highlight = brand; // prices and big numbers
+  static const link = brand;
+  static const divider = brand;
+
+  // ---------- ICONS ----------
+  static const icon = Color.fromARGB(255, 128, 207, 191);
+  static const iconCircle = brand; // faded circle behind an icon
+  static const avatar = brand; // circle with initials
+  static const star = brand;
+
+  // ---------- BUTTONS ----------
+  static const button = brand;
+  static const secondaryButton = surface;
+  static const secondaryButtonText = brand;
+
+  // ---------- TEXT FIELDS ----------
+  static const fieldBackground = surface;
+  static const fieldFocus = brand; // ring around the active field
+
+  // ---------- CHIPS, PILLS, DOTS ----------
+  static const chipBackground = surface;
+  static const slotBackground = Color(0xFFFFFBF6); // unselected time slot
+  static const selected = brand; // selected chip, carousel dot
+  static const tag = brand; // service pills, firm reply box
 }
 
 class SoftShadowBorder extends UnderlineInputBorder {
@@ -71,24 +111,24 @@ ThemeData buildTheme() {
 
   return ThemeData(
     colorScheme: ColorScheme.fromSeed(
-      seedColor: AppColors.green,
-      primary: AppColors.green,
-      surface: AppColors.cream,
+      seedColor: AppColors.brand,
+      primary: AppColors.brand,
+      surface: AppColors.pageBackground,
     ),
-    scaffoldBackgroundColor: AppColors.cream,
+    scaffoldBackgroundColor: AppColors.pageBackground,
     appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.green,
-      foregroundColor: Colors.white,
+      backgroundColor: AppColors.appBar,
+      foregroundColor: AppColors.appBarText,
       elevation: 0,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
-        color: Colors.white,
+        color: AppColors.appBarText,
         fontSize: 20,
         fontWeight: FontWeight.bold,
       ),
     ),
     cardTheme: CardThemeData(
-      color: AppColors.glass,
+      color: AppColors.cardBackground,
       elevation: 8,
       shadowColor: AppColors.shadow,
       margin: const EdgeInsets.symmetric(vertical: 8),
@@ -96,16 +136,16 @@ ThemeData buildTheme() {
     ),
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.glass,
-      prefixIconColor: AppColors.green,
+      fillColor: AppColors.fieldBackground,
+      prefixIconColor: AppColors.icon,
       border: SoftShadowBorder(),
       enabledBorder: SoftShadowBorder(),
-      focusedBorder: SoftShadowBorder(lineColor: AppColors.green),
-      errorBorder: SoftShadowBorder(lineColor: Colors.red),
-      focusedErrorBorder: SoftShadowBorder(lineColor: Colors.red),
+      focusedBorder: SoftShadowBorder(lineColor: AppColors.fieldFocus),
+      errorBorder: SoftShadowBorder(lineColor: AppColors.error),
+      focusedErrorBorder: SoftShadowBorder(lineColor: AppColors.error),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: AppColors.glass,
+      backgroundColor: AppColors.chipBackground,
       side: BorderSide.none,
       elevation: 4,
       shadowColor: AppColors.shadow,
@@ -113,7 +153,7 @@ ThemeData buildTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.green,
+        backgroundColor: AppColors.button,
         minimumSize: const Size.fromHeight(52),
         shape: pill,
         elevation: 6,
@@ -123,8 +163,8 @@ ThemeData buildTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.green,
-        backgroundColor: AppColors.glass,
+        foregroundColor: AppColors.secondaryButtonText,
+        backgroundColor: AppColors.secondaryButton,
         minimumSize: const Size.fromHeight(52),
         shape: pill,
         side: BorderSide.none,
@@ -133,15 +173,15 @@ ThemeData buildTheme() {
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: AppColors.glass,
+      backgroundColor: AppColors.navBar,
       elevation: 8,
       shadowColor: AppColors.shadow,
-      indicatorColor: AppColors.green,
+      indicatorColor: AppColors.navSelected,
       iconTheme: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) {
-          return const IconThemeData(color: Colors.white);
+          return const IconThemeData(color: AppColors.navSelectedIcon);
         }
-        return const IconThemeData(color: AppColors.green);
+        return const IconThemeData(color: AppColors.navIcon);
       }),
     ),
   );

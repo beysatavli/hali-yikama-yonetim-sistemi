@@ -34,7 +34,7 @@ class _CampaignListState extends State<CampaignList> {
             for (final campaign in campaigns)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.local_offer, color: AppColors.green),
+                leading: const Icon(Icons.local_offer, color: AppColors.icon),
                 title: Text('${campaign.name}  •  ${campaign.discountText}'),
                 subtitle: Text(
                   [?campaign.description, campaign.conditionText].join('\n'),
