@@ -18,6 +18,7 @@ import '../widgets/quote_card.dart';
 import 'carpet_evidence_screen.dart';
 import 'complaint_form_screen.dart';
 import 'delivery_qr_screen.dart';
+import 'order_form_screen.dart';
 import 'quote_evidence_screen.dart';
 import 'review_form_screen.dart';
 import 'stain_form_screen.dart';
@@ -376,6 +377,31 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  Future<void> _reorder() async {
+    setState(() => _busy = true);
+    try {
+      final draft = await api.getReorderDraft(_order.id);
+      final vendor = await api.getVendor(draft.vendorId);
+      if (!mounted) return;
+      if (draft.hasSkipped) {
+        _showMessage(
+          'Arşivdeki halılar ve artık sunulmayan hizmetler eklenmedi.',
+        );
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => OrderFormScreen(vendor: vendor, reorder: draft),
+        ),
+      );
+    } on ApiException catch (e) {
+      _showMessage(e.message);
+    } catch (e) {
+      _showMessage('Sunucuya bağlanılamadı.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _useCampaign(Quote quote) async {
     final choice = await showModalBottomSheet<CampaignChoice>(
       context: context,
@@ -555,6 +581,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       ? 'Yapay zekâ analizi izni verildi.'
                       : 'Yapay zekâ analizi izni kapatıldı.',
                 ),
+              ),
+            ],
+            if (!_loading && _order.status == 'delivered') ...[
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: _busy ? null : _reorder,
+                icon: const Icon(Icons.replay),
+                label: const Text('Tekrar sipariş ver'),
               ),
             ],
             if (!_loading && _order.status == 'delivered' && !_reviewed) ...[

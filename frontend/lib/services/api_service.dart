@@ -16,6 +16,7 @@ import '../models/address.dart';
 import '../models/ai_analysis.dart';
 import '../models/campaign.dart';
 import '../models/payment.dart';
+import '../models/reorder.dart';
 import '../models/app_notification.dart';
 import '../models/appointment.dart';
 import '../models/delivery_qr.dart';
@@ -1004,5 +1005,57 @@ class ApiService {
       throw ApiException('Ödeme bilgisi yüklenemedi.');
     }
     return Payment.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<ReorderDraft> getReorderDraft(int orderId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/orders/$orderId/reorder'),
+      headers: _authHeaders,
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Sipariş tekrar hazırlanamadı.',
+      );
+    }
+    return ReorderDraft.fromJson(data);
+  }
+
+  Future<Vendor> getVendor(int vendorId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/vendors/$vendorId'),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Firma bilgisi yüklenemedi.');
+    }
+    return Vendor.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<Map<String, bool>> getNotificationChannels() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/notifications/channels'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Bildirim ayarları yüklenemedi.');
+    }
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return {
+      for (final item in data)
+        item['channel'] as String: item['enabled'] as bool,
+    };
+  }
+
+  Future<void> setNotificationChannel(String channel, bool enabled) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/api/notifications/channels/$channel'),
+      headers: _authHeaders,
+      body: jsonEncode({'enabled': enabled}),
+    );
+    if (response.statusCode != 200) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Ayar kaydedilemedi.');
+    }
   }
 }

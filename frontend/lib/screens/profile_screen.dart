@@ -4,6 +4,7 @@ import '../models/order.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/notification_channels.dart';
 import 'address_list_screen.dart';
 import 'login_screen.dart';
 import 'order_detail_screen.dart';
@@ -214,6 +215,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 8),
+        const NotificationChannelsCard(),
         const SizedBox(height: 24),
         OutlinedButton.icon(
           icon: const Icon(Icons.logout),

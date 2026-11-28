@@ -34,6 +34,7 @@ import 'package:frontend/widgets/quote_card.dart';
 import 'package:frontend/models/ai_analysis.dart';
 import 'package:frontend/models/campaign.dart';
 import 'package:frontend/models/payment.dart';
+import 'package:frontend/models/reorder.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -826,5 +827,33 @@ void main() {
       'reply': {'body': 'Teşekkür ederiz!'},
     });
     expect(review.reply, 'Teşekkür ederiz!');
+  });
+
+  test('reorder draft keeps carpets, extras and what was left out', () {
+    final draft = ReorderDraft.fromJson({
+      'source_order_id': 7,
+      'vendor_id': 1,
+      'items': [
+        {
+          'carpet_id': 4,
+          'name': 'Salon',
+          'extra_service_ids': [2],
+          'unavailable_extra_service_ids': [],
+        },
+      ],
+      'archived_carpet_ids': [],
+    });
+    expect(draft.vendorId, 1);
+    expect(draft.extrasByCarpet, {
+      4: [2],
+    });
+    expect(draft.hasSkipped, false);
+
+    final withArchived = ReorderDraft.fromJson({
+      'vendor_id': 1,
+      'items': [],
+      'archived_carpet_ids': [9],
+    });
+    expect(withArchived.hasSkipped, true);
   });
 }

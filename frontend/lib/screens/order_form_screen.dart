@@ -9,6 +9,7 @@ import '../models/carpet.dart';
 import '../models/estimate.dart';
 import '../models/extra_service.dart';
 import '../models/quote.dart' show formatPrice;
+import '../models/reorder.dart';
 import '../models/stain.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
@@ -19,8 +20,9 @@ import 'stain_form_screen.dart';
 
 class OrderFormScreen extends StatefulWidget {
   final Vendor vendor;
+  final ReorderDraft? reorder;
 
-  const OrderFormScreen({super.key, required this.vendor});
+  const OrderFormScreen({super.key, required this.vendor, this.reorder});
 
   @override
   State<OrderFormScreen> createState() => _OrderFormScreenState();
@@ -69,12 +71,28 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           _addresses = addresses;
           _pickupId = addresses.firstOrNull?.id; // the default comes first
           _pricedTypeIds = {for (final price in prices) price.carpetTypeId};
+          _applyReorder();
         });
       }
     } catch (e) {
       if (mounted) setState(() => _error = 'Bilgiler yüklenemedi.');
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _applyReorder() {
+    final draft = widget.reorder;
+    if (draft == null) return;
+    final offered = {for (final extra in _extraServices) extra.id};
+    for (final carpet in _carpets) {
+      final extras = draft.extrasByCarpet[carpet.id];
+      if (extras == null || _carpetProblem(carpet) != null) continue;
+      _selectedIds.add(carpet.id);
+      _extrasByCarpet[carpet.id] = {
+        for (final id in extras)
+          if (offered.contains(id)) id,
+      };
     }
   }
 
