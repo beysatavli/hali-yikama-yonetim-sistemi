@@ -17,13 +17,18 @@ Veritabanı çalışmalarında aşağıdaki uygulama ve kontrol sorumlulukların
 - Bildirim gönderim ve teslimat kayıtları için `database/73_notification_deliveries.sql` dosyasını hazırladım; kayıtların durum geçişleri ve korunmasına yönelik tetikleyici kurallarını uyguladım.
 - Firma değerlendirme modülü için `database/74_review_management.sql` dosyasını hazırladım. Bu modül puan, yorum fotoğrafı, firma yanıtı ve moderasyon geçmişi kayıtlarını kapsar.
 - Tekrar yıkama ve bakım takibi için `database/75_carpet_maintenance_reminders.sql` dosyasını hazırladım ve güncelleme zamanını yöneten tetikleyiciyi kurdum.
+- `database/51_vendor_payouts.sql` dosyasında temiz kurulum sırasında fark edilen sözdizimi hatasını düzelttim ve değişikliği `gamze` branch'ine gönderdim.
 - SQL betiklerini çalıştırırken karşılaştığım transaction ve mevcut nesne hatalarını inceleyip veritabanı durumunu kontrol ederek kuruluma devam ettim.
 - Çalışma dosyalarını `gamze` branch'indeki `database/` klasörüne ekledim; kendi hazırladığım modüllerin pgAdmin kurulum çıktılarını doğruladım.
 
-### Ekip çalışması kapsamında katkı sağladığım bölümler
+### Ekip çalışması kapsamında yaptığım katkılar
 
-- Diğer ekip üyelerinin hazırladığı veritabanı tablolarını ve SQL dosyalarını proje gereksinimleri açısından gözden geçirme ve pgAdmin'de birlikte doğrulama çalışmalarına katkı sağladım.
-- Müşteri, firma, sipariş, fiyatlandırma, ödeme, personel, araç, teslimat ve kalite kontrol verilerinin birbirine bağlandığı genel şemanın bütünlüğünün kontrol edilmesine destek verdim.
-- Kurulum sırasında eksik kalan tabloların, ilişkilerin ve tetikleyicilerin tespit edilmesi ve uygulama akışına göre tamamlanması çalışmalarına katıldım.
+- Veritabanı çalışmalarını ekipçe incelemeye açmak ve `develop` dalına entegrasyonunu takip etmek için `gamze → develop` yönünde taslak [PR #19](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/19) oluşturdum; inceleme bekleyen alanları PR açıklamasında belirttim.
+- [PR #1 backend incelemesinde](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/1) halı-kullanıcı yabancı anahtarının modelde tanımlanması, kullanıcı `created_at` alanına veritabanı varsayılanı eklenmesi ve sipariş kayıtlarında transaction bütünlüğünün korunması için somut öneriler paylaştım. Ekip arkadaşım bu önerileri uyguladığını PR'da bildirdi.
+- PR #19 üzerinden backend ile SQL eşleşmesinin incelenmesini istedim; özellikle teklif, teklif kalemleri, teklif kararları ve randevu tablolarının ilişkilerini ve kapasite kontrollerini incelemeye açtım.
+- Ekip arkadaşlarımdan firma ve yönetici panellerinin ilerleme durumunu ve veritabanı tarafında ihtiyaç duydukları desteği öğrenmek için iletişim kurdum; işleri entegrasyon sırasına göre planlamaya çalıştım.
+- `database/36_seed_carpet_types.sql` başlangıç verisi dosyasını hazırladım. Yün, Shaggy, El Dokuması, Makine Dokuması, İpek, Kilim ve Diğer/Bilinmiyor halı türlerini tekrar çalıştırmada çoğaltma yapmayacak şekilde ekledim.
+- Lojistik backend değişikliklerinin incelemesinde personel kimliği eşleşmesi, firma/kurye yetkileri, onaylı randevu şartı, alım ve teslimat aşamaları, eşzamanlı görev atama ve saat çakışması kontrolleri için değerlendirme başlıkları ilettim.
+- SQL şeması ile uygulama/backend arasındaki uyumu, ekip arkadaşlarının incelemeleri ve pgAdmin kurulum sonuçları üzerinden birlikte kontrol ettim; bulunan eksik veya hatalı adımların tamamlanmasına katkı sağladım.
 
-Bu bölüm, bireysel olarak yürüttüğüm PostgreSQL/pgAdmin uygulama ve modül çalışmalarını ekipçe hazırlanan şemanın gözden geçirilmesi ve doğrulanmasına verdiğim katkılardan ayrı gösterir.
+Bu bölüm, bireysel olarak yürüttüğüm veritabanı uygulama ve modül çalışmalarını ekip arkadaşlarının backend geliştirmelerine yaptığım kod incelemesi, gereksinim iletişimi ve entegrasyon katkılarından ayrı gösterir.
