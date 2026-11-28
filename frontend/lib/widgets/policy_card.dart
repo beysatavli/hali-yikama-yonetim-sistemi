@@ -8,6 +8,7 @@ class PolicyCard extends StatelessWidget {
   final bool busy;
   final VoidCallback onAcceptTerms;
   final ValueChanged<bool> onPhotoChanged;
+  final ValueChanged<bool> onAiChanged;
 
   const PolicyCard({
     super.key,
@@ -15,6 +16,7 @@ class PolicyCard extends StatelessWidget {
     required this.busy,
     required this.onAcceptTerms,
     required this.onPhotoChanged,
+    required this.onAiChanged,
   });
 
   @override
@@ -52,6 +54,13 @@ class PolicyCard extends StatelessWidget {
               subtitle: Text(policies.photoText),
               value: policies.photoAllowed,
               onChanged: busy ? null : onPhotoChanged,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Yapay zekâ ile fotoğraf analizi'),
+              subtitle: Text(policies.aiText),
+              value: policies.aiAllowed,
+              onChanged: busy ? null : onAiChanged,
             ),
           ],
         ),

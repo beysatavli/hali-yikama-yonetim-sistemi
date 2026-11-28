@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/ai_analysis.dart';
 import '../models/appointment.dart';
 import '../models/feedback.dart';
 import '../models/order.dart';
@@ -35,6 +36,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   List<Quote> _quotes = [];
   Map<int, List<Stain>> _stains = {};
   OrderPolicies? _policies;
+  List<StatusChange> _history = [];
   List<Complaint> _complaints = [];
   bool _reviewed = false;
   int? _selectedSlotId;
@@ -57,6 +59,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       final slots = await api.getTimeSlots(_order.vendorId);
       final quotes = await api.getQuotes(_order.id);
       final policies = await api.getPolicies(_order.id);
+      final history = await api.getOrderHistory(_order.id);
       final complaints = await api.getComplaints(_order.id);
       final stains = <int, List<Stain>>{};
       for (final item in order.items) {
@@ -70,6 +73,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           _quotes = quotes;
           _stains = stains;
           _policies = policies;
+          _history = history;
           _complaints = complaints;
           _error = null;
         });
@@ -478,6 +482,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       ? 'Fotoğraf izni verildi.'
                       : 'Fotoğraf izni kapatıldı.',
                 ),
+                onAiChanged: (allowed) => _doAction(
+                  () => api.setAiConsent(
+                    _order.id,
+                    _policies!.aiVersion,
+                    allowed,
+                  ),
+                  allowed
+                      ? 'Yapay zekâ analizi izni verildi.'
+                      : 'Yapay zekâ analizi izni kapatıldı.',
+                ),
               ),
             ],
             if (!_loading && _order.status == 'delivered' && !_reviewed) ...[
@@ -487,6 +501,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 icon: const Icon(Icons.star_outline),
                 label: const Text('Firmayı değerlendir'),
               ),
+            ],
+            if (_history.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              _buildHistory(),
             ],
             if (!_loading) ...[
               const SizedBox(height: 24),
@@ -559,6 +577,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           item: item,
           canReport: _order.isBeforePickup,
           photoAllowed: _policies?.photoAllowed ?? false,
+          aiAllowed: _policies?.aiAllowed ?? false,
         ),
       ),
     );
@@ -619,6 +638,30 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildHistory() {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        leading: const Icon(Icons.timeline, color: AppColors.green),
+        title: const Text('Sipariş geçmişi'),
+        shape: const Border(),
+        children: [
+          for (final change in _history)
+            ListTile(
+              dense: true,
+              leading: const Icon(
+                Icons.circle,
+                size: 10,
+                color: AppColors.green,
+              ),
+              title: Text(orderStatusNames[change.status] ?? change.status),
+              trailing: Text(change.dateText),
+            ),
+        ],
+      ),
     );
   }
 

@@ -14,12 +14,14 @@ class CarpetEvidenceScreen extends StatefulWidget {
   final OrderItem item;
   final bool canReport;
   final bool photoAllowed;
+  final bool aiAllowed;
 
   const CarpetEvidenceScreen({
     super.key,
     required this.item,
     required this.canReport,
     required this.photoAllowed,
+    required this.aiAllowed,
   });
 
   @override
@@ -160,6 +162,52 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
     await _doAction(() => api.addDamage(widget.item.id, damage));
   }
 
+  Future<void> _analyze(CarpetPhoto photo) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final analysis = await api.analyzePhoto(photo.id);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Yapay Zekâ Analizi'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(analysis.summary),
+              for (final finding in analysis.findings)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(finding.text),
+                ),
+              const SizedBox(height: 12),
+              const Text(
+                'Bu bir tahmindir. Kesin bilgi firmanın tesisteki kontrolünden sonra belli olur.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Tamam'),
+            ),
+          ],
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _link(CarpetPhoto photo) async {
     final choices = _evidence!.observations
         .where((observation) => observation.source == 'customer')
@@ -209,6 +257,8 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
             _sectionTitle('Fotoğraflar'),
             PhotoGrid(
               photos: evidence.photos,
+              analyzeAction: (photo) =>
+                  widget.aiAllowed ? () => _analyze(photo) : null,
               linkAction: (photo) =>
                   widget.canReport && photo.phase == 'customer'
                   ? () => _link(photo)

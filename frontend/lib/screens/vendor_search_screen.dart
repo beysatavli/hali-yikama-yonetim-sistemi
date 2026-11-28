@@ -81,7 +81,10 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
       _error = null;
     });
     try {
-      final results = await api.searchVendors(_filters.toQuery());
+      final district = _filters.district;
+      final results = _filters.sort == 'recommended' && district != null
+          ? await api.recommendVendors(district.id, _filters.carpetType?.id)
+          : await api.searchVendors(_filters.toQuery());
       if (mounted) setState(() => _results = results);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -117,6 +120,15 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
             onPressed: _loading ? null : _search,
             child: const Text('Ara'),
           ),
+          if (_filters.sort == 'recommended' && _filters.district == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Size özel öneriler için Filtreler\'den ilçenizi seçin.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ),
           const SizedBox(height: 16),
           if (_error != null)
             Text(_error!, style: const TextStyle(color: Colors.red)),
@@ -188,7 +200,7 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
               for (final entry in vendorSortNames.entries)
                 DropdownMenuItem(value: entry.key, child: Text(entry.value)),
             ],
-            onChanged: (value) => _filters.sort = value!,
+            onChanged: (value) => setState(() => _filters.sort = value!),
           ),
         ],
       ),

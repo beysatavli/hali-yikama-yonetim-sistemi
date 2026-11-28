@@ -4,6 +4,7 @@ import 'quote.dart' show formatPrice;
 import 'vendor.dart';
 
 const vendorSortNames = {
+  'recommended': 'Size önerilen',
   'company_name': 'Firma adı',
   'average_rating': 'En yüksek puan',
   'minimum_order_amount': 'En düşük sipariş tutarı',
@@ -21,12 +22,13 @@ class VendorFilters {
   int? maxDays;
   int? minRating;
   bool onlyAvailable = false;
-  String sort = 'company_name';
+  String sort = 'recommended';
 
   Map<String, String> toQuery() {
     // the backend knows prices only for a chosen carpet type
     final hasType = carpetType != null;
-    final usedSort = sort == 'price_per_sqm' && !hasType
+    final usedSort =
+        (sort == 'price_per_sqm' && !hasType) || sort == 'recommended'
         ? 'company_name'
         : sort;
 

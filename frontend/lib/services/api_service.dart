@@ -13,6 +13,7 @@ import '../models/carpet.dart';
 import '../models/order.dart';
 import '../models/order_policy.dart';
 import '../models/address.dart';
+import '../models/ai_analysis.dart';
 import '../models/app_notification.dart';
 import '../models/appointment.dart';
 import '../models/delivery_qr.dart';
@@ -632,6 +633,12 @@ class ApiService {
         'decision': allowed ? 'granted' : 'withdrawn',
       });
 
+  Future<void> setAiConsent(int orderId, String version, bool allowed) =>
+      _putPolicy('/api/orders/$orderId/ai-consent', {
+        'version': version,
+        'decision': allowed ? 'granted' : 'withdrawn',
+      });
+
   Future<void> _putPolicy(String path, Map<String, dynamic> body) async {
     final response = await http.put(
       Uri.parse('$baseUrl$path'),
@@ -898,5 +905,53 @@ class ApiService {
       for (final item in data['items'] as List)
         item['order_item_id'] as int: CarpetEvidence.fromJson(item),
     };
+  }
+
+  Future<AiAnalysis> analyzePhoto(int photoId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/evidence/photos/$photoId/analyses'),
+      headers: _authHeaders,
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Analiz yapılamadı.');
+    }
+    return AiAnalysis.fromJson(data);
+  }
+
+  Future<List<StatusChange>> getOrderHistory(int orderId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/orders/$orderId/history?limit=100'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Sipariş geçmişi yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return (data['items'] as List)
+        .map((item) => StatusChange.fromJson(item))
+        .toList();
+  }
+
+  Future<List<VendorResult>> recommendVendors(
+    int districtId,
+    int? carpetTypeId,
+  ) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/vendors/recommendations').replace(
+        queryParameters: {
+          'district_id': '$districtId',
+          'carpet_type_id': ?carpetTypeId?.toString(),
+        },
+      ),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Öneriler yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return (data['items'] as List)
+        .map((item) => VendorResult.fromJson(item))
+        .toList();
   }
 }

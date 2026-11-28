@@ -31,6 +31,7 @@ import 'package:frontend/models/price.dart';
 import 'package:frontend/models/vendor_search.dart';
 import 'package:frontend/models/address.dart';
 import 'package:frontend/widgets/quote_card.dart';
+import 'package:frontend/models/ai_analysis.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -384,6 +385,7 @@ void main() {
           'text': 'Fotoğraf metni',
           'decision': decision,
         },
+        'ai_analysis': {'version': 'v1', 'text': 'AI metni', 'decision': null},
       };
 
   test('photos are allowed only after the customer says yes', () {
@@ -406,13 +408,14 @@ void main() {
             busy: false,
             onAcceptTerms: () => accepted = true,
             onPhotoChanged: (value) => photo = value,
+            onAiChanged: (value) {},
           ),
         ),
       ),
     );
 
     await tester.tap(find.text('Okudum, kabul ediyorum'));
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).first);
 
     expect(accepted, true);
     expect(photo, true);
@@ -710,5 +713,39 @@ void main() {
     expect(find.text('Ön Fiyat'), findsOneWidget);
     expect(find.text('840 TL'), findsOneWidget);
     expect(find.text('Onayla'), findsNothing);
+  });
+
+  test('AI analysis explains its result to the customer', () {
+    AiAnalysis analysis(Map<String, dynamic> result, {String? status}) =>
+        AiAnalysis.fromJson({
+          'status': status ?? 'succeeded',
+          'raw_result': result,
+          'error_message': status == null ? null : 'Hizmet yanıt vermedi.',
+        });
+
+    final found = analysis({
+      'image_usable': true,
+      'findings': [
+        {'kind': 'stain', 'label': 'Kahve lekesi', 'confidence': 0.82},
+      ],
+    });
+    expect(found.summary, '1 bulgu');
+    expect(found.findings.first.text, 'Leke: Kahve lekesi  •  %82');
+
+    expect(
+      analysis({'image_usable': false, 'findings': []}).summary,
+      'Fotoğraf incelenemedi, daha net çekin.',
+    );
+    expect(analysis({}, status: 'failed').summary, 'Hizmet yanıt vermedi.');
+  });
+
+  test('order history and recommendations read the backend fields', () {
+    final change = StatusChange.fromJson({
+      'new_status': 'picked_up',
+      'changed_at': '2026-11-27T09:05:00Z',
+    });
+    expect(orderStatusNames[change.status], 'Halılar teslim alındı');
+    expect(VendorFilters().sort, 'recommended');
+    expect(VendorFilters().toQuery()['sort_by'], 'company_name');
   });
 }

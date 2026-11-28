@@ -6,8 +6,14 @@ import '../services/api_service.dart';
 class PhotoTile extends StatelessWidget {
   final CarpetPhoto photo;
   final VoidCallback? onLink;
+  final VoidCallback? onAnalyze;
 
-  const PhotoTile({super.key, required this.photo, this.onLink});
+  const PhotoTile({
+    super.key,
+    required this.photo,
+    this.onLink,
+    this.onAnalyze,
+  });
 
   Widget _image({BoxFit? fit}) {
     return Image.network(
@@ -33,6 +39,15 @@ class PhotoTile extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Text([photo.phaseText, ?photo.caption].join('  •  ')),
             ),
+            if (onAnalyze != null)
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  onAnalyze!();
+                },
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Yapay zekâ ile incele'),
+              ),
             if (onLink != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -84,8 +99,14 @@ class PhotoTile extends StatelessWidget {
 class PhotoGrid extends StatelessWidget {
   final List<CarpetPhoto> photos;
   final VoidCallback? Function(CarpetPhoto photo)? linkAction;
+  final VoidCallback? Function(CarpetPhoto photo)? analyzeAction;
 
-  const PhotoGrid({super.key, required this.photos, this.linkAction});
+  const PhotoGrid({
+    super.key,
+    required this.photos,
+    this.linkAction,
+    this.analyzeAction,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +119,11 @@ class PhotoGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       children: [
         for (final photo in photos)
-          PhotoTile(photo: photo, onLink: linkAction?.call(photo)),
+          PhotoTile(
+            photo: photo,
+            onLink: linkAction?.call(photo),
+            onAnalyze: analyzeAction?.call(photo),
+          ),
       ],
     );
   }
