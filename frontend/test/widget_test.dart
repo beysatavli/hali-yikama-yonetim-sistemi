@@ -32,6 +32,8 @@ import 'package:frontend/models/vendor_search.dart';
 import 'package:frontend/models/address.dart';
 import 'package:frontend/widgets/quote_card.dart';
 import 'package:frontend/models/ai_analysis.dart';
+import 'package:frontend/models/campaign.dart';
+import 'package:frontend/models/payment.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -747,5 +749,82 @@ void main() {
     expect(orderStatusNames[change.status], 'Halılar teslim alındı');
     expect(VendorFilters().sort, 'recommended');
     expect(VendorFilters().toQuery()['sort_by'], 'company_name');
+  });
+
+  test('campaigns and payments read money sent as text', () {
+    final campaign = Campaign.fromJson({
+      'id': 3,
+      'name': 'Kış İndirimi',
+      'description': null,
+      'discount_type': 'percentage',
+      'discount_value': '10.00',
+      'minimum_order_amount': '500.00',
+      'ends_at': '2026-12-31T12:00:00Z',
+    });
+    expect(campaign.discountText, '%10 indirim');
+    expect(campaign.conditionText, 'En az 500 TL  •  Son gün 31.12.2026');
+
+    final preview = CampaignPreview.fromJson({
+      'base_amount': '1200.00',
+      'discount_amount': '120.00',
+      'projected_total_amount': '1080.00',
+    });
+    expect(preview.acceptJson(CampaignChoice(code: 'KIS10')), {
+      'campaign_code': 'KIS10',
+      'expected_total_amount': '1080.00',
+    });
+
+    final payment = Payment.fromJson({
+      'amount': '1080.00',
+      'currency': 'TRY',
+      'status': 'succeeded',
+      'paid_at': '2026-11-28T09:00:00Z',
+    });
+    expect(payment.statusText, 'Ödendi');
+    expect(payment.detailText, '1080 TL  •  28.11.2026');
+  });
+
+  testWidgets('quote card offers campaigns and shows the discount', (
+    tester,
+  ) async {
+    var opened = false;
+    final quote = Quote.fromJson({
+      'id': 2,
+      'quote_type': 'final',
+      'status': 'sent',
+      'note': null,
+      'items': [],
+      'total_amount': 1080,
+      'campaign_discount_amount': 120,
+      'decision': null,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: QuoteCard(
+            quote: quote,
+            canDecide: true,
+            busy: false,
+            onAccept: () {},
+            onReject: () {},
+            onCampaign: () => opened = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('-120 TL'), findsOneWidget);
+    await tester.tap(find.text('Kampanya kullan'));
+    expect(opened, true);
+  });
+
+  test('a review can carry the firm reply', () {
+    final review = Review.fromJson({
+      'rating': 4,
+      'review_text': 'Güzel',
+      'created_at': '2026-11-25T10:00:00Z',
+      'reply': {'body': 'Teşekkür ederiz!'},
+    });
+    expect(review.reply, 'Teşekkür ederiz!');
   });
 }

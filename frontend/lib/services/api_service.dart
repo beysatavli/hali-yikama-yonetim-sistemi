@@ -14,6 +14,8 @@ import '../models/order.dart';
 import '../models/order_policy.dart';
 import '../models/address.dart';
 import '../models/ai_analysis.dart';
+import '../models/campaign.dart';
+import '../models/payment.dart';
 import '../models/app_notification.dart';
 import '../models/appointment.dart';
 import '../models/delivery_qr.dart';
@@ -391,13 +393,19 @@ class ApiService {
     return data.map((item) => Quote.fromJson(item)).toList();
   }
 
-  Future<void> decideQuote(int quoteId, bool accept, {String? reason}) async {
+  Future<void> decideQuote(
+    int quoteId,
+    bool accept, {
+    String? reason,
+    Map<String, dynamic>? campaign,
+  }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/api/quotes/$quoteId/decision'),
       headers: _authHeaders,
       body: jsonEncode({
         'decision': accept ? 'accepted' : 'rejected',
         'reason': ?reason,
+        'campaign': ?campaign,
       }),
     );
 
@@ -953,5 +961,48 @@ class ApiService {
     return (data['items'] as List)
         .map((item) => VendorResult.fromJson(item))
         .toList();
+  }
+
+  Future<List<Campaign>> getCampaigns(int vendorId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/vendors/$vendorId/campaigns/active'),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Kampanyalar yüklenemedi.');
+    }
+    final List data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data
+        .where((item) => item['campaign_type'] == 'discount')
+        .map((item) => Campaign.fromJson(item))
+        .toList();
+  }
+
+  Future<CampaignPreview> previewCampaign(
+    int orderId,
+    CampaignChoice choice,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/orders/$orderId/campaign-preview'),
+      headers: _authHeaders,
+      body: jsonEncode(choice.toJson()),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Kampanya kodu geçersiz.');
+    }
+    return CampaignPreview.fromJson(data);
+  }
+
+  Future<Payment?> getPayment(int orderId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/orders/$orderId/payment'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw ApiException('Ödeme bilgisi yüklenemedi.');
+    }
+    return Payment.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
   }
 }

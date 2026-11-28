@@ -4,6 +4,7 @@ import '../models/extra_service.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/campaign_list.dart';
 import '../widgets/vendor_reviews.dart';
 import 'order_form_screen.dart';
 
@@ -108,6 +109,20 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
           _buildDetails(vendor),
           const SizedBox(height: 8),
           _buildPriceList(),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildSectionTitle('Kampanyalar'),
+                  const SizedBox(height: 4),
+                  CampaignList(vendorId: vendor.id),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 8),
           VendorReviews(vendorId: vendor.id),
         ],

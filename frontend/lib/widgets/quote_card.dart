@@ -11,6 +11,7 @@ class QuoteCard extends StatelessWidget {
   final VoidCallback onReject;
   final String title;
   final VoidCallback? onShowEvidence;
+  final VoidCallback? onCampaign;
 
   const QuoteCard({
     super.key,
@@ -21,6 +22,7 @@ class QuoteCard extends StatelessWidget {
     required this.onReject,
     this.title = 'Kesin Fiyat Teklifi',
     this.onShowEvidence,
+    this.onCampaign,
   });
 
   @override
@@ -64,6 +66,19 @@ class QuoteCard extends StatelessWidget {
                   ],
                 ),
               ),
+            if (quote.campaignDiscount != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('Kampanya indirimi')),
+                    Text(
+                      '-${formatPrice(quote.campaignDiscount!)}',
+                      style: const TextStyle(color: AppColors.green),
+                    ),
+                  ],
+                ),
+              ),
             const Divider(),
             Row(
               children: [
@@ -93,6 +108,15 @@ class QuoteCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 16),
+            if (canDecide && onCampaign != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : onCampaign,
+                  icon: const Icon(Icons.local_offer_outlined),
+                  label: const Text('Kampanya kullan'),
+                ),
+              ),
             if (canDecide)
               Row(
                 children: [

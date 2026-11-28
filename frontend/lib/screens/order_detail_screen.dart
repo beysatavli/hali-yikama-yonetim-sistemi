@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/ai_analysis.dart';
 import '../models/appointment.dart';
+import '../models/campaign.dart';
 import '../models/feedback.dart';
 import '../models/order.dart';
 import '../models/order_policy.dart';
+import '../models/payment.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
 import '../services/api_service.dart';
+import '../widgets/campaign_list.dart';
 import '../widgets/handoff_card.dart';
 import '../theme.dart';
 import '../widgets/policy_card.dart';
@@ -36,6 +39,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   List<Quote> _quotes = [];
   Map<int, List<Stain>> _stains = {};
   OrderPolicies? _policies;
+  Payment? _payment;
   List<StatusChange> _history = [];
   List<Complaint> _complaints = [];
   bool _reviewed = false;
@@ -60,6 +64,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       final quotes = await api.getQuotes(_order.id);
       final policies = await api.getPolicies(_order.id);
       final history = await api.getOrderHistory(_order.id);
+      final payment = await api.getPayment(_order.id);
       final complaints = await api.getComplaints(_order.id);
       final stains = <int, List<Stain>>{};
       for (final item in order.items) {
@@ -74,6 +79,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           _stains = stains;
           _policies = policies;
           _history = history;
+          _payment = payment;
           _complaints = complaints;
           _error = null;
         });
@@ -370,6 +376,58 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  Future<void> _useCampaign(Quote quote) async {
+    final choice = await showModalBottomSheet<CampaignChoice>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => CampaignSheet(vendorId: _order.vendorId),
+    );
+    if (choice == null || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final preview = await api.previewCampaign(_order.id, choice);
+      if (!mounted) return;
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Kampanyalı fiyat'),
+          content: Text(
+            'Normal fiyat: ${formatPrice(preview.baseAmount)}\n'
+            'İndirim: -${formatPrice(preview.discountAmount)}\n'
+            'Ödenecek: ${formatPrice(preview.totalAmount)}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Vazgeç'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Bu fiyatla onayla'),
+            ),
+          ],
+        ),
+      );
+      if (yes == true) {
+        await _doAction(
+          () => api.decideQuote(
+            quote.id,
+            true,
+            campaign: preview.acceptJson(choice),
+          ),
+          'Fiyat kampanyayla onaylandı.',
+        );
+      }
+    } on ApiException catch (e) {
+      _showMessage(e.message);
+    } catch (e) {
+      _showMessage('Sunucuya bağlanılamadı.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -392,6 +450,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 busy: _busy,
                 onAccept: () => _acceptQuote(_quote!),
                 onReject: () => _rejectQuote(_quote!),
+                onCampaign: () => _useCampaign(_quote!),
                 onShowEvidence: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => QuoteEvidenceScreen(
@@ -411,6 +470,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 onAccept: () {},
                 onReject: () {},
               ),
+            ],
+            if (_payment != null) ...[
+              const SizedBox(height: 16),
+              _buildPayment(_payment!),
             ],
             if (!_loading && _order.handoffType != null) ...[
               const SizedBox(height: 16),
@@ -638,6 +701,19 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildPayment(Payment payment) {
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          payment.isPaid ? Icons.check_circle : Icons.payments_outlined,
+          color: AppColors.green,
+        ),
+        title: Text(payment.statusText),
+        subtitle: Text(payment.detailText),
+      ),
     );
   }
 
