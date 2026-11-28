@@ -126,6 +126,8 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS notification_deliveries_validate ON public.notification_deliveries;
+
 CREATE TRIGGER notification_deliveries_validate
 BEFORE INSERT ON public.notification_deliveries
 FOR EACH ROW
@@ -192,6 +194,8 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS notification_deliveries_history_guard ON public.notification_deliveries;
+
 CREATE TRIGGER notification_deliveries_history_guard
 BEFORE INSERT OR UPDATE OR DELETE
 ON public.notification_deliveries
@@ -206,6 +210,8 @@ BEGIN
     RAISE EXCEPTION 'Bildirim gönderim geçmişi topluca silinemez.';
 END;
 $$;
+
+DROP TRIGGER IF EXISTS notification_deliveries_no_truncate ON public.notification_deliveries;
 
 CREATE TRIGGER notification_deliveries_no_truncate
 BEFORE TRUNCATE ON public.notification_deliveries
