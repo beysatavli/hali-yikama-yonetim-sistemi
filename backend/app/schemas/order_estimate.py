@@ -55,3 +55,17 @@ class OrderWithEstimate(OrderEstimatePreview):
     # Match the complete priced preview, including line distribution and optional
     # return fee, rather than trusting a client-supplied amount or only the total.
     preview_token: Annotated[str, Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")]
+
+
+class ReorderItem(BaseModel):
+    carpet_id: int
+    name: str
+    extra_service_ids: list[int]
+    unavailable_extra_service_ids: list[int]
+
+
+class ReorderDraft(BaseModel):
+    source_order_id: int
+    vendor_id: int
+    items: list[ReorderItem]
+    archived_carpet_ids: list[int]

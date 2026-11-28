@@ -81,7 +81,11 @@ def test_order_event_dispatch_retry_and_delivery_receipts(admin, pg_booking, pg_
     with pg_sessions.begin() as db:
         db.get(Order, order_id).status = "picked_up"
         db.flush()
-        notice = db.scalar(select(UserNotification).where(UserNotification.order_id == order_id))
+        notice = db.scalars(select(UserNotification).where(
+            UserNotification.order_id == order_id,
+            UserNotification.notification_type == "order_status",
+            UserNotification.title == "Halılar teslim alındı",
+        )).one()
         notice_id, title = notice.id, notice.title
     checked(pg_client.patch(f"/api/admin/notification-templates/{template['id']}/status",
                             headers=manager, json={"is_active": False}))

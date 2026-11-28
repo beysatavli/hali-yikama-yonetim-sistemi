@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.enums.order_status import OrderStatus
+from app.schemas.carpet_analysis import FindingResult
 
 
 class AdminOrderRead(BaseModel):
@@ -57,13 +58,13 @@ class AdminTimelineEvent(BaseModel):
     kind: Literal[
         "order", "order_status", "inspection", "photo", "stain", "damage", "quote", "decision",
         "payment", "payment_status", "refund_status", "transport", "quality", "delivery_proof", "complaint",
-        "complaint_status",
+        "complaint_status", "ai_analysis",
     ]
     status: str
     previous_status: str | None
     reference_id: int
     order_item_id: int | None
-    details: dict[str, str | int | bool | None] | None
+    details: dict[str, str | int | bool | FindingResult | None] | None
 
 
 class AdminTimelinePage(BaseModel):

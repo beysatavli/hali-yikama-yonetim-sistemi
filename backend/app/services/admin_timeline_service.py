@@ -1,8 +1,10 @@
+from pydantic import ValidationError
 from sqlalchemy import BigInteger, JSON, String, cast, func, literal, null, select, union_all
 from sqlalchemy.orm import Session
 
 from app.models.admin_audit_log import AdminAuditLog
 from app.models.appointment import Appointment
+from app.models.carpet_analysis import CarpetAnalysis
 from app.models.carpet_inspection import CarpetInspection
 from app.models.carpet_stain import CarpetStain
 from app.models.customer_feedback import CustomerComplaint
@@ -15,6 +17,7 @@ from app.models.quality_control import QualityControlRecord
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.transport_task import TransportTask, TransportTaskStatusHistory
+from app.schemas.carpet_analysis import FindingResult
 from app.services.payment_service import PaymentService
 from app.services.status_history_service import order_status_history, payment_status_history, refund_status_history
 
@@ -51,6 +54,13 @@ def get_admin_timeline(session: Session, order_id: int, *, offset: int, limit: i
                           "has_stains", CarpetInspection.has_stains, "condition", CarpetInspection.condition_description,
                       )),
         _carpet_event(order_id, CarpetPhoto, "photo", CarpetPhoto.created_at, CarpetPhoto.phase),
+        _event(CarpetAnalysis, "ai_analysis", CarpetAnalysis.id, CarpetAnalysis.analysed_at, CarpetAnalysis.status,
+               reference=CarpetAnalysis.photo_id, item=CarpetAnalysis.order_item_id,
+               details=func.json_build_object(
+                   "model_name", CarpetAnalysis.model_name, "model_version", CarpetAnalysis.model_version,
+                   "result", CarpetAnalysis.raw_result,
+               ))
+        .join(OrderItem, OrderItem.id == CarpetAnalysis.order_item_id).where(OrderItem.order_id == order_id),
         _carpet_event(order_id, CarpetStain, "stain", CarpetStain.created_at, CarpetStain.source),
         _carpet_event(order_id, CarpetDamage, "damage", CarpetDamage.created_at, CarpetDamage.source),
         _carpet_event(order_id, QualityControlRecord, "quality", QualityControlRecord.checked_at, QualityControlRecord.overall_result),
@@ -87,7 +97,15 @@ def get_admin_timeline(session: Session, order_id: int, *, offset: int, limit: i
         select(stream).order_by(stream.c.occurred_at.desc(), stream.c.kind, stream.c.event_id.desc())
         .offset(offset).limit(limit + 1)
     ).mappings().all()
-    return {"items": rows[:limit], "offset": offset, "limit": limit, "has_more": len(rows) > limit}
+    items = rows[:limit]
+    for event in items:
+        if event["kind"] == "ai_analysis":
+            details = event["details"]
+            try:
+                details["result"] = FindingResult.model_validate(details["result"]) if event["status"] == "succeeded" else None
+            except ValidationError:
+                details["result"] = None
+    return {"items": items, "offset": offset, "limit": limit, "has_more": len(rows) > limit}
 
 
 def get_admin_order_photo(session: Session, order_id: int, photo_id: int):

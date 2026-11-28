@@ -23,7 +23,7 @@ from test_vendor_discovery_postgresql import discovery, ids  # noqa: F401
 
 
 def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
-    facility, media_store, pg_client, pg_sessions, monkeypatch,
+    admin, facility, media_store, pg_client, pg_sessions, monkeypatch,
 ):
     customer = headers(facility["customer"], "customer")
     owner = headers(facility["owner"], "vendor_owner")
@@ -91,6 +91,24 @@ def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
     assert checked(pg_client.get(path, headers=owner, params={"offset": 1}))["items"] == [failed]
     assert pg_client.get(path, headers=courier).status_code == 404
     assert len(calls) == 2
+
+    _, administrator = admin
+    timeline = f"/api/admin/orders/{facility['order']}/timeline"
+    assert pg_client.get(timeline, headers=owner).status_code == 403
+    events = checked(pg_client.get(timeline, headers=administrator))["items"]
+    analyses = [event for event in events if event["kind"] == "ai_analysis"]
+    assert [(event["status"], event["event_id"]) for event in analyses] == [
+        ("succeeded", result["id"]), ("failed", failed["id"]),
+    ]
+    assert analyses[0]["reference_id"] == photo["id"]
+    assert analyses[0]["order_item_id"] == photo["order_item_id"]
+    assert analyses[0]["details"] == {
+        "model_name": "demo-findings", "model_version": "test-v1", "result": result["raw_result"],
+    }
+    assert analyses[1]["details"]["result"] is None
+    other_events = checked(pg_client.get(f"/api/admin/orders/{facility['orders'][1]}/timeline",
+                                         headers=administrator))["items"]
+    assert all(event["kind"] != "ai_analysis" for event in other_events)
 
 
 def test_recommendations_use_real_coverage_active_tariffs_and_pickup_slots(discovery, pg_client, pg_sessions):

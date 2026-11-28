@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from hashlib import sha256
 from uuid import uuid4
 
@@ -7,15 +8,20 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.auth import delivery_qr
+from app.models.carpet import Carpet
 from app.models.delivery_confirmation import DeliveryConfirmation
+from app.models.extra_service import ExtraService
 from app.models.order_address import OrderAddress
+from app.models.order_item import OrderItem
 from app.models.role import Role
 from app.models.user import User
+from app.models.vendor_extra_service_price import VendorExtraServicePrice
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from test_appointments_postgresql import new_slot, pg_booking, pg_client  # noqa: F401
-from test_facility_quotes_postgresql import checked, facility  # noqa: F401
+from app.services.order_policy_service import POLICY_VERSION
+from test_facility_quotes_postgresql import checked, draft, facility, inspect, line, send  # noqa: F401
 from test_order_operations_postgresql import PASSED_CHECK
-from test_payments_postgresql import apply, begin, bind, decide_quote, in_parallel, provider_result
+from test_payments_postgresql import apply, begin, bind, in_parallel, provider_result
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
 
@@ -56,7 +62,34 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(
         other_customer = headers(other.id, "customer")
         session.commit()
 
-    decide_quote(client, data)
+    with pg_sessions.begin() as session:
+        suffix = uuid4().hex[:8]
+        extra = ExtraService(code="reorder_" + suffix, name="Tekrar sipariş hizmeti " + suffix)
+        session.add(extra)
+        session.flush()
+        service_id = extra.id
+        service_price = VendorExtraServicePrice(
+            vendor_id=data["vendor"], extra_service_id=service_id,
+            pricing_unit="per_carpet", unit_price=Decimal("25.00"),
+        )
+        session.add(service_price)
+        session.flush()
+        service_price_id = service_price.id
+        carpet_ids = [session.get(OrderItem, item_id).carpet_id for item_id in data["items"]]
+    inspections = inspect(client, data)
+    quote = draft(client, data)
+    for inspection in inspections:
+        checked(line(client, data, quote, inspection), 201)
+    checked(client.post(f"/api/quotes/{quote['id']}/items", headers=owner, json={
+        "line_type": "extra_service", "description": "Ek hizmet", "order_item_id": data["items"][0],
+        "inspection_id": inspections[0]["id"], "extra_service_id": service_id,
+        "pricing_unit": "per_carpet", "quantity": "1", "unit_price": "25.00",
+    }), 201)
+    checked(send(client, data, quote))
+    checked(client.post(f"/api/quotes/{quote['id']}/decision", headers=customer, json={
+        "decision": "accepted", "terms_version": POLICY_VERSION,
+    }))
+    assert client.get(order_path + "/reorder", headers=customer).status_code == 409
     slot = new_slot(pg_sessions, data, kind="delivery")
     booking = {"order_id": data["order"], "appointment_type": "delivery", "time_slot_id": slot}
     assert client.post("/api/appointments/", headers=customer, json=booking).status_code == 409
@@ -176,7 +209,29 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(
     assert len(public) == 1 and public[0]["rating"] == 5
     assert "customer_id" not in public[0] and "order_id" not in public[0]
     notices = checked(client.get("/api/notifications", headers=customer))["items"]
-    assert sum(row["title"] == "Teslim onayı kaydedildi" and row["order_id"] == data["order"] for row in notices) == 1
+    titles = [row["title"] for row in notices if row["order_id"] == data["order"]]
+    for title in ("Halılar tesise ulaştı", "Halılar yıkamaya alındı", "Halılar kurutma aşamasında",
+                  "Kalite kontrol başladı", "Kalite kontrol tamamlandı", "Teslimat randevusu onaylandı",
+                  "Teslim onayı kaydedildi"):
+        assert titles.count(title) == 1, titles
+    assert "Firma personeli adresinize geliyor" not in titles
+
+    response = client.get(order_path + "/reorder", headers=customer)
+    reorder = checked(response)
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert reorder["source_order_id"] == data["order"] and reorder["vendor_id"] == data["vendor"]
+    assert len(reorder["items"]) == 2 and reorder["archived_carpet_ids"] == []
+    assert reorder["items"][0]["extra_service_ids"] == [service_id]
+    assert client.get(order_path + "/reorder", headers=other_customer).status_code == 404
+    with pg_sessions.begin() as session:
+        session.get(VendorExtraServicePrice, service_price_id).is_active = False
+        session.get(Carpet, carpet_ids[1]).is_active = False
+    refreshed = checked(client.get(order_path + "/reorder", headers=customer))
+    assert refreshed["archived_carpet_ids"] == [carpet_ids[1]]
+    assert len(refreshed["items"]) == 1
+    assert refreshed["items"][0]["extra_service_ids"] == []
+    assert refreshed["items"][0]["unavailable_extra_service_ids"] == [service_id]
+
     with pg_sessions() as session:
         assert session.scalar(text(
             "SELECT count(*) FROM order_status_history WHERE order_id = :order_id AND new_status = 'delivered'"

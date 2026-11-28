@@ -1,23 +1,10 @@
 # Backend ve API
 
-`beyza` dalındaki backend, Gamze'nin bildirim şablonlarını da içeren
-SQL 01–68 şemasını kullanır. `backend/sql/order_customer_notifications.sql`
-uygulama içi sipariş bildirimleri için bu şemanın ardından çalışır. Ortak sürümde
-SQL dosyaları kökteki `database/` dizininde bulunabilir. [SQL PR #19](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/pull/19)
-
-Bu dalda PostgreSQL testini çalıştırmak için SQL kaynağını ayrı bir geçici
-dizine çıkarın. Sabitlenen Gamze commit'i SQL 51 düzeltmesini içerir.
-
-```bash
-# Depo kökünden çalıştırın.
-schema_copy=$(mktemp -d)
-git fetch origin gamze
-git archive 81fed16c1545b2d6a6457e1fd6409ed2366412be database | tar -x -C "$schema_copy"
-export BACKEND_SQL_DIR="$schema_copy/database"
-```
-
-Mevcut demo kurulumunu yükseltirken daha önce uygulanan SQL dosyalarını aynı
-içerikle kullanıp SQL 68'i kaynak dizine ekleyin.
+Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–71
+şemasını kullanır. Demo başlatıcısı numaralı SQL dosyalarını ve
+`backend/sql/` dizinindeki beş uygulama adımını sırayla uygular.
+Kurulu demo veritabanında geçmiş adımların dosya özetleri doğrulanır ve
+yalnızca yeni adımlar uygulanır.
 
 `backend/.env.example` dosyasındaki API ayarlarını yerel ortama uygulayın.
 `TEST_POSTGRES_ADMIN_URL` için veritabanı oluşturma yetkisi olan ayrı bir
@@ -51,6 +38,8 @@ kararlarını, ödeme ve iade adımlarını, taşıma ve QR teslim kanıtların�
 kalite kontrolü ve şikâyet adımlarını içerir. Fotoğraf içeriği aynı sipariş
 kimliğiyle ve yetkili yönetici oturumuyla okunur. Doğrulanmış tahsilat
 `kind=payment`, ödeme denemesinin geçişleri `kind=payment_status` olarak gelir.
+`kind=ai_analysis` olayında `reference_id` analiz edilen fotoğrafın kimliğidir.
+`details` model adını, sürümünü ve varsa doğrulanmış analiz sonucunu içerir.
 
 Herkese açık firma liste, detay ve keşif yanıtlarında `average_rating` ve
 `review_count` bulunur. Henüz değerlendirme yoksa ortalama `null`, adet
@@ -250,6 +239,41 @@ Başlık ve gövde içinde `$ad` veya `${ad}` ile değişken kullanılabilir.
 Dolar işareti için `$$` yazın. Örneğin `{"variables": {"ad": "Deniz"}}`
 önizleme isteğinde `Merhaba $ad`, `Merhaba Deniz` olarak döner.
 Önizleme başlık ve gövdeyi düz metin olarak döndürür.
+
+## Uygulama içi sipariş bildirimleri
+
+`backend/sql/customer_workflow_notifications.sql` kurulumun son adımıdır.
+Kurulu veritabanına ilave olarak uygulanır ve mevcut bildirimleri korur.
+Randevu onayı, alım görevinin başlaması, tesise varış, yıkama, leke işlemi,
+kurutma ve kalite aşamaları için mevcut `user_notifications` tablosuna
+geçiş anında kayıt açılır. Kalite kontrolün tamamlandığı bildirimi sipariş
+paketlendiğinde yazılır. Kesin teklif bildirimi fiziksel kontrolün
+tamamlandığını belirtir. Kayıtlar `GET /api/notifications` ve
+`PUT /api/notifications/{notification_id}/read` uçlarından kullanılır.
+
+## Yönetici katalogları
+
+`GET /api/admin/catalog/{kind}` halı türü (`carpets`), leke türü (`stains`)
+ve ek hizmet (`extras`) listelerini verir. `q`, `is_active`, `offset`
+ve `limit` filtreleri desteklenir. `POST` yeni bir kayıt ekler.
+`PUT /api/admin/catalog/{kind}/{id}` adı, açıklamayı ve aktiflik durumunu
+günceller. Leke türleri için `requires_description` da ayarlanabilir.
+Katalog kodları geçmiş kayıtların kimliğini korur.
+
+`POST /api/admin/locations/cities` il, `POST /api/admin/locations/cities/{id}/districts`
+ilçe ekler. `PUT /api/admin/locations/cities/{id}` ve
+`PUT /api/admin/locations/districts/{id}` ilgili kaydın adını değiştirir.
+İl plaka kodu ve ilçenin bağlı olduğu il oluşturulurken belirlenir.
+Tüm yazma işlemleri yönetici denetim kaydı oluşturur.
+
+## Tekrar sipariş hazırlığı
+
+Teslim edilmiş siparişin sahibi `GET /api/orders/{id}/reorder` ile aynı
+firmanın yeniden sipariş önerisini alır. Aktif halıların geçmiş hizmetleri
+kullanılabilirliklerine göre ayrılır, arşivlenmiş halılar ayrıca listelenir.
+Eski kesin teklif mevcutsa kabul edilen hizmet kalemleri kaynak alınır.
+Adres ve mevcut halı durumu yeni sipariş formunda seçilir. Fiyatlar
+`POST /api/orders/preview` ile güncel tarifelerden yeniden hesaplanır.
 
 ## E-posta, SMS ve push gönderimi
 

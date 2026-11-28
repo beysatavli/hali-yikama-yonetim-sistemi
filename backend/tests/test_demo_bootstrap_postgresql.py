@@ -15,7 +15,7 @@ from test_transport_postgresql import pg_logistics, pg_sessions, task_data  # no
 
 
 @pytest.mark.parametrize(
-    ("pg_sessions", "old_step"), [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67), (68, 68)],
+    ("pg_sessions", "old_step"), [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67), (68, 68), (75, 75)],
     indirect=["pg_sessions"],
 )
 def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, pg_logistics, monkeypatch, old_step):
@@ -24,7 +24,7 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
     old_files = schema_files[:old_step]
     old_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in old_files}
     numbered_notification_file = 60 <= old_step <= 61
-    if old_step >= 60:
+    if 60 <= old_step <= 71:
         # SQL 60 ve 61 kurulumları bildirim dosyasını numaralı adla kaydetti.
         notification_path = bootstrap_demo.NOTIFICATIONS_SQL
         notification_sql = notification_path.read_bytes()
@@ -72,6 +72,10 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
         assert session.scalar(text(
             "SELECT count(*) FROM pg_trigger WHERE tgname = 'orders_notify_customer'"
         )) == 1
+        assert session.scalar(text(
+            "SELECT count(*) FROM pg_trigger WHERE tgname IN "
+            "('appointments_notify_customer', 'transport_tasks_notify_customer')"
+        )) == 2
         assert session.execute(select(User.id, User.phone_number).order_by(User.id)).all() == before_users
         assert session.execute(select(Order.id, Order.status).order_by(Order.id)).all() == before_orders
         assert session.get(TransportTask, task_id).status == "assigned"

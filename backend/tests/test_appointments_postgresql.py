@@ -126,6 +126,27 @@ def test_real_api_slot_request_confirmation_and_sql38_transport(pg_sessions, pg_
     assert client.post("/api/appointments/", headers=customer, json=booking_data(data, time_slot_id=slot_id)).status_code == 201
 
 
+def test_pickup_start_notifies_only_after_an_authorized_transition(pg_sessions, pg_booking, pg_client):
+    data = pg_booking
+    _, task_id = make_confirmed_task(pg_sessions, data)
+    path = f"/api/transport-tasks/{task_id}/status"
+    courier = headers(data["courier"], "courier")
+    customer = headers(data["customer"], "customer")
+
+    def titles():
+        page = pg_client.get("/api/notifications", headers=customer, params={"limit": 100})
+        assert page.status_code == 200
+        return [item["title"] for item in page.json()["items"] if item["order_id"] == data["orders"][0]]
+
+    assert "Alım randevusu onaylandı" in titles()
+    assert "Firma personeli adresinize geliyor" not in titles()
+    assert pg_client.patch(path, headers=customer, json={"status": "in_progress"}).status_code == 403
+    assert "Firma personeli adresinize geliyor" not in titles()
+    assert pg_client.patch(path, headers=courier, json={"status": "in_progress"}).status_code == 200
+    assert pg_client.patch(path, headers=courier, json={"status": "in_progress"}).status_code == 409
+    assert titles().count("Firma personeli adresinize geliyor") == 1
+
+
 def test_last_slot_capacity_race_has_one_winner(pg_sessions, pg_booking):
     data = pg_booking
     slot_id = new_slot(pg_sessions, data, capacity=1)
