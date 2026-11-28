@@ -154,12 +154,10 @@ BEGIN
     END IF;
 
     IF (NEW.user_notification_id, NEW.template_id, NEW.channel, NEW.provider,
-        NEW.attempt_number, NEW.idempotency_key, NEW.provider_message_id,
-        NEW.attempted_at)
+        NEW.attempt_number, NEW.idempotency_key, NEW.attempted_at)
        IS DISTINCT FROM
        (OLD.user_notification_id, OLD.template_id, OLD.channel, OLD.provider,
-        OLD.attempt_number, OLD.idempotency_key, OLD.provider_message_id,
-        OLD.attempted_at) THEN
+        OLD.attempt_number, OLD.idempotency_key, OLD.attempted_at) THEN
         RAISE EXCEPTION 'Gönderim denemesinin temel bilgileri değiştirilemez.';
     END IF;
 
