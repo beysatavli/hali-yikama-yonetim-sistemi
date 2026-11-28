@@ -6,9 +6,11 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, model
 
 QualityNote = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000, pattern=r"^[^\x00]*$")]
 
+QualityResult = Literal["passed", "rework_required", "failed"]
+
 
 class QualityResults(BaseModel):
-    overall_result: Literal["passed", "rework_required", "failed"]
+    overall_result: QualityResult
     stain_result: Literal["not_applicable", "removed", "reduced", "unchanged"] = "not_applicable"
     odor_result: Literal["acceptable", "unacceptable"]
     moisture_result: Literal["dry", "damp"]

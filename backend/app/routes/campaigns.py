@@ -12,7 +12,7 @@ from app.database import get_db
 from app.routes.audit_request import AuditRequestId
 from app.schemas.campaign import (
     AdminCampaignCreate, CampaignPreviewRead, CampaignPreviewRequest, CampaignRead, CampaignRedemptionRead,
-    CampaignStatusUpdate, CampaignWrite, PublicCampaignRead,
+    CampaignStatus, CampaignStatusUpdate, CampaignWrite, PublicCampaignRead,
 )
 from app.services import campaign_service
 
@@ -88,9 +88,15 @@ def update_vendor_campaign_status(vendor_id: ResourceId, campaign_id: ResourceId
 
 
 @router.get("/admin/campaigns", response_model=list[CampaignRead])
-def admin_campaigns(_: Admin, session: Db, response: Response, offset: Offset = 0, limit: Limit = 25):
+def admin_campaigns(
+    _: Admin, session: Db, response: Response, offset: Offset = 0, limit: Limit = 25,
+    q: Annotated[str | None, Query(max_length=100, pattern=r"^[^\x00]*$")] = None,
+    status: CampaignStatus | None = None,
+):
     response.headers["Cache-Control"] = "private, no-store"
-    return campaign_service.list_managed_campaigns(session, None, offset=offset, limit=limit)
+    return campaign_service.list_managed_campaigns(
+        session, None, offset=offset, limit=limit, q=q.strip() if q else None, status=status,
+    )
 
 
 @router.post("/admin/campaigns", response_model=CampaignRead, status_code=201)

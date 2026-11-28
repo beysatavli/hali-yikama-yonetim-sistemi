@@ -16,6 +16,7 @@ from app.repositories.order_repository import OrderRepository
 from app.services.appointment_service import AppointmentService
 from app.services.order_policy_service import customer_order, has_accepted_terms
 from app.services.payment_service import PaymentService
+from app.services.quality_control_service import can_package, current_quality_results
 
 
 CANCELLABLE_ORDER_STATUSES = {OrderStatus.PENDING, OrderStatus.PICKUP_SCHEDULED}
@@ -195,6 +196,8 @@ class OrderService:
             Order.id == order.id, PaymentService.verified_payment_exists(),
         )) is None:
             raise ValueError("Operasyon için kabul edilmiş kesin teklif ve doğrulanmış ödeme gereklidir.")
+        if new_status == OrderStatus.PACKAGED and not can_package(order, current_quality_results(session, [order.id])):
+            raise ValueError("Paketlemeden önce her halı güncel kalite kontrolünden geçmelidir.")
 
         return OrderService._save_status(session, order, new_status)
 

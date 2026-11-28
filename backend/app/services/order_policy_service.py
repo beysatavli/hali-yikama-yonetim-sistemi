@@ -17,6 +17,12 @@ PHOTO_STORAGE_TEXT = (
     "Bu siparişte halı fotoğraflarının işlem ve kontrol kanıtı olarak saklanmasına "
     "izin veriyorum. İznimi geri çektiğimde bu siparişe yeni fotoğraf eklenmez."
 )
+AI_ANALYSIS_TEXT = (
+    "Bu siparişteki halı fotoğrafının leke ve hasar tahmini için analiz edilmesine "
+    "ve bu amaçla yapılandırılan analiz hizmetine iletilmesine izin veriyorum. "
+    "İznimi geri çektiğimde bu sipariş için yeni analiz başlatılmaz."
+)
+MEDIA_CONSENT_TEXTS = {"photo_storage": PHOTO_STORAGE_TEXT, "ai_analysis": AI_ANALYSIS_TEXT}
 
 
 def customer_order(session: Session, order_id: int, customer_id: int, *, lock: bool = False) -> Order:
@@ -49,17 +55,22 @@ def accept_terms(session: Session, order: Order, version: str) -> None:
 
 
 def photo_storage_consent(session: Session, order: Order) -> str | None:
+    return media_consent(session, order, "photo_storage")
+
+
+def media_consent(session: Session, order: Order, consent_type: str) -> str | None:
     return session.scalar(select(OrderMediaConsent.decision).where(
         OrderMediaConsent.order_id == order.id,
         OrderMediaConsent.customer_id == order.customer_id,
-        OrderMediaConsent.consent_type == "photo_storage",
+        OrderMediaConsent.consent_type == consent_type,
     ).order_by(OrderMediaConsent.recorded_at.desc(), OrderMediaConsent.id.desc()).limit(1))
 
 
-def record_photo_consent(session: Session, order: Order, version: str, decision: str) -> None:
+def record_media_consent(session: Session, order: Order, consent_type: str, version: str, decision: str) -> None:
     if version != POLICY_VERSION:
-        raise ValueError("Fotoğraf izni metni güncellendi; güncel metni inceleyin.")
-    if photo_storage_consent(session, order) != decision:
-        session.add(OrderMediaConsent(order_id=order.id, customer_id=order.customer_id, consent_type="photo_storage",
-                                      decision=decision, consent_version=version, consent_text=PHOTO_STORAGE_TEXT))
+        raise ValueError("Medya izni metni güncellendi; güncel metni inceleyin.")
+    if media_consent(session, order, consent_type) != decision:
+        session.add(OrderMediaConsent(order_id=order.id, customer_id=order.customer_id, consent_type=consent_type,
+                                      decision=decision, consent_version=version,
+                                      consent_text=MEDIA_CONSENT_TEXTS[consent_type]))
         session.flush()

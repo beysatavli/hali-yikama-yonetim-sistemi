@@ -5,6 +5,7 @@ from app.auth.vendor_access import has_vendor_role, require_vendor_role
 from app.models.appointment import Appointment
 from app.models.order import Order
 from app.models.order_address import OrderAddress
+from app.models.order_item import OrderItem
 from app.models.transport_task import TransportTask, TransportTaskStatusHistory
 from app.models.user import User
 from app.models.vehicle import Vehicle
@@ -44,6 +45,9 @@ class TransportTaskService:
         return {
             "task_id": task.id, "order_id": order.id, "order_number": order.order_number,
             "order_status": order.status, "appointment_type": appointment.appointment_type,
+            "order_item_count": session.scalar(select(func.count()).select_from(OrderItem).where(
+                OrderItem.order_id == order.id,
+            )),
             "can_record_return": handoff == "return" and assigned_courier,
             "can_record_delivery": handoff == "delivery" and assigned_courier,
             "starts_at": slot.starts_at, "ends_at": slot.ends_at,

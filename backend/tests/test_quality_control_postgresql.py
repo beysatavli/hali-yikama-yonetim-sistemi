@@ -5,18 +5,10 @@ from sqlalchemy.exc import DBAPIError
 from app.models.quality_control import QualityControlRecord
 from test_appointments_postgresql import pg_booking, pg_client  # noqa: F401
 from test_facility_quotes_postgresql import checked, facility  # noqa: F401
-from test_order_operations_postgresql import add_staff, change_status
+from test_order_operations_postgresql import PASSED_CHECK, add_staff, change_status
 from test_payments_postgresql import apply, begin, bind, decide_quote, provider_result
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
-
-
-PASSED_CHECK = {
-    "overall_result": "passed",
-    "odor_result": "acceptable",
-    "moisture_result": "dry",
-    "physical_condition_result": "unchanged",
-}
 
 
 def test_quality_review_records_rework_and_reinspection_per_carpet(facility, pg_client, pg_sessions):

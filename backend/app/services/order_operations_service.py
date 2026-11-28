@@ -12,6 +12,7 @@ from app.models.evidence import CarpetPhoto
 from app.models.order import Order
 from app.schemas.order import OperationCarpetRead, OperationQueueRead, OrderOperationRead
 from app.services.payment_service import PaymentService
+from app.services.quality_control_service import can_package, current_quality_results
 
 
 def list_operation_queue(
@@ -44,11 +45,15 @@ def list_operation_queue(
         for item_id, phase in photos:
             photo_phases[item_id].add(phase)
 
+    quality_results = current_quality_results(
+        session, [order.id for order, _, _ in page if order.status == OrderStatus.QUALITY_CONTROL],
+    )
     items = []
     for order, quote_accepted, payment_verified in page:
         allowed = [
             target for target in OPERATION_TRANSITIONS.get(order.status, ())
             if payment_verified and (can_review_quality if target in QUALITY_TARGETS else can_produce)
+            and (target != OrderStatus.PACKAGED or can_package(order, quality_results))
         ]
         items.append(OrderOperationRead(
             order_id=order.id, order_number=order.order_number, status=order.status, updated_at=order.updated_at,
@@ -57,6 +62,7 @@ def list_operation_queue(
                 order_item_id=carpet.id, declared_name=carpet.declared_name, tracking_code=carpet.tracking_code,
                 qr_url=f"/api/order-items/{carpet.id}/qr",
                 has_before_photo="before" in photo_phases[carpet.id], has_after_photo="after" in photo_phases[carpet.id],
+                quality_result=quality_results.get(carpet.id),
             ) for carpet in sorted(order.items, key=lambda item: item.id)],
         ))
     return OperationQueueRead(items=items, offset=offset, limit=limit, has_more=len(rows) > limit)

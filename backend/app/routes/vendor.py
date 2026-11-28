@@ -1,8 +1,8 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.admin import active_admin
@@ -12,11 +12,14 @@ from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.database import engine, get_db
 from app.models.vendor import Vendor
 from app.repositories.vendor_repository import VendorRepository
+from app.schemas.route_plan import RoutePlan, RoutePlanRequest
 from app.schemas.vendor import VendorCreate, VendorMinimumOrderUpdate, VendorReview, VendorUpdate
-from app.schemas.vendor_discovery import VendorSearch
+from app.schemas.vendor_discovery import VendorRecommendations, VendorSearch
 from app.routes.audit_request import AuditRequestId
 from app.routes.vendor_resource_errors import vendor_resource_errors
-from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService
+from app.services.road_matrix_service import RoutingError
+from app.services.route_plan_service import plan_route
+from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService, vendor_review_stats
 from app.services.vendor_service import VendorService
 
 
@@ -42,14 +45,23 @@ def serialize_vendor(vendor):
     }
 
 
+def serialize_public_vendor(vendor, average, review_count):
+    return {**serialize_vendor(vendor), "average_rating": round(float(average), 2) if average is not None else None,
+            "review_count": review_count}
+
+
+def public_vendor_query():
+    reviews = vendor_review_stats()
+    return (
+        select(Vendor, reviews.c.average_rating, func.coalesce(reviews.c.review_count, 0))
+        .outerjoin(reviews, reviews.c.vendor_id == Vendor.id)
+        .where(Vendor.status == "approved", Vendor.deleted_at.is_(None))
+    )
+
+
 @router.get("/")
-def get_vendors():
-    with Session(engine) as session:
-        vendors = [
-            vendor for vendor in VendorService.get_all_vendors(session)
-            if vendor.status == "approved" and vendor.deleted_at is None
-        ]
-        return [serialize_vendor(vendor) for vendor in vendors]
+def get_vendors(session: Session = Depends(get_db)):
+    return [serialize_public_vendor(*row) for row in session.execute(public_vendor_query())]
 
 
 # Not: "/me" yolu, "/{vendor_id}" yolundan ÖNCE tanımlanmalı; aksi halde
@@ -96,16 +108,41 @@ def get_accessible_vendors(
 
 @router.get("/search")
 def search_vendors(filters: Annotated[VendorSearch, Query()], session: Session = Depends(get_db)):
-    rows, areas, has_more = VendorDiscoveryService.search(session, filters)
+    return discovery_page(session, filters)
+
+
+@router.get("/recommendations")
+def recommend_vendors(filters: Annotated[VendorRecommendations, Query()], session: Session = Depends(get_db)):
+    return discovery_page(session, VendorSearch(**filters.model_dump()), recommend=True)
+
+
+def discovery_page(session: Session, filters: VendorSearch, *, recommend: bool = False):
+    rows, areas, has_more = VendorDiscoveryService.search(session, filters, recommend=recommend)
     return {
         "items": [{
-            **serialize_vendor(vendor),
+            **serialize_public_vendor(vendor, average, review_count),
             "price_per_sqm": float(price) if price is not None else None,
             "next_available_pickup": next_pickup,
             "service_areas": areas[vendor.id],
-        } for vendor, price, next_pickup in rows],
+        } for vendor, price, next_pickup, average, review_count in rows],
         "offset": filters.offset, "limit": filters.limit, "has_more": has_more,
     }
+
+
+@router.post("/{vendor_id}/route-plan", response_model=RoutePlan)
+def preview_route_plan(
+    vendor_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    data: RoutePlanRequest,
+    response: Response,
+    user_id: Annotated[int, Depends(get_current_user_id)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with vendor_resource_errors(session):
+            return plan_route(session, user_id, vendor_id, data)
+    except RoutingError as error:
+        raise HTTPException(error.status_code, detail=str(error), headers={"Cache-Control": "no-store"}) from error
 
 
 @router.get("/{vendor_id}/service-areas")
@@ -116,17 +153,11 @@ def get_public_service_areas(vendor_id: int, offset: int = Query(0, ge=0),
 
 
 @router.get("/{vendor_id}")
-def get_vendor(vendor_id: int):
-    with Session(engine) as session:
-        vendor = VendorService.get_vendor_by_id(session, vendor_id)
-
-        if not vendor or vendor.status != "approved" or vendor.deleted_at is not None:
-            raise HTTPException(
-                status_code=404,
-                detail="Firma bulunamadı."
-            )
-
-        return serialize_vendor(vendor)
+def get_vendor(vendor_id: int, session: Session = Depends(get_db)):
+    row = session.execute(public_vendor_query().where(Vendor.id == vendor_id)).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Firma bulunamadı.")
+    return serialize_public_vendor(*row)
 
 
 @router.post("/", status_code=201)

@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -32,11 +33,13 @@ def test_allowed_order_status_transitions(
 ):
     order = MagicMock()
     order.id = 1
+    order.items = [SimpleNamespace(id=1)]
     order.status = current_status.value
     session = MagicMock()
     session.scalar.return_value = order.id if new_status in OPERATION_ROLES_BY_STATUS else None
 
     with (
+        patch("app.services.order_service.current_quality_results", return_value={1: "passed"}),
         patch(
             "app.services.order_service.OrderRepository.get_by_id",
             return_value=order,

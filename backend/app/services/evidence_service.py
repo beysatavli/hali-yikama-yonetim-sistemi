@@ -85,6 +85,11 @@ class EvidenceService:
 
     @staticmethod
     def get_photo(session: Session, user_id: int, photo_id: int):
+        photo, media, _ = EvidenceService.get_photo_context(session, user_id, photo_id)
+        return photo, media
+
+    @staticmethod
+    def get_photo_context(session: Session, user_id: int, photo_id: int, *, lock: bool = False):
         result = session.execute(
             select(CarpetPhoto, MediaFile)
             .join(MediaFile, MediaFile.id == CarpetPhoto.media_file_id)
@@ -92,8 +97,9 @@ class EvidenceService:
         ).first()
         if result is None:
             raise LookupError("Fotoğraf bulunamadı.")
-        evidence_context(session, user_id, result[0].order_item_id)
-        return result
+        photo, media = result
+        _, order, _ = evidence_context(session, user_id, photo.order_item_id, lock=lock)
+        return photo, media, order
 
     @staticmethod
     def list_evidence(session: Session, user_id: int, item_id: int):

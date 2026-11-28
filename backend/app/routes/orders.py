@@ -16,6 +16,7 @@ from app.services.payment_service import PaymentService
 
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
+ORDER_VIEW_ROLES = {"vendor_owner", "vendor_manager", "operations_staff", "quality_control"}
 
 
 def serialize_order(order):
@@ -122,7 +123,7 @@ def get_vendor_orders(
             session,
             user["user_id"],
             vendor_id=vendor_id,
-            allowed_roles={"vendor_owner", "vendor_manager", "operations_staff", "quality_control"},
+            allowed_roles=ORDER_VIEW_ROLES,
         )
     except HTTPException as error:
         raise HTTPException(status_code=404, detail="Siparişler bulunamadı.") from error
@@ -147,6 +148,27 @@ def get_vendor_operations(
         raise HTTPException(status_code=422, detail=str(error)) from error
     response.headers["Cache-Control"] = "no-store"
     return queue
+
+
+@router.get("/vendor/{vendor_id}/{order_id}")
+def get_vendor_order(
+    response: Response,
+    vendor_id: int = Path(gt=0, le=2**63 - 1),
+    order_id: int = Path(gt=0, le=2**63 - 1),
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    try:
+        active_vendor_id = get_active_vendor_id_for_user(
+            session, user["user_id"], vendor_id=vendor_id, allowed_roles=ORDER_VIEW_ROLES,
+        )
+    except HTTPException as error:
+        raise HTTPException(status_code=404, detail="Sipariş bulunamadı.") from error
+    order = OrderRepository.get_by_id(session, order_id, vendor_id=active_vendor_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Sipariş bulunamadı.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return serialize_order(order)
 
 
 @router.get("/{order_id}")

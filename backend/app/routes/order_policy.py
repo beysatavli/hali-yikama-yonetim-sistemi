@@ -41,6 +41,8 @@ def read_policies(order_id: int, response: Response, actor: dict = Depends(requi
                   "accepted": policy.has_accepted_terms(session, order)},
         "photo_storage": {"version": policy.POLICY_VERSION, "text": policy.PHOTO_STORAGE_TEXT,
                           "decision": policy.photo_storage_consent(session, order)},
+        "ai_analysis": {"version": policy.POLICY_VERSION, "text": policy.AI_ANALYSIS_TEXT,
+                        "decision": policy.media_consent(session, order, "ai_analysis")},
     }
 
 
@@ -59,9 +61,19 @@ def accept_terms(order_id: int, body: TermsInput, actor: dict = Depends(require_
 @router.put("/{order_id}/photo-consent", status_code=204)
 def set_photo_consent(order_id: int, body: PhotoConsentInput, actor: dict = Depends(require_role("customer")),
                       session: Session = Depends(get_db)):
+    save_media_consent(session, order_id, body, actor, "photo_storage")
+
+
+@router.put("/{order_id}/ai-consent", status_code=204)
+def set_ai_consent(order_id: int, body: PhotoConsentInput, actor: dict = Depends(require_role("customer")),
+                   session: Session = Depends(get_db)):
+    save_media_consent(session, order_id, body, actor, "ai_analysis")
+
+
+def save_media_consent(session: Session, order_id: int, body: PhotoConsentInput, actor: dict, consent_type: str):
     order = resolve_order(session, order_id, actor, lock=True)
     try:
-        policy.record_photo_consent(session, order, body.version, body.decision)
+        policy.record_media_consent(session, order, consent_type, body.version, body.decision)
         session.commit()
     except ValueError as error:
         session.rollback()

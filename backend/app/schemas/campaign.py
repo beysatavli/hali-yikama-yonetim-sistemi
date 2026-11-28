@@ -116,6 +116,10 @@ class CampaignPreviewRead(BaseModel):
     mode: Literal["preview"] = "preview"
 
 
+class CampaignAcceptance(CampaignPreviewRequest):
+    expected_total_amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+
+
 class CampaignRedemptionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

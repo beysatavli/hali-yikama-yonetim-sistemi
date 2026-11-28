@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.campaign import CampaignAcceptance
+
 
 class QuoteCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -77,11 +79,14 @@ class QuoteDecisionCreate(BaseModel):
     decision: Literal["accepted", "rejected"]
     reason: str | None = None
     terms_version: str | None = Field(default=None, min_length=1, max_length=30)
+    campaign: CampaignAcceptance | None = None
 
     @model_validator(mode="after")
     def terms_require_acceptance(self):
         if self.terms_version is not None and self.decision != "accepted":
             raise ValueError("Hizmet koşulları yalnızca teklif kabulünde gönderilebilir.")
+        if self.campaign is not None and self.decision != "accepted":
+            raise ValueError("Kampanya yalnızca teklif kabulünde uygulanabilir.")
         return self
 
     @field_validator("reason")

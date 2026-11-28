@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth.vendor_access import has_vendor_role
 from app.auth.dependencies import get_current_user_id, require_role
 from app.database import get_db
+from app.models.campaign import CampaignRedemption
 from app.models.order import Order
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
@@ -31,6 +32,16 @@ def translate_error(error: Exception):
 def serialize_quote(session: Session, quote: Quote):
     items = QuoteRepository.get_items(session, quote.id)
     decision = QuoteRepository.get_decision(session, quote.id)
+    base = sum((item.line_total or Decimal(0) for item in items), Decimal(0))
+    pricing = {"total_amount": float(base)}
+    if decision is not None and decision.campaign_redemption_id is not None:
+        redemption = session.get(CampaignRedemption, decision.campaign_redemption_id)
+        pricing = {
+            "total_amount": float(decision.total_amount),
+            "base_amount": float(redemption.eligible_amount),
+            "campaign_discount_amount": float(redemption.discount_amount),
+            "campaign_id": redemption.campaign_id,
+        }
     return {
         "id": quote.id,
         "order_id": quote.order_id,
@@ -63,7 +74,7 @@ def serialize_quote(session: Session, quote: Quote):
             }
             for item in items
         ],
-        "total_amount": float(sum((item.line_total or Decimal(0) for item in items), Decimal(0))),
+        **pricing,
         "decision": None if decision is None else {
             "id": decision.id,
             "decision": decision.decision,

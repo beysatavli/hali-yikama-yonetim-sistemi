@@ -1,4 +1,5 @@
 """Firma panelinin tesis → kontrol → teklif → müşteri kararı HTTP akışı."""
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -8,6 +9,7 @@ from app.models.carpet import Carpet
 from app.models.carpet_type import CarpetType
 from app.models.order import Order
 from app.models.order_item import OrderItem
+from app.models.vendor import Vendor
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_stain_price import VendorStainPrice
 from app.services.quote_service import QuoteService
@@ -256,3 +258,39 @@ def test_sending_and_removing_a_line_cannot_publish_an_incomplete_quote(facility
     assert result == ['conflict', 'ok']
     saved = checked(client.get(f"/api/quotes/order/{data['order']}", headers=headers(data['owner'], 'vendor_owner')))[0]
     assert (saved['status'], len(saved['items'])) in [('draft', 1), ('sent', 2)]
+
+
+def test_facility_reads_an_individual_order_with_vendor_scope(facility, pg_sessions, pg_client):
+    data = facility
+    base = f"/api/orders/vendor/{data['vendor']}"
+    path = f"{base}/{data['order']}"
+    owner = headers(data["owner"], "vendor_owner")
+    customer = headers(data["customer"], "customer")
+    with pg_sessions.begin() as db:
+        outside_vendor = Vendor(
+            owner_user_id=data["customer"], company_name="Diğer firma", phone_number="5550000000",
+            status="approved", reviewed_by=data["owner"], reviewed_at=datetime.now(timezone.utc),
+        )
+        db.add(outside_vendor)
+        db.flush()
+        other_order = Order(vendor_id=outside_vendor.id, customer_id=data["customer"])
+        db.add(other_order)
+        db.add(VendorStaffRole(staff_id=data["staff"], role_code="quality_control", assigned_by=data["owner"]))
+        db.flush()
+        other_order_id, outside_vendor_id = other_order.id, outside_vendor.id
+
+    response = pg_client.get(path, headers=owner)
+    order = checked(response)
+    assert response.headers["cache-control"] == "private, no-store"
+    assert order["vendor_id"] == data["vendor"] and order["status"] == "picked_up"
+    assert {item["id"] for item in order["items"]} == set(data["items"])
+    assert order == checked(pg_client.get(f"/api/orders/{data['order']}", headers=customer))
+    quality = headers(data["courier"], "quality_control")
+    assert checked(pg_client.get(path, headers=quality)) == order
+    assert pg_client.get(path).status_code == 401
+    assert pg_client.get(path, headers=customer).status_code == 403
+    assert pg_client.get(path, headers=headers(data["customer"], "vendor_owner")).status_code == 404
+    assert pg_client.get(f"{base}/{other_order_id}", headers=owner).status_code == 404
+    assert pg_client.get(f"/api/orders/vendor/{outside_vendor_id}/{other_order_id}", headers=owner).status_code == 404
+    assert pg_client.get(f"{base}/0", headers=owner).status_code == 422
+    assert "items" in checked(pg_client.get(f"{base}/operations", headers=owner))

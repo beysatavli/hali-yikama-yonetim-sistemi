@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.vendor_resources import FLEET_MANAGERS, STAFF_MANAGERS, resource_vendor
 from app.models.carpet_type import CarpetType
+from app.models.customer_feedback import VendorReview, review_is_visible
 from app.models.location import City, District
 from app.models.user import User
 from app.models.vendor import Vendor
@@ -26,6 +27,14 @@ def visible_vendor_conditions():
         User.is_active.is_(True), User.deleted_at.is_(None),
         Vendor.minimum_order_amount >= 0, Vendor.minimum_order_amount <= MAX_MONEY,
         Vendor.commission_rate >= 0, Vendor.commission_rate <= 100,
+    )
+
+
+def vendor_review_stats():
+    return (
+        select(VendorReview.vendor_id, func.avg(VendorReview.rating).label("average_rating"),
+               func.count().label("review_count"))
+        .where(review_is_visible()).group_by(VendorReview.vendor_id).subquery()
     )
 
 
@@ -131,7 +140,7 @@ class ServiceAreaService:
 
 class VendorDiscoveryService:
     @staticmethod
-    def search(session: Session, filters: VendorSearch):
+    def search(session: Session, filters: VendorSearch, *, recommend: bool = False):
         price = literal(None)
         if filters.carpet_type_id is not None:
             price = select(VendorServiceModel.price_per_sqm).join(
@@ -153,9 +162,14 @@ class VendorDiscoveryService:
         if filters.pickup_from is not None:
             slot = slot.where(VendorTimeSlot.starts_at >= filters.pickup_from, VendorTimeSlot.ends_at <= filters.pickup_until)
         next_pickup = slot.correlate(Vendor).scalar_subquery()
-        query = select(Vendor, price.label("price_per_sqm"), next_pickup.label("next_available_pickup")).join(
-            User, User.id == Vendor.owner_user_id,
-        ).where(*visible_vendor_conditions())
+        reviews = vendor_review_stats()
+        query = (
+            select(Vendor, price.label("price_per_sqm"), next_pickup.label("next_available_pickup"),
+                   reviews.c.average_rating, func.coalesce(reviews.c.review_count, 0))
+            .join(User, User.id == Vendor.owner_user_id)
+            .outerjoin(reviews, reviews.c.vendor_id == Vendor.id)
+            .where(*visible_vendor_conditions())
+        )
         if filters.q and filters.q.strip():
             query = query.where(Vendor.company_name.icontains(filters.q.strip(), autoescape=True))
         # Her sonuçta en az bir geçerli, aktif hizmet bölgesi bulunmalı.
@@ -169,6 +183,8 @@ class VendorDiscoveryService:
             query = query.where(Vendor.minimum_order_amount <= filters.max_minimum_order_amount)
         if filters.max_service_days is not None:
             query = query.where(Vendor.estimated_service_days <= filters.max_service_days)
+        if filters.min_average_rating is not None:
+            query = query.where(reviews.c.average_rating >= filters.min_average_rating)
         if filters.available_pickup or filters.pickup_from is not None:
             query = query.where(next_pickup.is_not(None))
         sort = {
@@ -176,11 +192,21 @@ class VendorDiscoveryService:
             "minimum_order_amount": Vendor.minimum_order_amount,
             "estimated_service_days": Vendor.estimated_service_days,
             "price_per_sqm": price, "next_available_pickup": next_pickup,
+            "average_rating": reviews.c.average_rating,
         }[filters.sort_by]
         ordered = sort.desc() if filters.sort_order == "desc" else sort.asc()
-        rows = session.execute(query.order_by(ordered.nulls_last(), Vendor.id).offset(filters.offset).limit(filters.limit + 1)).all()
+        order_by = (ordered.nulls_last(), Vendor.id)
+        if recommend:
+            count = func.coalesce(reviews.c.review_count, 0)
+            # Shrink sparse ratings towards three stars, using the weight of five reviews.
+            confidence_adjusted_rating = (func.coalesce(reviews.c.average_rating, 3) * count + 15) / (count + 5)
+            order_by = (
+                next_pickup.is_(None), confidence_adjusted_rating.desc(), next_pickup.asc().nulls_last(),
+                price.asc().nulls_last(), Vendor.estimated_service_days.asc().nulls_last(), Vendor.id,
+            )
+        rows = session.execute(query.order_by(*order_by).offset(filters.offset).limit(filters.limit + 1)).all()
         selected = rows[:filters.limit]
-        grouped = {vendor.id: [] for vendor, _, _ in selected}
+        grouped = {row[0].id: [] for row in selected}
         if grouped:
             for area, district, city in session.execute(areas.where(
                 VendorServiceArea.vendor_id.in_(grouped),

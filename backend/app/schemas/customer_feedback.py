@@ -30,6 +30,80 @@ class ReviewRead(PublicReviewRead):
     order_id: int
 
 
+class ReviewReplyWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    body: Note
+
+
+class ReviewReplyRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    review_id: int
+    body: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class VendorReviewRead(PublicReviewRead):
+    reply: ReviewReplyRead | None
+
+
+class ReviewModerationWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hidden: bool = Field(strict=True)
+    reason: Note
+
+
+class ReviewModerationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    review_id: int
+    hidden: bool
+    reason: str
+    moderated_by: int
+    moderated_at: datetime
+
+
+class AdminReviewRead(ReviewRead):
+    reply: ReviewReplyRead | None
+    moderation: ReviewModerationRead | None
+
+
+ReviewReportStatus = Literal["pending", "resolved", "dismissed"]
+
+
+class ReviewReportCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Note
+
+
+class ReviewReportReceipt(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    review_id: int
+    status: ReviewReportStatus
+    created_at: datetime
+
+
+class ReviewReportRead(ReviewReportReceipt):
+    reporter_user_id: int
+    reason: str
+    resolution: str | None
+    resolved_by: int | None
+    resolved_at: datetime | None
+
+
+class ReviewReportUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["resolved", "dismissed"]
+    resolution: Note
+
+
 class ComplaintCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

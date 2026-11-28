@@ -1,0 +1,256 @@
+from datetime import datetime, timezone
+from io import BytesIO
+
+import httpx
+from PIL import Image
+from sqlalchemy import func, select
+
+from app.models.appointment import Appointment
+from app.models.evidence import CarpetDamage
+from app.models.order import Order
+from app.models.order_address import OrderAddress
+from app.models.vendor_time_slot import VendorTimeSlot
+from app.services import carpet_analysis_provider, road_matrix_service
+from app.services.order_policy_service import POLICY_VERSION
+from test_admin_orders_postgresql import admin  # noqa: F401
+from test_admin_reports_postgresql import freeze_report_clock
+from test_appointments_postgresql import pg_booking, pg_client  # noqa: F401
+from test_evidence_postgresql import media_store, set_status, upload  # noqa: F401
+from test_facility_quotes_postgresql import checked, facility  # noqa: F401
+from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
+from test_transport_tasks import headers
+from test_vendor_discovery_postgresql import discovery, ids  # noqa: F401
+
+
+def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
+    admin, facility, media_store, pg_client, pg_sessions, monkeypatch,
+):
+    customer = headers(facility["customer"], "customer")
+    owner = headers(facility["owner"], "vendor_owner")
+    courier = headers(facility["courier"], "courier")
+    set_status(pg_sessions, facility, "pending")
+    original = BytesIO()
+    metadata = Image.Exif()
+    metadata[270] = "private_original_description"
+    Image.new("RGB", (8, 6), "red").save(original, format="JPEG", exif=metadata)
+    photo = checked(upload(pg_client, facility, content=original.getvalue(), mime="image/jpeg",
+                           filename="private-filename.jpg"), 201)
+    order = f"/api/orders/{facility['order']}"
+    path = f"/api/evidence/photos/{photo['id']}/analyses"
+    consent = {"version": POLICY_VERSION, "decision": "granted"}
+    calls = []
+
+    def handle(request: httpx.Request):
+        assert request.url.host == "analysis.example.test"
+        assert request.headers["Authorization"] == "Bearer isolated-analysis-token"
+        body = request.read()
+        assert b"private_original_description" not in body and b"private-filename.jpg" not in body
+        assert b"filename=\"carpet.jpg\"" in body and b"\xff\xd8" in body
+        calls.append(body)
+        if len(calls) == 1:
+            return httpx.Response(200, json={"image_usable": True, "findings": [
+                {"kind": "damage", "label": "Saçak", "confidence": 8},
+            ]})
+        return httpx.Response(200, json={"image_usable": True, "findings": [
+            {"kind": "stain", "label": "Leke izi", "confidence": 0.82},
+        ]})
+
+    client = httpx.Client
+    monkeypatch.setattr(carpet_analysis_provider.httpx, "Client",
+                        lambda **kwargs: client(transport=httpx.MockTransport(handle), **kwargs))
+    monkeypatch.setenv("CARPET_ANALYSIS_URL", "https://analysis.example.test/predict")
+    monkeypatch.setenv("CARPET_ANALYSIS_TOKEN", "isolated-analysis-token")
+    monkeypatch.setenv("CARPET_ANALYSIS_MODEL", "demo-findings")
+    monkeypatch.setenv("CARPET_ANALYSIS_MODEL_VERSION", "test-v1")
+
+    assert pg_client.post(path).status_code == 401
+    assert pg_client.post(path, headers=owner).status_code == 403
+    assert pg_client.post(path, headers=courier).status_code == 404
+    assert not calls
+    assert pg_client.put(order + "/ai-consent", headers=customer, json=consent).status_code == 204
+    assert checked(pg_client.get(order + "/policies", headers=customer))["ai_analysis"]["decision"] == "granted"
+    failed = checked(pg_client.post(path, headers=owner), 201)
+    assert failed["status"] == "failed" and failed["raw_result"] == {}
+    response = pg_client.post(path, headers=customer)
+    assert response.headers["cache-control"] == "private, no-store"
+    result = checked(response, 201)
+    assert result["status"] == "succeeded" and result["model_version"] == "test-v1"
+    assert result["raw_result"]["findings"][0]["label"] == "Leke izi"
+    assert checked(pg_client.post(path, headers=owner)) == result
+    assert len(calls) == 2
+    with pg_sessions() as db:
+        assert db.scalar(select(func.count()).select_from(CarpetDamage).where(
+            CarpetDamage.order_item_id == photo["order_item_id"],
+        )) == 0
+
+    assert pg_client.put(order + "/ai-consent", headers=customer, json=consent | {
+        "decision": "withdrawn",
+    }).status_code == 204
+    assert pg_client.post(path, headers=owner).status_code == 403
+    assert checked(pg_client.get(path, headers=owner, params={"limit": 1})) == {"items": [result], "has_more": True}
+    assert checked(pg_client.get(path, headers=owner, params={"offset": 1}))["items"] == [failed]
+    assert pg_client.get(path, headers=courier).status_code == 404
+    assert len(calls) == 2
+
+    _, administrator = admin
+    timeline = f"/api/admin/orders/{facility['order']}/timeline"
+    assert pg_client.get(timeline, headers=owner).status_code == 403
+    events = checked(pg_client.get(timeline, headers=administrator))["items"]
+    analyses = [event for event in events if event["kind"] == "ai_analysis"]
+    assert [(event["status"], event["event_id"]) for event in analyses] == [
+        ("succeeded", result["id"]), ("failed", failed["id"]),
+    ]
+    assert analyses[0]["reference_id"] == photo["id"]
+    assert analyses[0]["order_item_id"] == photo["order_item_id"]
+    assert analyses[0]["details"] == {
+        "model_name": "demo-findings", "model_version": "test-v1", "result": result["raw_result"],
+    }
+    assert analyses[1]["details"]["result"] is None
+    other_events = checked(pg_client.get(f"/api/admin/orders/{facility['orders'][1]}/timeline",
+                                         headers=administrator))["items"]
+    assert all(event["kind"] != "ai_analysis" for event in other_events)
+
+
+def test_recommendations_use_real_coverage_active_tariffs_and_pickup_slots(discovery, pg_client, pg_sessions):
+    path = "/api/vendors/recommendations"
+    primary, secondary = discovery["vendor"], discovery["second_vendor"]
+    params = {"district_id": discovery["districts"][0], "carpet_type_id": discovery["type"]}
+    assert pg_client.get(path).status_code == 422
+    assert ids(checked(pg_client.get(path, params=params))) == [primary, secondary]
+    assert ids(checked(pg_client.get(path, params={"district_id": discovery["districts"][2]}))) == [secondary]
+    with pg_sessions.begin() as db:
+        db.get(VendorTimeSlot, discovery["slot"]).is_active = False
+    page = checked(pg_client.get(path, params=params | {"limit": 1}))
+    assert ids(page) == [primary] and page["has_more"]
+    assert page["items"][0]["price_per_sqm"] == 50
+    assert ids(checked(pg_client.get(path, params=params | {"offset": 1}))) == [secondary]
+
+
+def test_forecast_counts_local_days_and_distinguishes_no_history(admin, pg_booking, pg_sessions, pg_client, monkeypatch):
+    _, manager = admin
+    customer_id, vendor_id = pg_booking["customer"], pg_booking["vendor"]
+    path = "/api/admin/reports/demand-forecast"
+    freeze_report_clock(monkeypatch, datetime(2026, 11, 23, 12, tzinfo=timezone.utc))
+    with pg_sessions.begin() as db:
+        for order_id in pg_booking["orders"]:
+            db.get(Order, order_id).created_at = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    assert pg_client.get(path, headers=headers(customer_id, "customer")).status_code == 403
+    params = {"days": 1, "vendor_id": vendor_id}
+    empty, = checked(pg_client.get(path, headers=manager, params=params))["items"]
+    assert empty["expected_order_count"] is None and empty["historical_days"] == 0
+    with pg_sessions.begin() as db:
+        for day in (2, 2, 16, 23):
+            db.add(Order(customer_id=customer_id, vendor_id=vendor_id,
+                         created_at=datetime(2026, 11, day, 21, tzinfo=timezone.utc)))
+    forecast = checked(pg_client.get(path, headers=manager, params=params))
+    assert forecast["history_start"] == "2026-11-03"
+    assert forecast["history_end_exclusive"] == "2026-11-23"
+    assert forecast["items"] == [{"date": "2026-11-24", "expected_order_count": 1.0, "historical_days": 3}]
+
+
+def test_route_preview_preserves_windows_and_reports_unusable_stops(pg_logistics, pg_sessions, pg_client):
+    owner = headers(pg_logistics["owner"], "vendor_owner")
+    courier = headers(pg_logistics["courier"], "courier")
+    first, second = pg_logistics["appointments"]
+    with pg_sessions.begin() as db:
+        a, b = db.get(Appointment, first), db.get(Appointment, second)
+        slot = db.get(VendorTimeSlot, a.time_slot_id)
+        starts_at, ends_at = slot.starts_at, slot.ends_at
+        near, far = db.get(OrderAddress, a.address_id), db.get(OrderAddress, b.address_id)
+        near.latitude, near.longitude = 41, 29
+        far.latitude, far.longitude = 41, 29.01
+        far_id = far.id
+    body = {"appointment_ids": [second, first], "starts_at": starts_at.isoformat(),
+            "origin": {"latitude": 41, "longitude": 29}}
+    path = f"/api/vendors/{pg_logistics['vendor']}/route-plan"
+    assert pg_client.post(path, headers=courier, json=body).status_code == 403
+    assert pg_client.post(path, headers=owner, json=body | {"appointment_ids": [first, first]}).status_code == 422
+    assert pg_client.post(path, headers=owner, json=body | {"appointment_ids": [first, 2**63 - 1]}).status_code == 404
+    plan = checked(pg_client.post(path, headers=owner, json=body))
+    assert plan["unplanned"] == [] and plan["total_distance_km"] > 0
+    assert [stop["appointment_id"] for stop in plan["stops"]] == [first, second]
+    assert all(starts_at <= datetime.fromisoformat(stop["starts_at"])
+               < datetime.fromisoformat(stop["ends_at"]) <= ends_at for stop in plan["stops"])
+    with pg_sessions.begin() as db:
+        far = db.get(OrderAddress, far_id)
+        far.latitude = far.longitude = None
+    plan = checked(pg_client.post(path, headers=owner, json=body | {"starts_at": ends_at.isoformat()}))
+    assert plan["stops"] == []
+    assert {stop["appointment_id"]: stop["reason"] for stop in plan["unplanned"]} == {
+        first: "time_window_unreachable", second: "missing_coordinates",
+    }
+
+
+def test_road_preview_uses_driving_times_and_does_not_invent_missing_routes(pg_logistics, pg_sessions, pg_client, monkeypatch):
+    owner = headers(pg_logistics["owner"], "vendor_owner")
+    first, second = pg_logistics["appointments"]
+    with pg_sessions.begin() as db:
+        a, b = db.get(Appointment, first), db.get(Appointment, second)
+        starts_at = db.get(VendorTimeSlot, a.time_slot_id).starts_at
+        near, far = db.get(OrderAddress, a.address_id), db.get(OrderAddress, b.address_id)
+        near.latitude, near.longitude = 41, 29
+        far.latitude, far.longitude = 41, 29.01
+    body = {"appointment_ids": [first, second], "starts_at": starts_at.isoformat(),
+            "origin": {"latitude": 41, "longitude": 29}, "travel_mode": "road"}
+    path = f"/api/vendors/{pg_logistics['vendor']}/route-plan"
+    monkeypatch.delenv("ROUTING_OSRM_URL", raising=False)
+    assert pg_client.post(path, headers=owner, json=body).status_code == 503
+    monkeypatch.setenv("ROUTING_OSRM_URL", "https://routing.example.test")
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={
+            "code": "Ok",
+            "durations": [[0, 1200, 240], [1200, 0, 600], [240, None, 0]],
+            "distances": [[0, 13000, 2000], [13000, 0, 5000], [2000, None, 0]],
+        })
+
+    client = httpx.Client
+    monkeypatch.setattr(road_matrix_service.httpx, "Client",
+                        lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs))
+    assert pg_client.post(path, headers=headers(pg_logistics["courier"], "courier"), json=body).status_code == 403
+    assert calls == []
+    plan = checked(pg_client.post(path, headers=owner, json=body))
+    assert len(calls) == 1
+    assert plan["method"] == "earliest_completion_road" and plan["total_distance_km"] == 2
+    assert [stop["appointment_id"] for stop in plan["stops"]] == [second]
+    assert plan["stops"][0]["travel_minutes"] == 4 and plan["stops"][0]["traffic_applied"] is None
+    assert plan["unplanned"] == [{"appointment_id": first, "reason": "road_route_unavailable"}]
+
+
+def test_traffic_preview_preserves_provider_fallback_and_reference(pg_logistics, pg_sessions, pg_client, monkeypatch):
+    owner = headers(pg_logistics["owner"], "vendor_owner")
+    first, second = pg_logistics["appointments"]
+    with pg_sessions.begin() as db:
+        a, b = db.get(Appointment, first), db.get(Appointment, second)
+        starts_at = db.get(VendorTimeSlot, a.time_slot_id).starts_at
+        near, far = db.get(OrderAddress, a.address_id), db.get(OrderAddress, b.address_id)
+        near.latitude, near.longitude = 41, 29.01
+        far.latitude, far.longitude = 41, 29.02
+    body = {"appointment_ids": [first, second], "starts_at": starts_at.isoformat(),
+            "origin": {"latitude": 41, "longitude": 29}, "travel_mode": "traffic"}
+    path = f"/api/vendors/{pg_logistics['vendor']}/route-plan"
+    monkeypatch.delenv("ROUTING_GOOGLE_API_KEY", raising=False)
+    assert pg_client.post(path, headers=owner, json=body).status_code == 503
+    monkeypatch.setenv("ROUTING_GOOGLE_API_KEY", "provider-test-only")
+
+    def handler(request):
+        assert request.url.host == "routes.googleapis.com"
+        return httpx.Response(200, json=[
+            {"originIndex": i, "destinationIndex": j, "condition": "ROUTE_EXISTS",
+             "distanceMeters": 1000, "duration": f"{(j + 1) * 60}s",
+             **({"fallbackInfo": {"reason": "SERVER_ERROR"}} if j == 2 else {})}
+            for i in range(3) for j in range(3)
+        ])
+
+    client = httpx.Client
+    monkeypatch.setattr(road_matrix_service.httpx, "Client",
+                        lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs))
+    plan = checked(pg_client.post(path, headers=owner, json=body))
+    assert plan["method"] == "earliest_completion_traffic"
+    assert datetime.fromisoformat(plan["traffic_reference_at"]) == starts_at
+    assert plan["unplanned"] == []
+    assert [(stop["appointment_id"], stop["traffic_applied"], stop["travel_minutes"]) for stop in plan["stops"]] == [
+        (first, True, 2), (second, False, 3),
+    ]

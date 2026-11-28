@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.enums.order_status import OrderStatus
+from app.schemas.quality_control import QualityResult
 
 
 class OrderAddressCreate(BaseModel):
@@ -65,6 +66,7 @@ class OperationCarpetRead(BaseModel):
     qr_url: str
     has_before_photo: bool
     has_after_photo: bool
+    quality_result: QualityResult | None = None
 
 
 class OrderOperationRead(BaseModel):

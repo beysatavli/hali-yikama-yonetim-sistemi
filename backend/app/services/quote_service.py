@@ -15,6 +15,8 @@ from app.models.quote_item import QuoteItem
 from app.models.stain_type import StainType
 from app.models.vendor_stain_price import VendorStainPrice
 from app.repositories.quote_repository import QuoteRepository
+from app.schemas.campaign import CampaignAcceptance
+from app.services.campaign_service import matches_accepted_campaign, reserve_quote_campaign
 from app.services.order_policy_service import accept_terms, customer_order
 
 
@@ -299,21 +301,31 @@ class QuoteService:
             raise LookupError("Teklif bulunamadı.") from error
         if quote.quote_type != "final" or quote.status != "sent":
             raise ValueError("Yalnızca gönderilmiş kesin teklif için karar verilebilir.")
+        campaign = CampaignAcceptance.model_validate(data["campaign"]) if data.get("campaign") is not None else None
+        if campaign is not None and data["decision"] != "accepted":
+            raise ValueError("Kampanya yalnızca teklif kabulünde uygulanabilir.")
+        existing = QuoteRepository.get_decision(session, quote.id)
+        if existing is not None and campaign is not None:
+            if existing.reason == data.get("reason") and matches_accepted_campaign(session, existing, campaign):
+                return existing
+            raise ValueError("Bu teklif için daha önce karar verilmiş.")
         if quote.expires_at is not None and quote.expires_at <= datetime.now(timezone.utc):
             raise ValueError("Teklifin geçerlilik süresi dolmuş.")
         if order.status != OrderStatus.AWAITING_PRICE_APPROVAL.value:
             raise ValueError("Sipariş teklif onayı aşamasında değil.")
-        if QuoteRepository.get_decision(session, quote.id) is not None:
+        if existing is not None:
             raise ValueError("Bu teklif için daha önce karar verilmiş.")
 
         if data["decision"] == "accepted" and data.get("terms_version") is not None:
             accept_terms(session, order, data["terms_version"])
+        redemption = reserve_quote_campaign(session, order, quote.id, campaign) if campaign is not None else None
         decision = QuoteDecision(
             quote_id=quote.id,
             order_id=order.id,
             customer_id=customer_id,
             decision=data["decision"],
             reason=data.get("reason"),
+            campaign_redemption_id=redemption.id if redemption is not None else None,
         )
         session.add(decision)
         if data["decision"] == "accepted":
