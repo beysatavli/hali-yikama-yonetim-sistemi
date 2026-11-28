@@ -268,11 +268,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
             child: Text(
-              'Devam eden siparişler',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              'Devam eden siparişler (${orders.length})',
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
           if (orders.isEmpty)
