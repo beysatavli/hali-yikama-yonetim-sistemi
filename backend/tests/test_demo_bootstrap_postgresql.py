@@ -41,10 +41,12 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
     queued_delivery = None
     with pg_sessions() as session:
         if bootstrap_demo.NOTIFICATION_DELIVERY_SQL in old_files:
-            session.add(UserNotificationChannel(user_id=data["customer"], channel="sms", destination="5550000000"))
+            appointment = session.get(Appointment, data["appointments"][0])
+            customer_id = session.get(Order, appointment.order_id).customer_id
+            session.add(UserNotificationChannel(user_id=customer_id, channel="sms", destination="5550000000"))
             session.flush()
             notice = UserNotification(
-                user_id=data["customer"], notification_type="system", title="Yükseltme kontrolü", message="Test kaydı",
+                user_id=customer_id, notification_type="system", title="Yükseltme kontrolü", message="Test kaydı",
             )
             session.add(notice)
             session.flush()
