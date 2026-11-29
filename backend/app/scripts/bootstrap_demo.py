@@ -21,6 +21,7 @@ CAMPAIGN_QUOTE_SQL = APP_SQL_ROOT / "campaign_quote_amount.sql"
 VENDOR_REVIEW_MODERATION_SQL = APP_SQL_ROOT / "vendor_review_moderation.sql"
 NOTIFICATION_DELIVERY_SQL = APP_SQL_ROOT / "notification_delivery.sql"
 WORKFLOW_NOTIFICATIONS_SQL = APP_SQL_ROOT / "customer_workflow_notifications.sql"
+PICKUP_COUNTS_SQL = APP_SQL_ROOT / "pickup_item_counts.sql"
 
 
 def schema_files():
@@ -37,6 +38,7 @@ def schema_files():
         NOTIFICATIONS_SQL, CAMPAIGN_QUOTE_SQL, VENDOR_REVIEW_MODERATION_SQL,
         NOTIFICATION_DELIVERY_SQL, WORKFLOW_NOTIFICATIONS_SQL,
         *files[BASE_PRESENTATION_SQL_STEPS:],
+        PICKUP_COUNTS_SQL,
     ]
 
 

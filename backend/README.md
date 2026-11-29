@@ -2,7 +2,8 @@
 
 Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–75
 şemasını kullanır. Demo başlatıcısı önce SQL 01–71 ve `backend/sql/`
-dizinindeki beş uygulama adımını, ardından SQL 72–75'i uygular. Kurulu demo
+dizinindeki beş uygulama adımını, ardından SQL 72–75'i ve
+`backend/sql/pickup_item_counts.sql` adımını uygular. Kurulu demo
 veritabanında dosya özetleri doğrulanır ve yalnızca yeni adımlar uygulanır.
 
 `beyza` dalını tek başına çalıştırırken `BACKEND_SQL_DIR` değişkeni için
@@ -24,6 +25,19 @@ uvicorn app.main:app --reload
 OpenAPI sözleşmesi `/docs` adresindedir. Müşteri teslim onayı normal siparişi
 `delivered`, ret sonrası geri teslimi `returned` durumuna taşır. Komisyon ve
 hakediş API uçları yöneticiye okuma erişimi sağlar.
+
+## Alımda halı adedi doğrulaması
+
+Kurye ekranı önce `GET /api/transport-tasks/{task_id}/context` yanıtındaki
+`order_item_count` değerini gösterir. Kuryenin saydığı adet
+`POST /api/transport-tasks/{task_id}/complete-pickup` adresine
+`{"picked_up_count": 2}` gibi JSON gövdesiyle gönderilir.
+
+Adetler eşleştiğinde sistem alımı tamamlar ve adet, işlemi yapan kullanıcı
+ve kayıt zamanını görevle birlikte saklar. Adetler uyuşmadığında API
+`409` döndürür ve alım açık kalır. Aynı adetle yinelenen doğrulama
+mevcut sonucu döndürür. Önceki ekranların gövdesiz çağrıları çalışmaya
+devam eder ve bu alımlarda `pickup_count` alanı `null` döner.
 
 ## Durum geçmişi ve sipariş incelemesi
 

@@ -20,6 +20,20 @@ class TransportTaskStatusUpdate(BaseModel):
     status: Literal["in_progress", "completed", "cancelled"]
 
 
+class PickupCompletionWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    picked_up_count: int = Field(strict=True, ge=0, le=2**31 - 1)
+
+
+class PickupCountRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    picked_up_count: int
+    recorded_by: int
+    recorded_at: datetime
+
+
 class TransportTaskRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -32,6 +46,10 @@ class TransportTaskRead(BaseModel):
     status: Literal["assigned", "in_progress", "completed", "cancelled"]
     assigned_at: datetime
     notes: str | None
+
+
+class PickupCompletionRead(TransportTaskRead):
+    pickup_count: PickupCountRead | None = None
 
 
 class TransportTaskHistoryRead(BaseModel):
