@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,6 +15,7 @@ from app.models.transport_task import TransportTask
 from app.models.user import User
 from app.models.vendor import Vendor
 from app.repositories.order_repository import OrderRepository
+from app.services.admin_audit_service import record_admin_action
 from app.services.appointment_service import AppointmentService
 from app.services.order_policy_service import customer_order, has_accepted_terms
 from app.services.payment_service import PaymentService
@@ -130,11 +133,36 @@ class OrderService:
         order = OrderRepository.get_by_id(session, order_id, lock=True)
         if order is None or order.customer_id != customer_id:
             raise LookupError("Sipariş bulunamadı.")
+        return OrderService._cancel_before_pickup(session, order)
+
+    @staticmethod
+    def cancel_admin_order(
+        session: Session, admin_id: int, order_id: int, reason: str, *, request_id: UUID,
+    ) -> Order:
+        order = OrderRepository.get_by_id(session, order_id, lock=True)
+        if order is None:
+            raise LookupError("Sipariş bulunamadı.")
         if order.status == OrderStatus.CANCELLED:
             return order
+        OrderService._require_before_pickup(order)
+        record_admin_action(
+            session, actor_id=admin_id, action_type="order_cancelled", resource_type="order", resource_id=order.id,
+            summary="Sipariş yönetici tarafından iptal edildi.",
+            details={"previous_status": order.status, "reason": reason}, request_id=request_id,
+        )
+        return OrderService._save_status(session, order, OrderStatus.CANCELLED)
+
+    @staticmethod
+    def _cancel_before_pickup(session: Session, order: Order) -> Order:
+        if order.status == OrderStatus.CANCELLED:
+            return order
+        OrderService._require_before_pickup(order)
+        return OrderService._save_status(session, order, OrderStatus.CANCELLED)
+
+    @staticmethod
+    def _require_before_pickup(order: Order) -> None:
         if order.status not in CANCELLABLE_ORDER_STATUSES:
             raise ValueError("Sipariş yalnızca alım başlamadan önce iptal edilebilir.")
-        return OrderService._save_status(session, order, OrderStatus.CANCELLED)
 
     @staticmethod
     def confirm_receipt(session: Session, customer_id: int, order_id: int) -> Order:

@@ -4,12 +4,15 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import require_role
 from app.auth.ownership import get_active_vendor_id_for_user
 from app.database import get_db
+from app.demo_environment import is_demo_database
 from app.enums.order_operations import OPERATION_ROLES_BY_STATUS
 from app.enums.order_status import OrderStatus
 from app.repositories.order_repository import OrderRepository
 from app.routes.appointment_errors import appointment_errors
+from app.routes.financial_errors import financial_errors
 from app.schemas.order import OperationQueueRead, OrderCreate
-from app.schemas.payment import CustomerPaymentStatus
+from app.schemas.payment import CustomerPaymentStatus, DemoPaymentRequest
+from app.services.demo_payment_service import settle_demo_payment
 from app.services.order_operations_service import list_operation_queue
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
@@ -196,6 +199,24 @@ def get_order_payment(
     payment = PaymentService.get_customer_payment(session, user["user_id"], order_id)
     if payment is None:
         raise HTTPException(status_code=404, detail="Ödeme kaydı bulunamadı.")
+    response.headers["Cache-Control"] = "no-store"
+    return payment
+
+
+@router.post("/{order_id}/payment/demo", response_model=CustomerPaymentStatus)
+def process_demo_payment(
+    body: DemoPaymentRequest,
+    response: Response,
+    order_id: int = Path(gt=0, le=2**63 - 1),
+    user: dict = Depends(require_role("customer")),
+    session: Session = Depends(get_db),
+):
+    if not is_demo_database(session.get_bind().url):
+        raise HTTPException(404, detail="Demo ödeme bu ortamda kullanılamıyor.")
+    with financial_errors(session):
+        payment = settle_demo_payment(session, user["user_id"], order_id, body)
+        session.commit()
+        session.refresh(payment)
     response.headers["Cache-Control"] = "no-store"
     return payment
 

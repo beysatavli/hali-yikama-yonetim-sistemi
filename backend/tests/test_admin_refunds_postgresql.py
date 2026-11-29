@@ -1,8 +1,13 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+from uuid import uuid4
 
+from sqlalchemy import select
+
+from app.models.admin_audit_log import AdminAuditLog
 from app.models.payment import Refund
 from app.models.user import User
+from app.services.demo_payment_service import DEMO_PAYMENT_PROVIDER
 from test_admin_orders_postgresql import admin  # noqa: F401
 from test_appointments_postgresql import pg_booking, pg_client  # noqa: F401
 from test_facility_quotes_postgresql import checked, facility  # noqa: F401
@@ -42,7 +47,7 @@ def test_admin_refunds_read_real_partial_records_with_permissions(admin, facilit
         assert pg_client.get(path).status_code == 401
         assert pg_client.get(path, headers=customer).status_code == 403
         assert pg_client.get(path, headers=vendor).status_code == 403
-    assert pg_client.post(PATH, headers=token, json={}).status_code == 405
+    assert pg_client.post(PATH, headers=token, json={}).status_code == 422
 
     response = pg_client.get(PATH, headers=token, params={"limit": 1, "q": q})
     assert response.headers["Cache-Control"] == "no-store"
@@ -75,3 +80,51 @@ def test_admin_refunds_read_real_partial_records_with_permissions(admin, facilit
         session.commit()
     for path in (PATH, detail_path):
         assert pg_client.get(path, headers=token).status_code == 403
+
+
+def test_admin_refund_request_and_demo_resolution(admin, facility, pg_client, pg_sessions, monkeypatch):
+    admin_id, token = admin
+    customer = headers(facility["customer"], "customer")
+    decide_quote(pg_client, facility)
+    payment = bind(pg_sessions, begin(pg_sessions, facility, DEMO_PAYMENT_PROVIDER))
+    body = {"payment_id": payment.id, "amount": "100.00", "reason": "Kısmi iade", "idempotency_key": str(uuid4())}
+    assert pg_client.post(PATH, headers=customer, json=body).status_code == 403
+    assert pg_client.post(PATH, headers=token, json=body).status_code == 404
+    apply(pg_sessions, provider_result(payment))
+
+    refund = checked(pg_client.post(PATH, headers=token, json=body), 201)
+    assert (refund["status"], refund["amount"]) == ("pending", "100.00")
+    assert checked(pg_client.post(PATH, headers=token, json=body)) == refund
+    assert pg_client.post(PATH, headers=token, json=body | {"amount": "75.00"}).status_code == 409
+    over = body | {"amount": "350.00", "idempotency_key": str(uuid4())}
+    assert pg_client.post(PATH, headers=token, json=over).status_code == 409
+    result_path = f"{PATH}/{refund['id']}/demo-result"
+    result = {"outcome": "failed"}
+    assert pg_client.post(result_path, headers=token, json=result).status_code == 404
+    monkeypatch.setattr("app.routes.admin_refunds.is_demo_database", lambda url: True)
+    assert checked(pg_client.post(result_path, headers=token, json=result))["status"] == "failed"
+    retry = checked(pg_client.post(PATH, headers=token, json=over), 201)
+    result_path = f"{PATH}/{retry['id']}/demo-result"
+    for _ in range(2):
+        completed = checked(pg_client.post(result_path, headers=token, json={"outcome": "succeeded"}))
+        assert completed["status"] == "succeeded" and completed["refunded_at"]
+    assert pg_client.post(result_path, headers=token, json={"outcome": "failed"}).status_code == 409
+    assert pg_client.patch(f"{PATH}/{retry['id']}/cancel", headers=token).status_code == 409
+    waiting = checked(pg_client.post(PATH, headers=token, json=body | {
+        "amount": "90.00", "idempotency_key": str(uuid4()),
+    }), 201)
+    for _ in range(2):
+        assert checked(pg_client.patch(f"{PATH}/{waiting['id']}/cancel", headers=token))["status"] == "cancelled"
+    assert pg_client.post(PATH, headers=token, json=body | {
+        "amount": "97.30", "idempotency_key": str(uuid4()),
+    }).status_code == 201
+    history = checked(pg_client.get(f"{PATH}/{retry['id']}/history", headers=token))
+    assert [row["new_status"] for row in history["items"]] == ["succeeded", "processing", "pending"]
+    with pg_sessions() as session:
+        records = session.scalars(select(AdminAuditLog).where(
+            AdminAuditLog.actor_user_id == admin_id, AdminAuditLog.resource_type == "refund",
+        ).order_by(AdminAuditLog.id)).all()
+        assert [row.action_type for row in records] == [
+            "refund_requested", "demo_refund_resolved", "refund_requested", "demo_refund_resolved",
+            "refund_requested", "refund_cancelled", "refund_requested",
+        ]

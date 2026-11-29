@@ -1,5 +1,4 @@
 """Yalnızca ayrı yerel demo veritabanı için tekrar çalıştırılabilir kurgusal veri."""
-import os
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -8,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 
 from app.database import DATABASE_URL, SessionLocal
+from app.demo_environment import is_demo_database
 from app.models import Carpet, CarpetType, Role, User, Vendor, VendorServiceModel, VendorStaff, VendorStaffRole, VendorTimeSlot, Vehicle
 from app.models import City, District, VendorServiceArea
 from app.services.user_service import password_hash
@@ -25,10 +25,7 @@ ACCOUNTS = (
 
 def require_demo_database():
     url = make_url(DATABASE_URL)
-    if (os.getenv("DEMO_MODE") != "1" or url.database != "hali_yikama_demo"
-            or url.host not in {"127.0.0.1", "localhost"} or str(url.port) != os.getenv("DEMO_DB_PORT", "55440")
-            or url.query
-            or not url.drivername.startswith("postgresql")):
+    if not is_demo_database(url):
         raise RuntimeError("Demo verileri yalnızca DEMO_MODE=1 ve yerel hali_yikama_demo veritabanında kurulabilir.")
 
 

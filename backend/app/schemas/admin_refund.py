@@ -1,11 +1,27 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 AdminRefundStatus = Literal["pending", "processing", "succeeded", "failed", "cancelled"]
+
+
+class AdminRefundRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    payment_id: Annotated[int, Field(gt=0, le=2**63 - 1, strict=True)]
+    amount: Annotated[Decimal, Field(gt=0, max_digits=20, decimal_places=2, allow_inf_nan=False)]
+    reason: str = Field(min_length=1, max_length=500)
+    idempotency_key: UUID
+
+
+class DemoRefundResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["succeeded", "failed"]
 
 
 class AdminRefundRead(BaseModel):

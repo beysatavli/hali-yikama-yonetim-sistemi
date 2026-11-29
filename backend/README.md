@@ -51,6 +51,10 @@ devam eder ve bu alımlarda `pickup_count` alanı `null` döner.
 | Platform yöneticisi | `GET /api/admin/payments/{payment_id}/history` |
 | Platform yöneticisi | `GET /api/admin/refunds/{refund_id}/history` |
 | Platform yöneticisi | `GET /api/admin/finance/payouts/{payout_id}/history` |
+| Platform yöneticisi | `PATCH /api/admin/orders/{order_id}/cancel` |
+
+Yönetici iptali `reason` alır. Alım başlamadan önce siparişi, varsa açık
+alım randevusunu ve atanmış görevi aynı işlemde iptal eder.
 
 Geçmiş listeleri `offset` ve `limit` ile en yeniden eskiye sayfalanır.
 Zaman çizelgesi sipariş durumlarını, halı gözlemlerini ve ölçümlerini, teklif
@@ -678,6 +682,29 @@ bir yönü ayrıca gösterir ve çıkış kodu 1 olur. `--env-file` ile farklı 
 yerel ayar dosyası seçilebilir.
 
 ## Firma finans kayıtları
+
+### Demo ödeme ve iade API’leri
+
+| İşlem | Yöntem ve yol |
+| --- | --- |
+| Müşteri olarak demo ödeme yap | `POST /api/orders/{order_id}/payment/demo` |
+| Admin olarak iade talebi aç | `POST /api/admin/refunds` |
+| Bekleyen iade talebini iptal et | `PATCH /api/admin/refunds/{refund_id}/cancel` |
+| Demo iade sonucunu uygula | `POST /api/admin/refunds/{refund_id}/demo-result` |
+
+Ödeme gövdesi `outcome` (`succeeded` veya `failed`) ve UUID biçiminde
+`idempotency_key` alır. Ağ hatasında aynı anahtarı ve sonucu tekrar gönderin.
+Başarısız denemeden sonra yeniden ödeme yapmak için yeni anahtar üretin.
+Tutar, müşterinin kabul ettiği kesin teklif ve kampanya kaydından gelir.
+
+İade talebi `payment_id`, `amount`, `reason` ve UUID biçiminde
+`idempotency_key` alır. İlk yanıtta `201`, aynı istek tekrarlandığında
+`200` döner. Talep ödeme bakiyesinden yer ayırır. Bekleyen talepler iptal
+edilebilir. Demo iade sonucu `outcome` alanıyla gönderilir.
+
+Demo sonuç uçları `DEMO_MODE=1` ile yerel `hali_yikama_demo` veritabanında
+çalışır. Normal ortamda iade talebi `pending` kaydı oluşturur. Sağlayıcıyla
+tahsilat ve iade, ayrı entegrasyon gerektirir.
 
 Aktif firma sahibi veya yöneticisi kendi firmasının ödeme, iade, komisyon
 ve hakediş kayıtlarını aşağıdaki uçlardan okuyabilir.

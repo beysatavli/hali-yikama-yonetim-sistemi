@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.enums.order_status import OrderStatus
 from app.schemas.carpet_analysis import FindingResult
@@ -72,3 +72,9 @@ class AdminTimelinePage(BaseModel):
     offset: int
     limit: int
     has_more: bool
+
+
+class AdminOrderCancellation(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    reason: str = Field(min_length=1, max_length=500)
