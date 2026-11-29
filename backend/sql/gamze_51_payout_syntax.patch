@@ -1,0 +1,7 @@
+diff --git a/database/51_vendor_payouts.sql b/database/51_vendor_payouts.sql
+index f670aa8..9412291 100644
+--- a/database/51_vendor_payouts.sql
++++ b/database/51_vendor_payouts.sql
+@@ -75 +75 @@ CREATE TABLE IF NOT EXISTS public.vendor_payouts (
+-        ),
++        )
