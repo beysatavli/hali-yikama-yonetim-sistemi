@@ -91,13 +91,13 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(
                             fontSize: 36,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.green,
+                            color: AppColors.title,
                           ),
                         ),
                         const SizedBox(height: 6),
                         const Row(
                           children: [
-                            Expanded(child: Divider(color: AppColors.green)),
+                            Expanded(child: Divider(color: AppColors.divider)),
                             Padding(
                               padding: EdgeInsets.symmetric(horizontal: 10),
                               child: Text(
@@ -105,11 +105,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                 style: TextStyle(
                                   fontSize: 12,
                                   letterSpacing: 3,
-                                  color: AppColors.green,
+                                  color: AppColors.title,
                                 ),
                               ),
                             ),
-                            Expanded(child: Divider(color: AppColors.green)),
+                            Expanded(child: Divider(color: AppColors.divider)),
                           ],
                         ),
                         const SizedBox(height: 32),

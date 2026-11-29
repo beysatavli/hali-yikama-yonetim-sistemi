@@ -7,18 +7,21 @@ import '../models/evidence.dart';
 import '../models/order.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/photo_tile.dart';
 import 'damage_form_screen.dart';
 
 class CarpetEvidenceScreen extends StatefulWidget {
   final OrderItem item;
   final bool canReport;
   final bool photoAllowed;
+  final bool aiAllowed;
 
   const CarpetEvidenceScreen({
     super.key,
     required this.item,
     required this.canReport,
     required this.photoAllowed,
+    required this.aiAllowed,
   });
 
   @override
@@ -159,34 +162,78 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
     await _doAction(() => api.addDamage(widget.item.id, damage));
   }
 
-  void _openPhoto(CarpetPhoto photo) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(child: InteractiveViewer(child: _photoImage(photo))),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text([photo.phaseText, ?photo.caption].join('  •  ')),
+  Future<void> _analyze(CarpetPhoto photo) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final analysis = await api.analyzePhoto(photo.id);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Yapay Zekâ Analizi'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(analysis.summary),
+              for (final finding in analysis.findings)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(finding.text),
+                ),
+              const SizedBox(height: 12),
+              const Text(
+                'Bu bir tahmindir. Kesin bilgi firmanın tesisteki kontrolünden sonra belli olur.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Tamam'),
             ),
           ],
         ),
-      ),
-    );
+      );
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  Widget _photoImage(CarpetPhoto photo, {BoxFit? fit}) {
-    return Image.network(
-      '${ApiService.baseUrl}${photo.contentPath}',
-      headers: api.photoHeaders,
-      fit: fit,
-      errorBuilder: (context, error, stackTrace) => const Center(
-        child: Icon(Icons.broken_image_outlined, color: Colors.black54),
+  Future<void> _link(CarpetPhoto photo) async {
+    final choices = _evidence!.observations
+        .where((observation) => observation.source == 'customer')
+        .toList();
+    if (choices.isEmpty) {
+      setState(() => _error = 'Önce bir leke veya hasar bildirin.');
+      return;
+    }
+
+    final chosen = await showDialog<Observation>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Fotoğraf neyi gösteriyor?'),
+        children: [
+          for (final observation in choices)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, observation),
+              child: Text(
+                '${observation.isStain ? 'Leke' : 'Hasar'}: ${observation.label}',
+              ),
+            ),
+        ],
       ),
     );
+    if (chosen == null) return;
+    await _doAction(() => api.linkPhoto(photo.id, chosen));
   }
 
   @override
@@ -208,16 +255,14 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
             const Center(child: CircularProgressIndicator()),
           if (evidence != null) ...[
             _sectionTitle('Fotoğraflar'),
-            if (evidence.photos.isEmpty) const Text('Henüz fotoğraf yok.'),
-            GridView.count(
-              crossAxisCount: 3,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final photo in evidence.photos) _buildThumbnail(photo),
-              ],
+            PhotoGrid(
+              photos: evidence.photos,
+              analyzeAction: (photo) =>
+                  widget.aiAllowed ? () => _analyze(photo) : null,
+              linkAction: (photo) =>
+                  widget.canReport && photo.phase == 'customer'
+                  ? () => _link(photo)
+                  : null,
             ),
             if (widget.canReport && widget.photoAllowed)
               _addButton(
@@ -234,18 +279,22 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
                 ),
               ),
             const SizedBox(height: 24),
-            _sectionTitle('Hasarlar'),
-            if (evidence.damages.isEmpty) const Text('Hasar bildirilmedi.'),
-            for (final damage in evidence.damages)
+            _sectionTitle('Lekeler ve Hasarlar'),
+            if (evidence.observations.isEmpty)
+              const Text('Leke veya hasar bildirilmedi.'),
+            for (final observation in evidence.observations)
               Card(
                 child: ListTile(
-                  leading: const Icon(
-                    Icons.report_problem_outlined,
-                    color: AppColors.green,
+                  leading: Icon(
+                    observation.isStain
+                        ? Icons.water_drop_outlined
+                        : Icons.report_problem_outlined,
+                    color: AppColors.icon,
                   ),
-                  title: Text(damage.typeName),
-                  subtitle: Text('${damage.detailText}\n${damage.sourceText}'),
-                  isThreeLine: true,
+                  title: Text(observation.label),
+                  subtitle: Text(
+                    '${observation.sourceText}  •  ${evidence.photoCount(observation)} fotoğraf',
+                  ),
                 ),
               ),
             if (widget.canReport)
@@ -272,35 +321,7 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
         style: const TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.bold,
-          color: AppColors.green,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildThumbnail(CarpetPhoto photo) {
-    return GestureDetector(
-      onTap: () => _openPhoto(photo),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _photoImage(photo, fit: BoxFit.cover),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Container(
-                width: double.infinity,
-                color: Colors.black54,
-                padding: const EdgeInsets.all(4),
-                child: Text(
-                  photo.phaseText,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 10),
-                ),
-              ),
-            ),
-          ],
+          color: AppColors.title,
         ),
       ),
     );

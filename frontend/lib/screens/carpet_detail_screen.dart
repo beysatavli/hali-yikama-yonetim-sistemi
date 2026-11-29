@@ -139,7 +139,7 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: AppColors.green,
+              color: AppColors.headerPanel,
               borderRadius: BorderRadius.circular(24),
             ),
             child: Row(
@@ -147,7 +147,7 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
                 const CircleAvatar(
                   radius: 28,
                   backgroundColor: Colors.white,
-                  child: Icon(Icons.texture, color: AppColors.green),
+                  child: Icon(Icons.texture, color: AppColors.icon),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -219,7 +219,7 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
           child: ListTile(
             leading: const Icon(
               Icons.local_laundry_service_outlined,
-              color: AppColors.green,
+              color: AppColors.icon,
             ),
             title: Text(entry.companyName),
             subtitle: Text(
@@ -246,7 +246,7 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
   Widget _infoRow(IconData icon, String label, String value) {
     return Card(
       child: ListTile(
-        leading: Icon(icon, color: AppColors.green),
+        leading: Icon(icon, color: AppColors.icon),
         title: Text(value),
         subtitle: Text(label),
       ),

@@ -40,7 +40,7 @@ class _VendorReviewsState extends State<VendorReviews> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.green,
+                    color: AppColors.title,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -70,6 +70,32 @@ class _VendorReviewsState extends State<VendorReviews> {
                     if (review.text != null) ...[
                       const SizedBox(height: 4),
                       Text(review.text!),
+                    ],
+                    if (review.reply != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.tag.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Firmanın yanıtı',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.tag,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(review.reply!),
+                          ],
+                        ),
+                      ),
                     ],
                   ],
                 ],

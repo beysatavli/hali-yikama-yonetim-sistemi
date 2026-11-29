@@ -23,6 +23,18 @@ import 'package:frontend/models/delivery_qr.dart';
 import 'package:frontend/widgets/handoff_card.dart';
 import 'package:frontend/models/feedback.dart';
 import 'package:frontend/screens/review_form_screen.dart';
+import 'package:frontend/models/app_notification.dart';
+import 'package:frontend/models/user.dart';
+import 'package:frontend/screens/profile_edit_screen.dart';
+import 'package:frontend/screens/password_screen.dart';
+import 'package:frontend/models/price.dart';
+import 'package:frontend/models/vendor_search.dart';
+import 'package:frontend/models/address.dart';
+import 'package:frontend/widgets/quote_card.dart';
+import 'package:frontend/models/ai_analysis.dart';
+import 'package:frontend/models/campaign.dart';
+import 'package:frontend/models/payment.dart';
+import 'package:frontend/models/reorder.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -376,6 +388,7 @@ void main() {
           'text': 'Fotoğraf metni',
           'decision': decision,
         },
+        'ai_analysis': {'version': 'v1', 'text': 'AI metni', 'decision': null},
       };
 
   test('photos are allowed only after the customer says yes', () {
@@ -398,13 +411,14 @@ void main() {
             busy: false,
             onAcceptTerms: () => accepted = true,
             onPhotoChanged: (value) => photo = value,
+            onAiChanged: (value) {},
           ),
         ),
       ),
     );
 
     await tester.tap(find.text('Okudum, kabul ediyorum'));
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).first);
 
     expect(accepted, true);
     expect(photo, true);
@@ -515,5 +529,331 @@ void main() {
 
     expect(find.byIcon(Icons.star), findsNWidgets(4));
     expect(button().onPressed, isNotNull);
+  });
+
+  test('notification says how long ago it came', () {
+    final notification = AppNotification.fromJson({
+      'id': 1,
+      'order_id': 4,
+      'notification_type': 'quote',
+      'title': 'Kesin teklif hazır',
+      'message': 'Ayrıntıları sipariş ekranından inceleyebilirsiniz.',
+      'is_read': false,
+      'created_at': '2026-11-25T10:00:00Z',
+    });
+
+    expect(
+      notification.agoText(DateTime.utc(2026, 11, 25, 10, 0, 30)),
+      'Az önce',
+    );
+    expect(
+      notification.agoText(DateTime.utc(2026, 11, 25, 10, 5)),
+      '5 dk önce',
+    );
+    expect(notification.agoText(DateTime.utc(2026, 11, 25, 13)), '3 saat önce');
+    expect(notification.agoText(DateTime.utc(2026, 11, 27, 11)), '2 gün önce');
+  });
+
+  testWidgets('profile form starts with the current values', (tester) async {
+    final user = AppUser(
+      id: 1,
+      fullName: 'Ayşe Yılmaz',
+      phoneNumber: '05551112233',
+      roles: ['customer'],
+    );
+    await tester.pumpWidget(MaterialApp(home: ProfileEditScreen(user: user)));
+    expect(find.text('Ayşe Yılmaz'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(2), 'yanlis');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pump();
+    expect(find.text('Geçerli bir e-posta girin.'), findsOneWidget);
+  });
+
+  testWidgets('password form compares the two new passwords', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: PasswordScreen()));
+
+    await tester.enterText(find.byType(TextFormField).at(1), 'yeni1234');
+    await tester.enterText(find.byType(TextFormField).at(2), 'yeni1235');
+    await tester.tap(find.text('Şifreyi Değiştir'));
+    await tester.pump();
+
+    expect(find.text('Mevcut şifrenizi yazın.'), findsOneWidget);
+    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
+  });
+
+  test('search sends only the chosen filters', () {
+    final filters = VendorFilters()
+      ..text = '  kadıköy '
+      ..onlyAvailable = true;
+
+    expect(filters.toQuery(), {
+      'limit': '100',
+      'sort_by': 'company_name',
+      'sort_order': 'asc',
+      'q': 'kadıköy',
+      'available_pickup': 'true',
+    });
+  });
+
+  test('price filter and sort need a carpet type', () {
+    final filters = VendorFilters()
+      ..maxPrice = 100
+      ..sort = 'price_per_sqm';
+    expect(filters.toQuery()['max_price_per_sqm'], null);
+    expect(filters.toQuery()['sort_by'], 'company_name');
+
+    filters.carpetType = CarpetType(id: 1, name: 'Makine Halısı');
+    expect(filters.toQuery()['max_price_per_sqm'], '100.0');
+    expect(filters.toQuery()['sort_by'], 'price_per_sqm');
+  });
+
+  test('search result shows what is known about the firm', () {
+    final result = VendorResult.fromJson({
+      'id': 1,
+      'company_name': 'Kadıköy Temiz Halı',
+      'phone_number': '02161112233',
+      'minimum_order_amount': 300,
+      'estimated_service_days': 3,
+      'price_per_sqm': 95,
+      'next_available_pickup': null,
+      'average_rating': 4.5,
+      'review_count': 2,
+    });
+
+    expect(result.detailText, '95 TL / m²  •  Min. 300 TL  •  3 gün');
+    expect(result.ratingText, '4.5 (2)');
+    expect(result.pickupText, 'Uygun alım saati yok');
+  });
+
+  test('an order copies the address without its book details', () {
+    final address = Address.fromJson({
+      'id': 3,
+      'title': 'Ev',
+      'recipient_name': 'Ayşe Yılmaz',
+      'recipient_phone': '05551112233',
+      'city_id': 1,
+      'city_name': 'İstanbul',
+      'district_id': 3,
+      'district_name': 'Kadıköy',
+      'neighborhood': 'Moda',
+      'address_line': 'Bahariye Cd. 5',
+      'directions': null,
+      'is_default': true,
+    });
+
+    expect(address.fullText, 'Moda, Bahariye Cd. 5\nKadıköy / İstanbul');
+    expect(address.toOrderJson(), {
+      'recipient_name': 'Ayşe Yılmaz',
+      'recipient_phone': '05551112233',
+      'city_name': 'İstanbul',
+      'district_name': 'Kadıköy',
+      'neighborhood': 'Moda',
+      'address_line': 'Bahariye Cd. 5',
+    });
+  });
+
+  test('stains and damages can be counted by their linked photos', () {
+    final evidence = CarpetEvidence.fromJson({
+      'photos': [],
+      'stains': [
+        {
+          'id': 4,
+          'custom_type_name': null,
+          'stain_type_name': 'Kahve',
+          'source': 'customer',
+        },
+      ],
+      'damages': [
+        {
+          'id': 4,
+          'source': 'facility',
+          'damage_type': 'tear',
+          'severity': null,
+          'position_description': null,
+          'description': 'Kenar yırtık',
+        },
+      ],
+      'links': [
+        {'photo_id': 1, 'stain_id': 4, 'damage_id': null},
+        {'photo_id': 2, 'stain_id': 4, 'damage_id': null},
+      ],
+    });
+
+    final stain = evidence.observations.first;
+    final damage = evidence.observations.last;
+    expect(stain.label, 'Kahve');
+    expect(evidence.photoCount(stain), 2);
+    expect(damage.label, 'Yırtık');
+    expect(evidence.photoCount(damage), 0);
+  });
+
+  testWidgets('estimate card shows no decision buttons', (tester) async {
+    final quote = Quote.fromJson({
+      'id': 1,
+      'quote_type': 'estimate',
+      'status': 'sent',
+      'note': null,
+      'items': [],
+      'total_amount': 840,
+      'decision': null,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: QuoteCard(
+            quote: quote,
+            title: 'Ön Fiyat',
+            canDecide: false,
+            busy: false,
+            onAccept: () {},
+            onReject: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Ön Fiyat'), findsOneWidget);
+    expect(find.text('840 TL'), findsOneWidget);
+    expect(find.text('Onayla'), findsNothing);
+  });
+
+  test('AI analysis explains its result to the customer', () {
+    AiAnalysis analysis(Map<String, dynamic> result, {String? status}) =>
+        AiAnalysis.fromJson({
+          'status': status ?? 'succeeded',
+          'raw_result': result,
+          'error_message': status == null ? null : 'Hizmet yanıt vermedi.',
+        });
+
+    final found = analysis({
+      'image_usable': true,
+      'findings': [
+        {'kind': 'stain', 'label': 'Kahve lekesi', 'confidence': 0.82},
+      ],
+    });
+    expect(found.summary, '1 bulgu');
+    expect(found.findings.first.text, 'Leke: Kahve lekesi  •  %82');
+
+    expect(
+      analysis({'image_usable': false, 'findings': []}).summary,
+      'Fotoğraf incelenemedi, daha net çekin.',
+    );
+    expect(analysis({}, status: 'failed').summary, 'Hizmet yanıt vermedi.');
+  });
+
+  test('order history and recommendations read the backend fields', () {
+    final change = StatusChange.fromJson({
+      'new_status': 'picked_up',
+      'changed_at': '2026-11-27T09:05:00Z',
+    });
+    expect(orderStatusNames[change.status], 'Halılar teslim alındı');
+    expect(VendorFilters().sort, 'recommended');
+    expect(VendorFilters().toQuery()['sort_by'], 'company_name');
+  });
+
+  test('campaigns and payments read money sent as text', () {
+    final campaign = Campaign.fromJson({
+      'id': 3,
+      'name': 'Kış İndirimi',
+      'description': null,
+      'discount_type': 'percentage',
+      'discount_value': '10.00',
+      'minimum_order_amount': '500.00',
+      'ends_at': '2026-12-31T12:00:00Z',
+    });
+    expect(campaign.discountText, '%10 indirim');
+    expect(campaign.conditionText, 'En az 500 TL  •  Son gün 31.12.2026');
+
+    final preview = CampaignPreview.fromJson({
+      'base_amount': '1200.00',
+      'discount_amount': '120.00',
+      'projected_total_amount': '1080.00',
+    });
+    expect(preview.acceptJson(CampaignChoice(code: 'KIS10')), {
+      'campaign_code': 'KIS10',
+      'expected_total_amount': '1080.00',
+    });
+
+    final payment = Payment.fromJson({
+      'amount': '1080.00',
+      'currency': 'TRY',
+      'status': 'succeeded',
+      'paid_at': '2026-11-28T09:00:00Z',
+    });
+    expect(payment.statusText, 'Ödendi');
+    expect(payment.detailText, '1080 TL  •  28.11.2026');
+  });
+
+  testWidgets('quote card offers campaigns and shows the discount', (
+    tester,
+  ) async {
+    var opened = false;
+    final quote = Quote.fromJson({
+      'id': 2,
+      'quote_type': 'final',
+      'status': 'sent',
+      'note': null,
+      'items': [],
+      'total_amount': 1080,
+      'campaign_discount_amount': 120,
+      'decision': null,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: QuoteCard(
+            quote: quote,
+            canDecide: true,
+            busy: false,
+            onAccept: () {},
+            onReject: () {},
+            onCampaign: () => opened = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('-120 TL'), findsOneWidget);
+    await tester.tap(find.text('Kampanya kullan'));
+    expect(opened, true);
+  });
+
+  test('a review can carry the firm reply', () {
+    final review = Review.fromJson({
+      'rating': 4,
+      'review_text': 'Güzel',
+      'created_at': '2026-11-25T10:00:00Z',
+      'reply': {'body': 'Teşekkür ederiz!'},
+    });
+    expect(review.reply, 'Teşekkür ederiz!');
+  });
+
+  test('reorder draft keeps carpets, extras and what was left out', () {
+    final draft = ReorderDraft.fromJson({
+      'source_order_id': 7,
+      'vendor_id': 1,
+      'items': [
+        {
+          'carpet_id': 4,
+          'name': 'Salon',
+          'extra_service_ids': [2],
+          'unavailable_extra_service_ids': [],
+        },
+      ],
+      'archived_carpet_ids': [],
+    });
+    expect(draft.vendorId, 1);
+    expect(draft.extrasByCarpet, {
+      4: [2],
+    });
+    expect(draft.hasSkipped, false);
+
+    final withArchived = ReorderDraft.fromJson({
+      'vendor_id': 1,
+      'items': [],
+      'archived_carpet_ids': [9],
+    });
+    expect(withArchived.hasSkipped, true);
   });
 }

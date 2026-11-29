@@ -141,7 +141,11 @@ def builds(env, force=False):
         if force or previous.get(name) != current[name] or not (panel / "dist/index.html").exists():
             run(["npm", "run", "build"], cwd=panel, env=env)
     if force or previous.get("musteri") != current["musteri"] or not (frontend / "build/web/index.html").exists():
-        run(["flutter", "build", "web", "--release", "--no-web-resources-cdn"], cwd=frontend, env=env)
+        run(
+            ["flutter", "build", "web", "--release", "--no-web-resources-cdn", f"--dart-define=API_BASE_URL={API_URL}"],
+            cwd=frontend,
+            env=env,
+        )
     marker.write_text(json.dumps(current))
 
 

@@ -8,6 +8,8 @@ String formatPrice(double value) {
   return '${value.toStringAsFixed(2)} TL';
 }
 
+double readMoney(Object? value) => double.parse('$value');
+
 class QuoteItem {
   final String description;
   final String pricingUnit;
@@ -49,6 +51,7 @@ class Quote {
   final List<QuoteItem> items;
   final double totalAmount;
   final String? decision;
+  final double? campaignDiscount;
 
   Quote({
     required this.id,
@@ -58,6 +61,7 @@ class Quote {
     required this.items,
     required this.totalAmount,
     required this.decision,
+    required this.campaignDiscount,
   });
 
   factory Quote.fromJson(Map<String, dynamic> json) {
@@ -72,6 +76,7 @@ class Quote {
           .toList(),
       totalAmount: (json['total_amount'] as num).toDouble(),
       decision: decision?['decision'] as String?,
+      campaignDiscount: (json['campaign_discount_amount'] as num?)?.toDouble(),
     );
   }
 

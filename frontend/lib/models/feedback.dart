@@ -12,14 +12,21 @@ class Review {
   final int rating;
   final String? text;
   final DateTime createdAt;
+  final String? reply;
 
-  Review({required this.rating, required this.text, required this.createdAt});
+  Review({
+    required this.rating,
+    required this.text,
+    required this.createdAt,
+    required this.reply,
+  });
 
   factory Review.fromJson(Map<String, dynamic> json) {
     return Review(
       rating: json['rating'] as int,
       text: json['review_text'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
+      reply: (json['reply'] as Map<String, dynamic>?)?['body'] as String?,
     );
   }
 

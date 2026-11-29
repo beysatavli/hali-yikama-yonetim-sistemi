@@ -4,8 +4,12 @@ import '../models/order.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/notification_channels.dart';
+import 'address_list_screen.dart';
 import 'login_screen.dart';
 import 'order_detail_screen.dart';
+import 'password_screen.dart';
+import 'profile_edit_screen.dart';
 
 // MOVED from home_screen.dart lines 13–18
 typedef ProfileSummary = ({
@@ -19,9 +23,14 @@ typedef ProfileSummary = ({
 class ProfileScreen extends StatefulWidget {
   final AppUser user;
   final ValueChanged<int> onOpenTab;
+  final ValueChanged<AppUser> onUserChanged;
 
-  const ProfileScreen({super.key, required this.user, required this.onOpenTab});
-
+  const ProfileScreen({
+    super.key,
+    required this.user,
+    required this.onOpenTab,
+    required this.onUserChanged,
+  });
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
@@ -55,6 +64,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ).push(MaterialPageRoute(builder: (_) => OrderDetailScreen(order: order)));
     if (!mounted) return;
     setState(() => _summary = _loadSummary());
+  }
+
+  Future<void> _openAddresses() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const AddressListScreen()));
+  }
+
+  Future<void> _editProfile() async {
+    final user = await Navigator.of(context).push<AppUser>(
+      MaterialPageRoute(builder: (_) => ProfileEditScreen(user: widget.user)),
+    );
+    if (user == null || !mounted) return;
+    widget.onUserChanged(user);
+    _showMessage('Bilgileriniz güncellendi.');
+  }
+
+  Future<void> _changePassword() async {
+    final changed = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const PasswordScreen()));
+    if (changed == true && mounted) _showMessage('Şifreniz değiştirildi.');
+  }
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _confirmLogout() async {
@@ -106,7 +139,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 CircleAvatar(
                   radius: 44,
-                  backgroundColor: AppColors.green,
+                  backgroundColor: AppColors.avatar,
                   child: Text(
                     initials,
                     style: const TextStyle(
@@ -161,9 +194,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _buildInfoRow(Icons.phone_outlined, 'Telefon', user.phoneNumber),
               const Divider(height: 1, indent: 72, endIndent: 16),
               _buildInfoRow(Icons.mail_outline, 'E-posta', user.email ?? '-'),
+              const Divider(height: 1, indent: 72, endIndent: 16),
+              _buildActionRow(
+                Icons.location_on_outlined,
+                'Adreslerim',
+                _openAddresses,
+              ),
+              const Divider(height: 1, indent: 72, endIndent: 16),
+              _buildActionRow(
+                Icons.edit_outlined,
+                'Bilgilerimi düzenle',
+                _editProfile,
+              ),
+              const Divider(height: 1, indent: 72, endIndent: 16),
+              _buildActionRow(
+                Icons.lock_outline,
+                'Şifremi değiştir',
+                _changePassword,
+              ),
             ],
           ),
         ),
+        const SizedBox(height: 8),
+        const NotificationChannelsCard(),
         const SizedBox(height: 24),
         OutlinedButton.icon(
           icon: const Icon(Icons.logout),
@@ -188,7 +241,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.green,
+                  color: AppColors.highlight,
                 ),
               ),
               const SizedBox(height: 4),
@@ -215,11 +268,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
             child: Text(
-              'Devam eden siparişler',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              'Devam eden siparişler (${orders.length})',
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
           if (orders.isEmpty)
@@ -243,11 +296,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildActionRow(IconData icon, String label, VoidCallback onTap) {
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: AppColors.iconCircle.withValues(alpha: 0.15),
+        child: Icon(icon, color: AppColors.icon),
+      ),
+      title: Text(label),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
+
   Widget _buildInfoRow(IconData icon, String label, String value) {
     return ListTile(
       leading: CircleAvatar(
-        backgroundColor: AppColors.green.withValues(alpha: 0.15),
-        child: Icon(icon, color: AppColors.green),
+        backgroundColor: AppColors.iconCircle.withValues(alpha: 0.15),
+        child: Icon(icon, color: AppColors.icon),
       ),
       title: Text(
         label,

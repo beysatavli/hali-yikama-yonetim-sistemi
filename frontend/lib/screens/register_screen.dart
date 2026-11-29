@@ -131,7 +131,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 suffixIcon: IconButton(
                   icon: Icon(
                     _hidePassword ? Icons.visibility : Icons.visibility_off,
-                    color: AppColors.green,
+                    color: AppColors.icon,
                   ),
                   onPressed: () =>
                       setState(() => _hidePassword = !_hidePassword),
@@ -172,7 +172,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               onPressed: _loading ? null : () => Navigator.of(context).pop(),
               child: const Text(
                 'Zaten hesabın var mı? Giriş yap',
-                style: TextStyle(color: AppColors.green),
+                style: TextStyle(color: AppColors.link),
               ),
             ),
           ],

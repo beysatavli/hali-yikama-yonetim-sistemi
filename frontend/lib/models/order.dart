@@ -1,3 +1,30 @@
+const orderStatusNames = {
+  //a map used as a lookable table
+  'pending': 'Sipariş alındı',
+  'pickup_scheduled': 'Teslim alma planlandı',
+  'picked_up': 'Halılar teslim alındı',
+  'at_facility': 'Tesiste',
+  'under_inspection': 'İnceleniyor',
+  'awaiting_price_approval': 'Fiyat onayınız bekleniyor',
+  'awaiting_payment': 'Fiyat onaylandı. Ödeme bekleniyor',
+  'price_rejected': 'Fiyat reddedildi',
+  'return_scheduled': 'İade planlandı',
+  'returning': 'İade ediliyor',
+  'returned': 'İade edildi',
+  'paid': 'Ödendi',
+  'washing': 'Yıkanıyor',
+  'stain_treatment': 'Leke işlemi yapılıyor',
+  'washed': 'Yıkandı',
+  'drying': 'Kurutuluyor',
+  'quality_control': 'Kalite kontrolde',
+  'rework': 'Yeniden işlemde',
+  'packaged': 'Paketlendi',
+  'ready_for_delivery': 'Teslimata hazır',
+  'out_for_delivery': 'Dağıtımda',
+  'delivered': 'Teslim edildi',
+  'cancelled': 'İptal edildi',
+};
+
 class OrderItem {
   //stains belong to an order item, not to the order
   final int id;
@@ -54,37 +81,8 @@ class Order {
   String? get handoffType =>
       const {'out_for_delivery': 'delivery', 'returning': 'return'}[status];
 
-  String get statusText {
-    //turns backend's English code into Turkish text
-    const labels = {
-      //a map used as a lookable table
-      'pending': 'Sipariş alındı',
-      'pickup_scheduled': 'Teslim alma planlandı',
-      'picked_up': 'Halılar teslim alındı',
-      'at_facility': 'Tesiste',
-      'under_inspection': 'İnceleniyor',
-      'awaiting_price_approval': 'Fiyat onayınız bekleniyor',
-      'awaiting_payment': 'Fiyat onaylandı. Ödeme bekleniyor',
-      'price_rejected': 'Fiyat reddedildi',
-      'return_scheduled': 'İade planlandı',
-      'returning': 'İade ediliyor',
-      'returned': 'İade edildi',
-      'paid': 'Ödendi',
-      'washing': 'Yıkanıyor',
-      'stain_treatment': 'Leke işlemi yapılıyor',
-      'washed': 'Yıkandı',
-      'drying': 'Kurutuluyor',
-      'quality_control': 'Kalite kontrolde',
-      'rework': 'Yeniden işlemde',
-      'packaged': 'Paketlendi',
-      'ready_for_delivery': 'Teslimata hazır',
-      'out_for_delivery': 'Dağıtımda',
-      'delivered': 'Teslim edildi',
-      'cancelled': 'İptal edildi',
-    };
-    return labels[status] ?? status; //if the code isn't in the backend/if it's null just show the raw code
-    //so that a missing label never crashes the app
-  }
+  String get statusText => orderStatusNames[status] ?? status;
+  //if the code isn't in the backend/if it's null just show the raw code so that a missing label never crashes the app
 
   String get dateText {
     //backend sends 2026-11-10T22:17:41+03:00, we show 10-11-2026 22:17

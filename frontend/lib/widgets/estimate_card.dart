@@ -66,7 +66,7 @@ class EstimateCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.green,
+                    color: AppColors.highlight,
                   ),
                 ),
               ],

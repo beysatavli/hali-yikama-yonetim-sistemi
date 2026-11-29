@@ -54,6 +54,21 @@ class _DeliveryQrScreenState extends State<DeliveryQrScreen> {
     }
   }
 
+  Future<void> _copyCode() async {
+    final qr = _qr!;
+    if (qr.secondsLeft(DateTime.now()) == 0) return;
+    var message = 'Teslim kodu kopyalandı.';
+    try {
+      await Clipboard.setData(ClipboardData(text: qr.payload));
+    } on PlatformException {
+      message = 'Kod kopyalanamadı. QR kodunu kuryeye gösterin.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -95,22 +110,10 @@ class _DeliveryQrScreenState extends State<DeliveryQrScreen> {
         ),
         const SizedBox(height: 16),
         Text('Kalan süre: $minutes:$rest'),
-        TextButton(
-          onPressed: () async {
-            final qr = _qr!;
-            if (qr.secondsLeft(DateTime.now()) == 0) return;
-            var message = 'Teslim kodu kopyalandı.';
-            try {
-              await Clipboard.setData(ClipboardData(text: qr.payload));
-            } on PlatformException {
-              message = 'Kod kopyalanamadı. QR kodunu kuryeye gösterin.';
-            }
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(message)),
-            );
-          },
-          child: const Text('Teslim kodunu kopyala'),
+        TextButton.icon(
+          onPressed: _copyCode,
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('Kodu kopyala'),
         ),
         const SizedBox(height: 8),
         const Text(

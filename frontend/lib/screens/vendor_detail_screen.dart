@@ -4,6 +4,7 @@ import '../models/extra_service.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/campaign_list.dart';
 import '../widgets/vendor_reviews.dart';
 import 'order_form_screen.dart';
 
@@ -109,6 +110,20 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
           const SizedBox(height: 8),
           _buildPriceList(),
           const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildSectionTitle('Kampanyalar'),
+                  const SizedBox(height: 4),
+                  CampaignList(vendorId: vendor.id),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           VendorReviews(vendorId: vendor.id),
         ],
       ),
@@ -159,7 +174,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Icon(icon, color: AppColors.green),
+            Icon(icon, color: AppColors.icon),
             const SizedBox(height: 8),
             Text(
               value,
@@ -176,14 +191,14 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: CircleAvatar(
-        backgroundColor: AppColors.green.withValues(alpha: 0.12),
-        child: const Icon(Icons.texture, color: AppColors.green),
+        backgroundColor: AppColors.iconCircle.withValues(alpha: 0.12),
+        child: const Icon(Icons.texture, color: AppColors.icon),
       ),
       title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: AppColors.green,
+          color: AppColors.highlight,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
@@ -201,7 +216,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: AppColors.green),
+        Icon(icon, size: 20, color: AppColors.icon),
         const SizedBox(width: 10),
         Expanded(child: Text(text)),
       ],
@@ -214,7 +229,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
       style: const TextStyle(
         fontSize: 18,
         fontWeight: FontWeight.bold,
-        color: AppColors.green,
+        color: AppColors.title,
       ),
     );
   }
@@ -315,7 +330,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                             const Icon(
                               Icons.check_circle_outline,
                               size: 18,
-                              color: AppColors.green,
+                              color: AppColors.icon,
                             ),
                             const SizedBox(width: 8),
                             Expanded(child: Text(service.name)),

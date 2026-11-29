@@ -48,7 +48,7 @@ class HandoffCard extends StatelessWidget {
               for (final item in order.items)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.qr_code_2, color: AppColors.green),
+                  leading: const Icon(Icons.qr_code_2, color: AppColors.icon),
                   title: Text(item.name),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => onShowQr(item),

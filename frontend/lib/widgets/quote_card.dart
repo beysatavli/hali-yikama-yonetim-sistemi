@@ -9,6 +9,9 @@ class QuoteCard extends StatelessWidget {
   final bool busy;
   final VoidCallback onAccept;
   final VoidCallback onReject;
+  final String title;
+  final VoidCallback? onShowEvidence;
+  final VoidCallback? onCampaign;
 
   const QuoteCard({
     super.key,
@@ -17,6 +20,9 @@ class QuoteCard extends StatelessWidget {
     required this.busy,
     required this.onAccept,
     required this.onReject,
+    this.title = 'Kesin Fiyat Teklifi',
+    this.onShowEvidence,
+    this.onCampaign,
   });
 
   @override
@@ -27,9 +33,9 @@ class QuoteCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Kesin Fiyat Teklifi',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             if (quote.note != null) ...[
               const SizedBox(height: 4),
@@ -60,6 +66,19 @@ class QuoteCard extends StatelessWidget {
                   ],
                 ),
               ),
+            if (quote.campaignDiscount != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('Kampanya indirimi')),
+                    Text(
+                      '-${formatPrice(quote.campaignDiscount!)}',
+                      style: const TextStyle(color: AppColors.highlight),
+                    ),
+                  ],
+                ),
+              ),
             const Divider(),
             Row(
               children: [
@@ -74,12 +93,30 @@ class QuoteCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.green,
+                    color: AppColors.highlight,
                   ),
                 ),
               ],
             ),
+            if (onShowEvidence != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: onShowEvidence,
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Kontrol fotoğrafları ve kanıtlar'),
+                ),
+              ),
             const SizedBox(height: 16),
+            if (canDecide && onCampaign != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : onCampaign,
+                  icon: const Icon(Icons.local_offer_outlined),
+                  label: const Text('Kampanya kullan'),
+                ),
+              ),
             if (canDecide)
               Row(
                 children: [
@@ -105,7 +142,7 @@ class QuoteCard extends StatelessWidget {
                     quote.decision == 'accepted'
                         ? Icons.check_circle
                         : Icons.cancel,
-                    color: AppColors.green,
+                    color: AppColors.icon,
                   ),
                   const SizedBox(width: 8),
                   Text(
