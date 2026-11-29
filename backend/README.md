@@ -126,6 +126,32 @@ teklifleri `GET /api/quotes/order/{order_id}` üzerinden okuyabilir.
 Yıkama ve kalite için firma operasyon kuyruğu ve halı kalite kayıtları
 ayrı yetkili uçlardadır.
 
+## Tesiste halı QR takibi
+
+Bir halının etiketi `GET /api/order-items/{order_item_id}/qr` ile
+yetkili oturumdan PNG olarak alınır. Okuyucu
+`hali-yikama:order-item:<UUID>` biçimini doğrular ve UUID bölümünü
+`GET /api/order-items/by-code/{tracking_code}` ucuna gönderir.
+
+Yanıtın üst düzeyinde halı kimliği, sipariş ve firma kimlikleri,
+beyan edilen tür ve ölçüler ile siparişin güncel `status` alanı bulunur.
+Aynı firmanın aktif sahibi, yöneticisi, operasyon veya kalite kontrol
+personeli için ek olarak `facility` döner.
+
+| Alan | İçerik |
+| --- | --- |
+| `customer_name` | Siparişi veren müşterinin adı |
+| `carpet_type_name` | Son fiziksel kontroldeki tür. Kontrol öncesinde beyan edilen tür. |
+| `inspection` | Son ölçüm ve kondisyon bilgileri. Kontrol öncesinde `null`. |
+| `requested_extra_services` | Müşteri talepleri. Her kayıtta hizmet kimliği, adı ve müşteri notu bulunur. |
+| `accepted_quote_id` ve `accepted_extra_services` | Müşterinin kabul ettiği kesin teklif ve bu halıya ait ek hizmet kalemleri. Kabul öncesinde `null` ve boş liste. |
+| `evidence` | Bu halıya ait `photos`, `stains`, `damages` ve `links`. |
+
+Fotoğrafların `content_url` adreslerini aynı yetkili oturumun Bearer token'ıyla
+açın. Başka firmanın etiketi `404` döndürür. Müşteri ve atanmış kurye
+mevcut takip alanlarını almaya devam eder. `status` siparişin iş akışı
+durumudur.
+
 ## Halı bazında kalite kontrol
 
 `POST /api/order-items/{order_item_id}/quality-checks` kalite aşamasında halının

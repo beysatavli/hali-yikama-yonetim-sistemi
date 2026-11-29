@@ -109,6 +109,15 @@ def serialize_evidence_stains(session: Session, stains):
     return [{**serialize_stain(stain), "stain_type_name": names[stain.stain_type_id]} for stain in stains]
 
 
+def serialize_item_evidence(session: Session, photos, stains, damages, links):
+    return {
+        "photos": [serialize_photo(photo, media) for photo, media in photos],
+        "stains": serialize_evidence_stains(session, stains),
+        "damages": [serialize_record(row) for row in damages],
+        "links": [serialize_record(row) for row in links],
+    }
+
+
 @router.get("/quote/{quote_id}")
 def get_quote_evidence(quote_id: int, user_id: int = Depends(get_current_user_id),
                        session: Session = Depends(get_db)):
@@ -116,10 +125,7 @@ def get_quote_evidence(quote_id: int, user_id: int = Depends(get_current_user_id
         contexts = EvidenceService.quote_evidence(session, user_id, quote_id)
         return {"quote_id": quote_id, "items": [{
             "order_item_id": item_id, "inspection_id": inspection_id,
-            "photos": [serialize_photo(photo, media) for photo, media in photos],
-            "stains": serialize_evidence_stains(session, stains),
-            "damages": [serialize_record(row) for row in damages],
-            "links": [serialize_record(row) for row in links],
+            **serialize_item_evidence(session, photos, stains, damages, links),
         } for item_id, inspection_id, photos, stains, damages, links in contexts]}
     except Exception as error:
         raise translate_error(error)
@@ -140,12 +146,7 @@ def list_stain_types(user_id: int = Depends(get_current_user_id), session: Sessi
 def list_evidence(item_id: int, user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db)):
     try:
         photos, stains, damages, links = EvidenceService.list_evidence(session, user_id, item_id)
-        return {
-            "photos": [serialize_photo(photo, media) for photo, media in photos],
-            "stains": serialize_evidence_stains(session, stains),
-            "damages": [serialize_record(row) for row in damages],
-            "links": [serialize_record(row) for row in links],
-        }
+        return serialize_item_evidence(session, photos, stains, damages, links)
     except Exception as error:
         raise translate_error(error)
 

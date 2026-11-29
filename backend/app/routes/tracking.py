@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import get_current_user_id
 from app.database import get_db
 from app.routes.carpet import carpet_errors, serialize_carpet
-from app.routes.evidence import serialize_photo, serialize_record
+from app.routes.evidence import serialize_item_evidence, serialize_photo, serialize_record
 from app.routes.inspections import serialize_inspection
+from app.routes.private_uploads import PRIVATE_HEADERS
 from app.routes.quotes import serialize_quote
 from app.routes.stain import serialize_stain
 from app.schemas.appointment import AppointmentRead
@@ -38,18 +39,26 @@ def tracking_payload(item, order):
 
 
 @router.get("/api/order-items/by-code/{tracking_code}")
-def resolve_tracking_code(tracking_code: UUID, user_id: int = Depends(get_current_user_id),
+def resolve_tracking_code(tracking_code: UUID, response: Response, user_id: int = Depends(get_current_user_id),
                           session: Session = Depends(get_db)):
     with carpet_errors(session):
-        item, order = TrackingService.get_item(session, user_id, tracking_code=tracking_code)
-        return tracking_payload(item, order)
+        item, order, actor = TrackingService.get_item(session, user_id, tracking_code=tracking_code)
+        payload = tracking_payload(item, order)
+        if actor == "facility":
+            details = TrackingService.facility_details(session, user_id, item, order)
+            inspection = details["inspection"]
+            details["inspection"] = serialize_inspection(inspection) if inspection is not None else None
+            details["evidence"] = serialize_item_evidence(session, *details["evidence"])
+            payload["facility"] = details
+    response.headers.update(PRIVATE_HEADERS)
+    return payload
 
 
 @router.get("/api/order-items/{item_id}/tracking")
 def get_item_tracking(item_id: int, user_id: int = Depends(get_current_user_id),
                       session: Session = Depends(get_db)):
     with carpet_errors(session):
-        item, order = TrackingService.get_item(session, user_id, item_id=item_id)
+        item, order, _ = TrackingService.get_item(session, user_id, item_id=item_id)
         return tracking_payload(item, order)
 
 
@@ -57,7 +66,7 @@ def get_item_tracking(item_id: int, user_id: int = Depends(get_current_user_id),
 def get_item_qr(item_id: int, user_id: int = Depends(get_current_user_id),
                 session: Session = Depends(get_db)):
     with carpet_errors(session):
-        item, _ = TrackingService.get_item(session, user_id, item_id=item_id)
+        item, _, _ = TrackingService.get_item(session, user_id, item_id=item_id)
         image = qrcode.make(f"hali-yikama:order-item:{item.tracking_code}")
         output = BytesIO()
         image.save(output, format="PNG")
