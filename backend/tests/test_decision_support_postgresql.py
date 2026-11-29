@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from io import BytesIO
 
 import httpx
@@ -12,6 +13,10 @@ from app.models.location import City, District
 from app.models.order import Order
 from app.models.order_address import OrderAddress
 from app.models.order_item import OrderItem
+from app.models.role import Role
+from app.models.user import User
+from app.models.vendor import Vendor
+from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_time_slot import VendorTimeSlot
 from app.services import carpet_analysis_provider, road_matrix_service
 from app.services.order_policy_service import POLICY_VERSION
@@ -175,6 +180,88 @@ def test_recommendations_use_real_coverage_active_tariffs_and_pickup_slots(disco
     assert ids(page) == [primary] and page["has_more"]
     assert page["items"][0]["price_per_sqm"] == 50
     assert ids(checked(pg_client.get(path, params=params | {"offset": 1}))) == [secondary]
+
+
+def test_recommendations_rank_by_private_address_distance_and_real_vacancies(discovery, pg_client, pg_sessions):
+    primary, secondary = discovery["vendor"], discovery["second_vendor"]
+    owner = headers(discovery["owner"], "vendor_owner")
+    second_owner = headers(discovery["second_owner"], "vendor_owner")
+    with pg_sessions.begin() as db:
+        customer_id = db.get(Appointment, discovery["appointments"][0]).requested_by
+        other_user = db.get(User, discovery["second_owner"])
+        other_user.roles.append(db.scalar(select(Role).where(Role.code == "customer")))
+        first_slot = db.get(VendorTimeSlot, discovery["slot"])
+        starts_at, ends_at = first_slot.starts_at, first_slot.ends_at
+        second_vendor = db.get(Vendor, secondary)
+        second_vendor.estimated_service_days = db.get(Vendor, primary).estimated_service_days
+        db.scalar(select(VendorServiceModel).where(VendorServiceModel.vendor_id == secondary)).price_per_sqm = Decimal("50")
+        near_slot = VendorTimeSlot(vendor_id=secondary, slot_type="pickup", starts_at=starts_at,
+                                   ends_at=ends_at, max_appointments=3)
+        db.add_all([
+            near_slot,
+            VendorTimeSlot(vendor_id=secondary, slot_type="pickup", starts_at=starts_at + timedelta(days=8),
+                           ends_at=ends_at + timedelta(days=8), max_appointments=100),
+            VendorTimeSlot(vendor_id=secondary, slot_type="delivery", starts_at=starts_at,
+                           ends_at=ends_at, max_appointments=100),
+        ])
+        db.flush()
+        near_slot_id = near_slot.id
+    customer = headers(customer_id, "customer")
+    district = discovery["districts"][0]
+    address = checked(pg_client.post("/api/addresses", headers=customer, json={
+        "district_id": district, "title": "Ev", "recipient_name": "Test müşteri",
+        "recipient_phone": "5550000000", "neighborhood": "Moda", "address_line": "Test Sokak No 1",
+        "latitude": "41", "longitude": "29",
+    }), 201)
+    endpoint = f"/api/vendors/{primary}/facility-location"
+    assert pg_client.get(endpoint, headers=customer).status_code == 403
+    assert pg_client.put(endpoint, headers=second_owner, json={"latitude": 41, "longitude": 29}).status_code == 403
+    assert pg_client.put(endpoint, headers=owner, json={"latitude": 91, "longitude": 29}).status_code == 422
+    assert pg_client.put(endpoint, headers=owner, json={"latitude": 42, "longitude": None}).status_code == 422
+    assert checked(pg_client.get(endpoint, headers=owner)) is None
+    checked(pg_client.put(endpoint, headers=owner, json={"latitude": 42, "longitude": 29}))
+    assert Decimal(checked(pg_client.get(endpoint, headers=owner))["latitude"]) == 42
+    second_endpoint = f"/api/vendors/{secondary}/facility-location"
+    checked(pg_client.put(second_endpoint, headers=second_owner, json={"latitude": "41.01", "longitude": "29"}))
+
+    path = "/api/vendors/recommendations"
+    query = {"district_id": district, "carpet_type_id": discovery["type"]}
+    district_only = checked(pg_client.get(path, params=query))
+    assert ids(district_only) == [primary, secondary]
+    assert all(item["distance_km"] is None and item["remaining_pickup_capacity_7d"] == 3
+               for item in district_only["items"])
+    payload = {"address_id": address["id"], "carpet_type_id": discovery["type"]}
+    assert pg_client.post(path, json=payload).status_code == 401
+    assert pg_client.post(path, headers=second_owner, json=payload).status_code == 403
+    other_customer = headers(discovery["second_owner"], "customer")
+    assert pg_client.post(path, headers=other_customer, json=payload).status_code == 404
+    assert pg_client.post(path, headers=customer, json=payload | {"district_id": discovery["districts"][1]}).status_code == 422
+    assert pg_client.post(path, headers=customer, json=payload | {"address_id": 2**63 - 1}).status_code == 404
+    response = pg_client.post(path, headers=customer, json=payload)
+    assert response.headers["Cache-Control"] == "private, no-store"
+    recommendation = checked(response)
+    assert ids(recommendation) == [secondary, primary]
+    near, far = recommendation["items"]
+    assert (near["distance_km"], far["distance_km"]) == (1.1, 111.2)
+    assert near["recommendation_score"] > far["recommendation_score"]
+    assert all("latitude" not in item and "longitude" not in item for item in recommendation["items"])
+    page = checked(pg_client.post(path, headers=customer, json=payload | {"limit": 1, "offset": 1}))
+    assert ids(page) == [primary]
+    assert page["items"][0]["recommendation_score"] == far["recommendation_score"]
+
+    with pg_sessions.begin() as db:
+        db.get(VendorTimeSlot, near_slot_id).max_appointments = 8
+        db.get(Appointment, discovery["appointments"][0]).status = "cancelled"
+    updated = checked(pg_client.get(path, params=query))
+    assert ids(updated) == [secondary, primary]
+    assert updated["items"][0]["remaining_pickup_capacity_7d"] == 8
+    assert updated["items"][1]["remaining_pickup_capacity_7d"] == 4
+    limited = query | {"q": discovery["prefix"] + " A", "max_price_per_sqm": 50, "available_pickup": True}
+    assert ids(checked(pg_client.get(path, params=limited))) == [primary]
+    cleared = checked(pg_client.put(second_endpoint, headers=second_owner, json={"latitude": None, "longitude": None}))
+    assert cleared is None
+    updated = checked(pg_client.post(path, headers=customer, json=payload))
+    assert next(item for item in updated["items"] if item["id"] == secondary)["distance_km"] is None
 
 
 def test_comparison_applies_the_same_area_and_fees_to_selected_vendors(discovery, pg_client, pg_sessions):

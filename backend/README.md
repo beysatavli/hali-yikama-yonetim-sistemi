@@ -4,7 +4,8 @@ Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–75
 şemasını kullanır. Demo başlatıcısı önce SQL 01–71 ve `backend/sql/`
 dizinindeki beş uygulama adımını, ardından SQL 72–75'i ve
 `backend/sql/pickup_item_counts.sql`, `backend/sql/carpet_texture.sql` ve
-`backend/sql/order_item_stain_treatment.sql` adımlarını uygular. Kurulu demo
+`backend/sql/order_item_stain_treatment.sql` ve
+`backend/sql/vendor_facility_locations.sql` adımlarını uygular. Kurulu demo
 veritabanında dosya özetleri doğrulanır ve yalnızca yeni adımlar uygulanır.
 
 `beyza` dalını tek başına çalıştırırken `BACKEND_SQL_DIR` değişkeni için
@@ -558,10 +559,35 @@ Rapor örnek bazında tam eşleşme, hatalı analiz sayısı ve bulgu türüne g
 precision ve recall verir. Başarısız istekler ayrı sayılır ve bulgu
 metriklerinin paydasına girmez. Fotoğraf dosya adı sağlayıcıya gönderilmez.
 
-Firma önerisi aktif hizmet bölgelerini, isteğe bağlı `carpet_type_id`
-tarifesini ve müsait alımları kullanır. Müsait firmalar önce sıralanır. Puan
-sıralaması az yorumlu firmalarda beş adet 3 yıldızlık başlangıç ağırlığı kullanır.
-Eşitlikte en yakın alım, ilgili tarife ve hizmet süresi karşılaştırılır.
+### Firma önerisi
+
+İlçeyle öneri almak için `GET /api/vendors/recommendations?district_id=1`
+kullanılır. Mesafeyi dahil etmek için müşteri
+`POST /api/vendors/recommendations` gövdesinde kendi `address_id` değerini
+gönderir. API ilçeyi bu adresten alır. Firma sahibi veya yöneticisi
+`GET` ve `PUT /api/vendors/{vendor_id}/facility-location` üzerinden tesisin
+`latitude` ve `longitude` değerlerini yönetir. İki değer `null` gönderilirse
+konum kaldırılır. Mesafe kuş uçuşu hesaplanır. Yanıtta koordinat yerine
+yaklaşık `distance_km` bulunur.
+
+Öneriler hizmet bölgesinde aktif olan uygun firmalarla sınırlıdır.
+`carpet_type_id` ile aktif m² tarifesi, halı türü seçilmediğinde asgari tutar
+fiyat ölçütünü oluşturur. Arama filtreleri, alım tarih aralığı ve sayfalama
+önerilerde de geçerlidir. `next_available_pickup` ilk boş alımı,
+`remaining_pickup_capacity_7d` sonraki yedi gündeki boş alım yerlerinin
+toplamını gösterir. İstenen, onaylanan ve tamamlanan randevular kapasiteyi
+doldurur. İptal ve ret kayıtları kapasiteyi düşürmez.
+
+Boş alım saati olan firmalar önce gelir. Grup içinde öneri puanının ağırlığı
+puan %25, fiyat %20, mesafe %15, ilk alım %15, boş kapasite %15 ve hizmet
+süresi %10. Puan hesabı az yorumlu firmalarda beş adet 3 yıldızlık başlangıç
+ağırlığı kullanır. Diğer ölçütler filtreyle eşleşen firmalar arasında
+sıralanır. Müşteri konumu yoksa kalan ağırlıklar 100'e ölçeklenir.
+Tesis konumu eksikse o firmanın mesafe alanı `null` olur.
+
+Firma yöneticisi konumu **Firma Ayarları → Tesis Konumu** bölümünden girer.
+Müşteri kendi adresine enlem ve boylam ekledikten sonra **Firma Ara →
+Filtreler → Mesafe için kayıtlı adres** alanında bu adresi seçebilir.
 
 Talep tahmini İstanbul takvimine göre yarından başlayarak 1–14 gün için
 verilir. Varsayılan `mode=recent` son sekiz haftada aynı haftanın gününü

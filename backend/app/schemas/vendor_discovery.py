@@ -3,9 +3,11 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
+from app.schemas.address import Latitude, Longitude
+
 
 Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False)]
-PositiveId = Annotated[int, Field(gt=0)]
+PositiveId = Annotated[int, Field(gt=0, le=2**63 - 1)]
 
 
 class ServiceAreaPut(BaseModel):
@@ -32,7 +34,7 @@ class ServiceAreaPatch(BaseModel):
         return self
 
 
-class VendorSearch(BaseModel):
+class VendorDiscoveryFilters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     q: str | None = Field(None, max_length=150)
@@ -46,17 +48,12 @@ class VendorSearch(BaseModel):
     available_pickup: bool = False
     pickup_from: AwareDatetime | None = None
     pickup_until: AwareDatetime | None = None
-    sort_by: Literal[
-        "company_name", "minimum_order_amount", "estimated_service_days", "price_per_sqm",
-        "next_available_pickup", "average_rating",
-    ] = "company_name"
-    sort_order: Literal["asc", "desc"] = "asc"
-    offset: int = Field(0, ge=0)
+    offset: int = Field(0, ge=0, le=2**63 - 1)
     limit: int = Field(20, ge=1, le=100)
 
     @model_validator(mode="after")
     def validate_filters(self):
-        if (self.max_price_per_sqm is not None or self.sort_by == "price_per_sqm") and self.carpet_type_id is None:
+        if self.max_price_per_sqm is not None and self.carpet_type_id is None:
             raise ValueError("Fiyat filtresi/sıralaması için carpet_type_id gereklidir.")
         if (self.pickup_from is None) != (self.pickup_until is None):
             raise ValueError("pickup_from ve pickup_until birlikte gönderilmelidir.")
@@ -65,10 +62,38 @@ class VendorSearch(BaseModel):
         return self
 
 
-class VendorRecommendations(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class VendorSearch(VendorDiscoveryFilters):
+    sort_by: Literal[
+        "company_name", "minimum_order_amount", "estimated_service_days", "price_per_sqm",
+        "next_available_pickup", "average_rating",
+    ] = "company_name"
+    sort_order: Literal["asc", "desc"] = "asc"
 
-    district_id: Annotated[int, Field(gt=0, le=2**63 - 1)]
-    carpet_type_id: Annotated[int, Field(gt=0, le=2**63 - 1)] | None = None
-    offset: int = Field(0, ge=0, le=2**63 - 1)
+    @model_validator(mode="after")
+    def validate_price_sort(self):
+        if self.sort_by == "price_per_sqm" and self.carpet_type_id is None:
+            raise ValueError("Fiyat sıralaması için carpet_type_id gereklidir.")
+        return self
+
+
+class VendorRecommendations(VendorDiscoveryFilters):
+    district_id: PositiveId
     limit: int = Field(10, ge=1, le=100)
+
+
+class AddressVendorRecommendations(VendorRecommendations):
+    district_id: PositiveId | None = None
+    address_id: PositiveId
+
+
+class FacilityLocation(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+    latitude: Latitude | None
+    longitude: Longitude | None
+
+    @model_validator(mode="after")
+    def validate_coordinates(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("Enlem ve boylam birlikte girilmelidir.")
+        return self
