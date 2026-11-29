@@ -55,10 +55,15 @@ class _DeliveryQrScreenState extends State<DeliveryQrScreen> {
   }
 
   Future<void> _copyCode() async {
-    await Clipboard.setData(ClipboardData(text: _qr!.payload));
+    var message = 'Kod kopyalandı.';
+    try {
+      await Clipboard.setData(ClipboardData(text: _qr!.payload));
+    } catch (e) {
+      message = 'Kod kopyalanamadı, QR kodunu kuryeye gösterin.';
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Kod kopyalandı.')));
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

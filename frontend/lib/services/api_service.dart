@@ -38,7 +38,13 @@ class ApiException implements Exception {
 final api = ApiService(); //it's created once the first time it's used and every screen gets the same object, same token
 
 class ApiService {
-  static const String baseUrl = 'http://localhost:8000';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:8000',
+  );
+  final http.Client _client;
+
+  ApiService({http.Client? client}) : _client = client ?? http.Client();
 
   String? token;
 
@@ -53,7 +59,7 @@ class ApiService {
   Map<String, String> get photoHeaders => {'Authorization': 'Bearer $token'};
 
   Future<AppUser> login(String phoneNumber, String password) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/auth/login'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'phone_number': phoneNumber, 'password': password}),
@@ -83,7 +89,7 @@ class ApiService {
     if (savedToken == null) return null;
 
     try {
-      final response = await http.get(
+      final response = await _client.get(
         Uri.parse('$baseUrl/api/users/me'),
         headers: {'Authorization': 'Bearer $savedToken'},
       );
@@ -115,7 +121,7 @@ class ApiService {
     String? email,
     required String password,
   }) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/users/'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
@@ -137,7 +143,7 @@ class ApiService {
 
   Future<List<Vendor>> getVendors() async {
     //means "later i will give you a list of firms"
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendors/'),
     ); // getting data
 
@@ -152,7 +158,7 @@ class ApiService {
   }
 
   Future<List<CarpetType>> getCarpetTypes() async {
-    final response = await http.get(Uri.parse('$baseUrl/api/carpet-types/'));
+    final response = await _client.get(Uri.parse('$baseUrl/api/carpet-types/'));
 
     if (response.statusCode != 200) {
       throw ApiException('Halı türleri yüklenemedi.');
@@ -163,7 +169,7 @@ class ApiService {
   }
 
   Future<List<VendorPrice>> getVendorPrices(int vendorId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendor-services/$vendorId'),
     );
 
@@ -184,7 +190,7 @@ class ApiService {
   }
 
   Future<List<Carpet>> getMyCarpets({bool includeArchived = false}) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse(
         '$baseUrl/api/carpets/customer/${currentUser!.id}?include_inactive=$includeArchived',
       ), //puts the user id into the address
@@ -205,7 +211,7 @@ class ApiService {
     double? lenghtM,
     String? color,
   }) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/carpets/'),
       headers: _authHeaders, // makes the requests 'logged in'
       body: jsonEncode({
@@ -232,7 +238,7 @@ class ApiService {
     double? lengthM,
     String? color,
   }) async {
-    final response = await http.put(
+    final response = await _client.put(
       //POST creates, PATCH changes some fields, PUT replaces the whole thing
       Uri.parse('$baseUrl/api/carpets/$carpetId'),
       headers: _authHeaders,
@@ -260,7 +266,7 @@ class ApiService {
     required Map<String, String> address, //comes in as a ready-made map, the screen builds it, this functions only sends it
     String? note,
   }) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/orders/'),
       headers: _authHeaders,
       body: jsonEncode({
@@ -285,7 +291,7 @@ class ApiService {
   }
 
   Future<List<Order>> getMyOrders() async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/customer/${currentUser!.id}'),
       headers: _authHeaders,
     );
@@ -299,7 +305,7 @@ class ApiService {
   }
 
   Future<Order> getOrder(int orderId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId'),
       headers: _authHeaders,
     );
@@ -312,7 +318,7 @@ class ApiService {
 
   Future<List<TimeSlot>> getTimeSlots(int vendorId, {String? type}) async {
     final filter = type == null ? '' : '?slot_type=$type';
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendor-time-slots/vendor/$vendorId$filter'),
       headers: _authHeaders,
     );
@@ -330,7 +336,7 @@ class ApiService {
     int slotId,
     String type,
   ) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/appointments/'),
       headers: _authHeaders,
       body: jsonEncode({
@@ -348,7 +354,7 @@ class ApiService {
   }
 
   Future<List<Appointment>> getAppointments(int orderId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/appointments/order/$orderId'),
       headers: _authHeaders,
     );
@@ -368,7 +374,7 @@ class ApiService {
       _setAppointmentStatus(appointmentId, 'cancelled');
 
   Future<void> _setAppointmentStatus(int appointmentId, String status) async {
-    final response = await http.patch(
+    final response = await _client.patch(
       Uri.parse('$baseUrl/api/appointments/$appointmentId/status'),
       headers: _authHeaders,
       body: jsonEncode({'status': status}),
@@ -381,7 +387,7 @@ class ApiService {
   }
 
   Future<List<Quote>> getQuotes(int orderId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/quotes/order/$orderId'),
       headers: _authHeaders,
     );
@@ -400,7 +406,7 @@ class ApiService {
     String? reason,
     Map<String, dynamic>? campaign,
   }) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/quotes/$quoteId/decision'),
       headers: _authHeaders,
       body: jsonEncode({
@@ -417,7 +423,7 @@ class ApiService {
   }
 
   Future<List<Stain>> getStains(int orderItemId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
       headers: _authHeaders,
     );
@@ -431,7 +437,7 @@ class ApiService {
   }
 
   Future<void> addStain(int orderItemId, StainDraft stain) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/stains/order-item/$orderItemId'),
       headers: _authHeaders,
       body: jsonEncode({
@@ -451,14 +457,16 @@ class ApiService {
   }
 
   Future<List<Place>> getCities() async {
-    final response = await http.get(Uri.parse('$baseUrl/api/locations/cities'));
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/locations/cities'),
+    );
     if (response.statusCode != 200) throw ApiException('İller yüklenemedi.');
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
     return data.map((item) => Place.fromJson(item)).toList();
   }
 
   Future<List<Place>> getDistricts(int cityId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/locations/cities/$cityId/districts?limit=200'),
     );
     if (response.statusCode != 200) throw ApiException('İlçeler yüklenemedi.');
@@ -467,7 +475,7 @@ class ApiService {
   }
 
   Future<List<ExtraService>> getExtraServices(int vendorId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/extra-services/vendor/$vendorId'),
     );
     if (response.statusCode != 200) {
@@ -481,7 +489,7 @@ class ApiService {
   }
 
   Future<List<ServiceArea>> getServiceAreas(int vendorId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendors/$vendorId/service-areas'),
     );
     if (response.statusCode != 200) {
@@ -495,7 +503,7 @@ class ApiService {
   }
 
   Future<PriceEstimate> previewOrder(Map<String, dynamic> body) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/orders/preview'),
       headers: _authHeaders,
       body: jsonEncode(body),
@@ -512,7 +520,7 @@ class ApiService {
     Map<String, dynamic> body,
     String previewToken,
   ) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/orders/with-estimate'),
       headers: _authHeaders,
       body: jsonEncode({...body, 'preview_token': previewToken}),
@@ -526,7 +534,7 @@ class ApiService {
   }
 
   Future<Carpet> setCarpetArchived(int carpetId, bool archived) async {
-    final response = await http.patch(
+    final response = await _client.patch(
       Uri.parse('$baseUrl/api/carpets/$carpetId/active'),
       headers: _authHeaders,
       body: jsonEncode({'is_active': !archived}),
@@ -540,7 +548,7 @@ class ApiService {
   }
 
   Future<List<PassportEntry>> getCarpetPassport(int carpetId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/carpets/$carpetId/passport?limit=100'),
       headers: _authHeaders,
     );
@@ -555,7 +563,7 @@ class ApiService {
 
   Future<void> loadStainTypes() async {
     if (stainTypes.isNotEmpty) return;
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/evidence/stain-types'),
       headers: _authHeaders,
     );
@@ -567,7 +575,7 @@ class ApiService {
   }
 
   Future<CarpetEvidence> getEvidence(int orderItemId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/evidence/order-item/$orderItemId'),
       headers: _authHeaders,
     );
@@ -578,7 +586,7 @@ class ApiService {
   }
 
   Future<void> addDamage(int orderItemId, DamageDraft damage) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/evidence/order-item/$orderItemId/damages'),
       headers: _authHeaders,
       body: jsonEncode(damage.toJson()),
@@ -615,7 +623,9 @@ class ApiService {
       ),
     );
 
-    final response = await http.Response.fromStream(await request.send());
+    final response = await http.Response.fromStream(
+      await _client.send(request),
+    );
     if (response.statusCode != 201) {
       final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
       throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
@@ -623,7 +633,7 @@ class ApiService {
   }
 
   Future<OrderPolicies> getPolicies(int orderId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/policies'),
       headers: _authHeaders,
     );
@@ -649,7 +659,7 @@ class ApiService {
       });
 
   Future<void> _putPolicy(String path, Map<String, dynamic> body) async {
-    final response = await http.put(
+    final response = await _client.put(
       Uri.parse('$baseUrl$path'),
       headers: _authHeaders,
       body: jsonEncode(body),
@@ -663,7 +673,7 @@ class ApiService {
   }
 
   Future<void> cancelOrder(int orderId) async {
-    final response = await http.patch(
+    final response = await _client.patch(
       Uri.parse('$baseUrl/api/orders/$orderId/cancel'),
       headers: _authHeaders,
     );
@@ -676,7 +686,7 @@ class ApiService {
   }
 
   Future<void> rescheduleAppointment(int appointmentId, int slotId) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/appointments/$appointmentId/reschedule'),
       headers: _authHeaders,
       body: jsonEncode({'time_slot_id': slotId}),
@@ -688,7 +698,7 @@ class ApiService {
   }
 
   Future<DeliveryQr> getDeliveryQr(int orderItemId) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/order-items/$orderItemId/delivery-qr'),
       headers: _authHeaders,
     );
@@ -701,7 +711,7 @@ class ApiService {
   }
 
   Future<void> confirmReceipt(int orderId) async {
-    final response = await http.put(
+    final response = await _client.put(
       Uri.parse('$baseUrl/api/orders/$orderId/receipt'),
       headers: _authHeaders,
     );
@@ -712,7 +722,7 @@ class ApiService {
   }
 
   Future<List<Review>> getReviews(int vendorId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendors/$vendorId/reviews?limit=100'),
     );
     if (response.statusCode != 200) {
@@ -742,7 +752,7 @@ class ApiService {
     Map<String, dynamic> body,
     String fallback,
   ) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl$path'),
       headers: _authHeaders,
       body: jsonEncode(body),
@@ -754,7 +764,7 @@ class ApiService {
   }
 
   Future<List<Complaint>> getComplaints(int orderId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/complaints?limit=100'),
       headers: _authHeaders,
     );
@@ -770,7 +780,7 @@ class ApiService {
   Future<List<AppNotification>> getNotifications({
     bool unreadOnly = false,
   }) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/notifications?limit=100&unread=$unreadOnly'),
       headers: _authHeaders,
     );
@@ -784,7 +794,7 @@ class ApiService {
   }
 
   Future<void> markNotificationRead(int notificationId) async {
-    final response = await http.put(
+    final response = await _client.put(
       Uri.parse('$baseUrl/api/notifications/$notificationId/read'),
       headers: _authHeaders,
     );
@@ -798,7 +808,7 @@ class ApiService {
     required String phoneNumber,
     required String? email,
   }) async {
-    final response = await http.patch(
+    final response = await _client.patch(
       Uri.parse('$baseUrl/api/users/me'),
       headers: _authHeaders,
       body: jsonEncode({
@@ -819,7 +829,7 @@ class ApiService {
   }
 
   Future<void> changePassword(String current, String newPassword) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/users/me/password'),
       headers: _authHeaders,
       body: jsonEncode({
@@ -834,7 +844,7 @@ class ApiService {
   }
 
   Future<List<VendorResult>> searchVendors(Map<String, String> query) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendors/search').replace(queryParameters: query),
     );
     if (response.statusCode != 200) {
@@ -847,7 +857,7 @@ class ApiService {
   }
 
   Future<List<Address>> getAddresses() async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/addresses?limit=100'),
       headers: _authHeaders,
     );
@@ -861,12 +871,12 @@ class ApiService {
   Future<Address> saveAddress(Map<String, dynamic> body, {int? id}) async {
     final json = jsonEncode(body);
     final response = id == null
-        ? await http.post(
+        ? await _client.post(
             Uri.parse('$baseUrl/api/addresses'),
             headers: _authHeaders,
             body: json,
           )
-        : await http.patch(
+        : await _client.patch(
             Uri.parse('$baseUrl/api/addresses/$id'),
             headers: _authHeaders,
             body: json,
@@ -880,7 +890,7 @@ class ApiService {
   }
 
   Future<void> deleteAddress(int id) async {
-    final response = await http.delete(
+    final response = await _client.delete(
       Uri.parse('$baseUrl/api/addresses/$id'),
       headers: _authHeaders,
     );
@@ -888,7 +898,7 @@ class ApiService {
   }
 
   Future<void> linkPhoto(int photoId, Observation observation) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/evidence/photos/$photoId/links'),
       headers: _authHeaders,
       body: jsonEncode({
@@ -902,7 +912,7 @@ class ApiService {
   }
 
   Future<Map<int, CarpetEvidence>> getQuoteEvidence(int quoteId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/evidence/quote/$quoteId'),
       headers: _authHeaders,
     );
@@ -917,7 +927,7 @@ class ApiService {
   }
 
   Future<AiAnalysis> analyzePhoto(int photoId) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/evidence/photos/$photoId/analyses'),
       headers: _authHeaders,
     );
@@ -930,7 +940,7 @@ class ApiService {
   }
 
   Future<List<StatusChange>> getOrderHistory(int orderId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/history?limit=100'),
       headers: _authHeaders,
     );
@@ -947,7 +957,7 @@ class ApiService {
     int districtId,
     int? carpetTypeId,
   ) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendors/recommendations').replace(
         queryParameters: {
           'district_id': '$districtId',
@@ -965,7 +975,7 @@ class ApiService {
   }
 
   Future<List<Campaign>> getCampaigns(int vendorId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendors/$vendorId/campaigns/active'),
     );
     if (response.statusCode != 200) {
@@ -982,7 +992,7 @@ class ApiService {
     int orderId,
     CampaignChoice choice,
   ) async {
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse('$baseUrl/api/orders/$orderId/campaign-preview'),
       headers: _authHeaders,
       body: jsonEncode(choice.toJson()),
@@ -996,7 +1006,7 @@ class ApiService {
   }
 
   Future<Payment?> getPayment(int orderId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/payment'),
       headers: _authHeaders,
     );
@@ -1008,7 +1018,7 @@ class ApiService {
   }
 
   Future<ReorderDraft> getReorderDraft(int orderId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/reorder'),
       headers: _authHeaders,
     );
@@ -1023,7 +1033,7 @@ class ApiService {
   }
 
   Future<Vendor> getVendor(int vendorId) async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/vendors/$vendorId'),
     );
     if (response.statusCode != 200) {
@@ -1033,7 +1043,7 @@ class ApiService {
   }
 
   Future<Map<String, bool>> getNotificationChannels() async {
-    final response = await http.get(
+    final response = await _client.get(
       Uri.parse('$baseUrl/api/notifications/channels'),
       headers: _authHeaders,
     );
@@ -1048,7 +1058,7 @@ class ApiService {
   }
 
   Future<void> setNotificationChannel(String channel, bool enabled) async {
-    final response = await http.put(
+    final response = await _client.put(
       Uri.parse('$baseUrl/api/notifications/channels/$channel'),
       headers: _authHeaders,
       body: jsonEncode({'enabled': enabled}),
