@@ -256,6 +256,28 @@ eşleştirir. Kayıt iş değişikliğiyle aynı veritabanı işlemi içinde yaz
 Önceki işlemler geriye dönük kaydedilmez. Karar, şikâyet ve kampanya metinleri
 yerine işlem ve durum bilgileri kaydedilir.
 
+## Sistem parametreleri
+
+Aktif platform yöneticileri SQL 72'deki kayıtları aşağıdaki uçlarla yönetir.
+
+| İşlem | Yöntem ve yol |
+| --- | --- |
+| Parametreleri listele | `GET /api/admin/system-parameters` |
+| Bir parametreyi oku | `GET /api/admin/system-parameters/{parameter_key}` |
+| Parametre oluştur veya güncelle | `PUT /api/admin/system-parameters/{parameter_key}` |
+
+Liste `category`, `is_active`, `offset` ve `limit` ile filtrelenebilir.
+`PUT` gövdesi `parameter_value`, `value_type` ve isteğe bağlı `category`,
+`description` ile `is_active` alanlarını alır. Değer türleri `string`,
+`number`, `boolean` ve `json`. `is_active: false` ile kayıt pasife alınır.
+
+SQL tetikleyicisi değişikliği yapan yöneticiyi ve eski/yeni değeri mevcut
+işlem geçmişine yazar. Aynı gövdeyle yinelenen istek yeni kayıt üretmez.
+Liste ve ayrıntı yanıtları yalnızca aktif yönetici oturumuna açıktır.
+Parametreyi kaydetmek tek başına uygulama davranışını değiştirmez. Her
+parametreyi kullanacak özellik ilgili anahtarı okumalıdır. API anahtarları
+`.env` içinde tutulur. Sistem parametresi değerleri denetim geçmişine yazılır.
+
 ## Bildirim şablonları
 
 SQL 68 kurulduğunda aktif platform yöneticileri
