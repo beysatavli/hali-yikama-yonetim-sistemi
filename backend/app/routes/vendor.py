@@ -10,16 +10,20 @@ from app.auth.dependencies import get_current_user_id, require_role
 from app.auth.ownership import get_active_vendor_id_for_user, list_active_vendor_ids_for_user
 from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.database import engine, get_db
+from app.models.carpet_type import CarpetType
+from app.models.location import District
 from app.models.vendor import Vendor
 from app.repositories.vendor_repository import VendorRepository
 from app.schemas.route_plan import RoutePlan, RoutePlanRequest
 from app.schemas.vendor import VendorCreate, VendorMinimumOrderUpdate, VendorReview, VendorUpdate
+from app.schemas.vendor_comparison import VendorComparison, VendorComparisonQuery
 from app.schemas.vendor_discovery import VendorRecommendations, VendorSearch
 from app.routes.audit_request import AuditRequestId
 from app.routes.vendor_resource_errors import vendor_resource_errors
 from app.services.road_matrix_service import RoutingError
 from app.services.route_plan_service import plan_route
-from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService, vendor_review_stats
+from app.services.vendor_comparison_service import compare_vendors
+from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService, serialize_area, vendor_review_stats
 from app.services.vendor_service import VendorService
 
 
@@ -116,6 +120,19 @@ def recommend_vendors(filters: Annotated[VendorRecommendations, Query()], sessio
     return discovery_page(session, VendorSearch(**filters.model_dump()), recommend=True)
 
 
+@router.get("/compare", response_model=VendorComparison)
+def compare_selected_vendors(
+    filters: Annotated[VendorComparisonQuery, Query()], response: Response, session: Session = Depends(get_db),
+):
+    if session.get(District, filters.district_id) is None:
+        raise HTTPException(404, detail="İlçe bulunamadı.")
+    carpet_type = session.get(CarpetType, filters.carpet_type_id)
+    if carpet_type is None or not carpet_type.is_active:
+        raise HTTPException(404, detail="Aktif halı türü bulunamadı.")
+    response.headers["Cache-Control"] = "no-store"
+    return compare_vendors(session, filters)
+
+
 def discovery_page(session: Session, filters: VendorSearch, *, recommend: bool = False):
     rows, areas, has_more = VendorDiscoveryService.search(session, filters, recommend=recommend)
     return {
@@ -123,7 +140,7 @@ def discovery_page(session: Session, filters: VendorSearch, *, recommend: bool =
             **serialize_public_vendor(vendor, average, review_count),
             "price_per_sqm": float(price) if price is not None else None,
             "next_available_pickup": next_pickup,
-            "service_areas": areas[vendor.id],
+            "service_areas": [serialize_area(*area) for area in areas[vendor.id]],
         } for vendor, price, next_pickup, average, review_count in rows],
         "offset": filters.offset, "limit": filters.limit, "has_more": has_more,
     }

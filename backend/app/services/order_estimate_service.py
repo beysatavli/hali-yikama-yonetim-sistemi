@@ -33,8 +33,12 @@ class InvalidEstimateRequest(Exception):
     pass
 
 
+def round_money(value: Decimal) -> Decimal:
+    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
 def money(value):
-    return format(value.quantize(CENT, rounding=ROUND_HALF_UP), ".2f")
+    return format(round_money(value), ".2f")
 
 
 def valid_money(value):
@@ -63,7 +67,7 @@ def line(line_type, description, quantity, unit_price, *, item_index=None, **ext
         raise ValueError("Firma tarifesi geçersiz; firma tarifeyi düzeltmelidir.")
     return {"line_type": line_type, "description": description, "pricing_unit": "fixed",
             "quantity": quantity, "unit_price": unit_price,
-            "line_total": (quantity * unit_price).quantize(CENT, rounding=ROUND_HALF_UP),
+            "line_total": round_money(quantity * unit_price),
             "item_index": item_index, **extra}
 
 

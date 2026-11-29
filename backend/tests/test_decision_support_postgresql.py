@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from app.models.appointment import Appointment
 from app.models.evidence import CarpetDamage
+from app.models.location import City, District
 from app.models.order import Order
 from app.models.order_address import OrderAddress
 from app.models.vendor_time_slot import VendorTimeSlot
@@ -15,6 +16,7 @@ from app.services.order_policy_service import POLICY_VERSION
 from test_admin_orders_postgresql import admin  # noqa: F401
 from test_admin_reports_postgresql import freeze_report_clock
 from test_appointments_postgresql import pg_booking, pg_client  # noqa: F401
+from test_campaigns_postgresql import campaign_body, create_active
 from test_evidence_postgresql import media_store, set_status, upload  # noqa: F401
 from test_facility_quotes_postgresql import checked, facility  # noqa: F401
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
@@ -126,6 +128,41 @@ def test_recommendations_use_real_coverage_active_tariffs_and_pickup_slots(disco
     assert ids(checked(pg_client.get(path, params=params | {"offset": 1}))) == [secondary]
 
 
+def test_comparison_applies_the_same_area_and_fees_to_selected_vendors(discovery, pg_client, pg_sessions):
+    primary, secondary = discovery["vendor"], discovery["second_vendor"]
+    owner = headers(discovery["owner"], "vendor_owner")
+    campaign_path = f"/api/vendors/{primary}/campaigns"
+    public_campaign = create_active(pg_client, campaign_path, owner, campaign_body())
+    create_active(pg_client, campaign_path, owner, campaign_body(campaign_code="COMPARE-HIDDEN"))
+    path = "/api/vendors/compare"
+    params = {
+        "vendor_ids": [secondary, primary, 2**63 - 1], "district_id": discovery["districts"][0],
+        "carpet_type_id": discovery["type"], "area_sqm": "1.2345",
+    }
+    assert pg_client.get(path, params=params | {"vendor_ids": [primary, primary]}).status_code == 422
+    assert pg_client.get(path, params=params | {"vendor_ids": [primary]}).status_code == 422
+    assert pg_client.get(path, params=params | {"area_sqm": "0.0000001"}).status_code == 422
+    assert pg_client.get(path, params=params | {"district_id": 2**63 - 1}).status_code == 404
+    assert pg_client.get(path, params=params | {"carpet_type_id": 2**63 - 1}).status_code == 404
+
+    result = checked(pg_client.get(path, params=params))
+    assert result["currency"] == "TRY" and result["unavailable_vendor_ids"] == [2**63 - 1]
+    expensive, cheaper = result["items"]
+    assert (expensive["vendor_id"], cheaper["vendor_id"]) == (secondary, primary)
+    assert (expensive["estimated_total_amount"], cheaper["estimated_total_amount"]) == ("128.76", "91.73")
+    assert (cheaper["pickup_fee"], cheaper["delivery_fee"]) == ("10.00", "20.00")
+    assert cheaper["below_minimum"] and cheaper["minimum_order_amount"] == "100.00"
+    assert cheaper["estimated_service_days"] == 3 and cheaper["next_available_pickup"] is not None
+    assert cheaper["review_count"] == 0 and cheaper["average_rating"] is None
+    assert [campaign["id"] for campaign in cheaper["campaigns"]] == [public_campaign["id"]]
+    assert cheaper["campaigns"][0]["discount_value"] == "10.00"
+
+    different_district = params | {"district_id": discovery["districts"][1], "vendor_ids": [primary, secondary]}
+    reevaluated = checked(pg_client.get(path, params=different_district))
+    assert [item["vendor_id"] for item in reevaluated["items"]] == [primary]
+    assert reevaluated["unavailable_vendor_ids"] == [secondary]
+
+
 def test_forecast_counts_local_days_and_distinguishes_no_history(admin, pg_booking, pg_sessions, pg_client, monkeypatch):
     _, manager = admin
     customer_id, vendor_id = pg_booking["customer"], pg_booking["vendor"]
@@ -146,6 +183,54 @@ def test_forecast_counts_local_days_and_distinguishes_no_history(admin, pg_booki
     assert forecast["history_start"] == "2026-11-03"
     assert forecast["history_end_exclusive"] == "2026-11-23"
     assert forecast["items"] == [{"date": "2026-11-24", "expected_order_count": 1.0, "historical_days": 3}]
+
+
+def test_forecast_by_pickup_district_and_prediction_season(admin, pg_booking, pg_sessions, pg_client, monkeypatch):
+    _, manager = admin
+    path = "/api/admin/reports/demand-forecast"
+    freeze_report_clock(monkeypatch, datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+    customer_id, vendor_id = pg_booking["customer"], pg_booking["vendor"]
+    with pg_sessions.begin() as db:
+        cities = {}
+        for plate, name in (("34", "İstanbul"), ("06", "Ankara")):
+            city = db.scalar(select(City).where(City.plate_code == plate))
+            if city is None:
+                city = City(name=name, plate_code=plate)
+                db.add(city)
+                db.flush()
+            cities[plate] = city.id
+        district = District(city_id=cities["34"], name="Işıklı")
+        empty_district = District(city_id=cities["34"], name="Boş İlçe")
+        db.add_all([district, empty_district])
+        db.flush()
+        district_id, empty_id = district.id, empty_district.id
+
+        for at, city, place, kind, count in (
+            (datetime(2025, 12, 1, 21, tzinfo=timezone.utc), "İSTANBUL", " IŞIKLI ", "pickup", 2),
+            (datetime(2026, 11, 23, 21, tzinfo=timezone.utc), "İstanbul", "Işıklı", "pickup", 3),
+            (datetime(2026, 11, 23, 21, tzinfo=timezone.utc), "Ankara", "Işıklı", "pickup", 1),
+            (datetime(2026, 11, 23, 21, tzinfo=timezone.utc), "İstanbul", "Başka İlçe", "pickup", 1),
+            (datetime(2026, 11, 16, 21, tzinfo=timezone.utc), "İstanbul", "Işıklı", "delivery", 1),
+        ):
+            for _ in range(count):
+                order = Order(customer_id=customer_id, vendor_id=vendor_id, created_at=at)
+                order.addresses.append(OrderAddress(
+                    address_type=kind, recipient_name="Test müşteri", recipient_phone="5550000000",
+                    city_name=city, district_name=place, neighborhood="Mahalle", address_line="Test Sokak No 1",
+                ))
+                db.add(order)
+
+    params = {"days": 1, "vendor_id": vendor_id, "district_id": district_id}
+    assert pg_client.get(path, headers=manager, params=params | {"district_id": 2**63 - 1}).status_code == 404
+    recent = checked(pg_client.get(path, headers=manager, params=params))
+    assert recent["mode"] == "recent" and recent["district_id"] == district_id
+    assert recent["history_start"] == "2026-11-24"
+    assert recent["items"] == [{"date": "2026-12-01", "expected_order_count": 3.0, "historical_days": 1}]
+    seasonal = checked(pg_client.get(path, headers=manager, params=params | {"mode": "seasonal"}))
+    assert seasonal["mode"] == "seasonal" and seasonal["history_start"] == "2025-12-02"
+    assert seasonal["items"] == [{"date": "2026-12-01", "expected_order_count": 0.15, "historical_days": 13}]
+    empty = checked(pg_client.get(path, headers=manager, params=params | {"district_id": empty_id}))
+    assert empty["history_start"] is None and empty["items"][0]["expected_order_count"] is None
 
 
 def test_route_preview_preserves_windows_and_reports_unusable_stops(pg_logistics, pg_sessions, pg_client):

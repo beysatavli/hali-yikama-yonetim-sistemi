@@ -140,7 +140,9 @@ class ServiceAreaService:
 
 class VendorDiscoveryService:
     @staticmethod
-    def search(session: Session, filters: VendorSearch, *, recommend: bool = False):
+    def search(
+        session: Session, filters: VendorSearch, *, recommend: bool = False, vendor_ids: list[int] | None = None,
+    ):
         price = literal(None)
         if filters.carpet_type_id is not None:
             price = select(VendorServiceModel.price_per_sqm).join(
@@ -170,6 +172,8 @@ class VendorDiscoveryService:
             .outerjoin(reviews, reviews.c.vendor_id == Vendor.id)
             .where(*visible_vendor_conditions())
         )
+        if vendor_ids is not None:
+            query = query.where(Vendor.id.in_(vendor_ids))
         if filters.q and filters.q.strip():
             query = query.where(Vendor.company_name.icontains(filters.q.strip(), autoescape=True))
         # Her sonuçta en az bir geçerli, aktif hizmet bölgesi bulunmalı.
@@ -211,5 +215,5 @@ class VendorDiscoveryService:
             for area, district, city in session.execute(areas.where(
                 VendorServiceArea.vendor_id.in_(grouped),
             ).order_by(City.name, District.name, VendorServiceArea.id)):
-                grouped[area.vendor_id].append(serialize_area(area, district, city))
+                grouped[area.vendor_id].append((area, district, city))
         return selected, grouped, len(rows) > filters.limit

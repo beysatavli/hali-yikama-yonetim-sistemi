@@ -49,6 +49,24 @@ Herkese açık firma liste, detay ve keşif yanıtlarında `average_rating` ve
 `review_count` bulunur. Henüz değerlendirme yoksa ortalama `null`, adet
 `0` olur. Keşifte `sort_by=average_rating` ve `min_average_rating` kullanılabilir.
 
+## Firma fiyat karşılaştırması
+
+`GET /api/vendors/compare` bir halının aynı ilçe, tür ve m² değerleriyle
+2–6 seçili firmanın ön fiyatını karşılaştırır. Her firma için ayrı
+`vendor_ids` sorgu alanı gönderin.
+
+```text
+/api/vendors/compare?vendor_ids=2&vendor_ids=5&district_id=10&carpet_type_id=3&area_sqm=6.5
+```
+
+Ön toplam, yıkama tarifesi × m² ile alım ve teslim ücretlerinden oluşur.
+Yanıtta firmanın asgari sipariş tutarı, puanı, yorum adedi, tahmini işlem
+süresi, ilk müsait alımı ve en fazla beş aktif açık kampanyası bulunur.
+Ek hizmetler, leke işlemleri, kampanya indirimleri ve koşullu geri teslim
+ücreti sonraki sipariş adımlarında hesaplanır. Asgari tutarın altında kalan
+satırlar `below_minimum` ile işaretlenir. İlçeye hizmet vermeyen veya aktif
+tarifesi bulunmayan firmalar `unavailable_vendor_ids` alanında listelenir.
+
 ## Firma yorumları ve moderasyon
 
 | İşlem | Yöntem ve yol |
@@ -393,10 +411,14 @@ tarifesini ve müsait alımları kullanır. Müsait firmalar önce sıralanır. 
 sıralaması az yorumlu firmalarda beş adet 3 yıldızlık başlangıç ağırlığı kullanır.
 Eşitlikte en yakın alım, ilgili tarife ve hizmet süresi karşılaştırılır.
 
-Talep tahmini İstanbul takvimine göre son sekiz haftanın aynı hafta günündeki
-sipariş adetlerinin ortalamasını alır. Sonuç yarından başlayarak 1–14 gün için
-verilir. `vendor_id` ile tek firma seçilebilir. Geçmiş gözlem sayısı her günün
-yanıtında bulunur ve geçmiş yoksa beklenti `null` döner.
+Talep tahmini İstanbul takvimine göre yarından başlayarak 1–14 gün için
+verilir. Varsayılan `mode=recent` son sekiz haftada aynı haftanın gününü
+kullanır. `mode=seasonal`, son 104 haftanın aynı mevsim ve hafta gününü
+kullanır. Mevsimler Aralık–Şubat, Mart–Mayıs, Haziran–Ağustos ve Eylül–Kasım.
+`vendor_id` firma, `district_id` de siparişte kayıtlı alım ilçesiyle filtreler.
+Alım ilçesi mevcut il ve ilçe adlarına göre eşleştirilir.
+Her tahmin satırı kullanılan geçmiş gün sayısını verir. Eşleşen gözlem
+yoksa beklenti `null` döner.
 
 Rota isteği 1–25 benzersiz `appointment_ids`, `origin` konumu ve saat dilimli
 `starts_at` alır. Varsayılan `travel_mode=straight_line` kuş uçuşu mesafe
