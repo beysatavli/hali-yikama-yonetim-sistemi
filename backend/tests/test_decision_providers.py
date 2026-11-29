@@ -121,6 +121,39 @@ def test_openai_adapter_requires_completed_structured_result(monkeypatch, case):
             analyzer.analyze(b"job")
 
 
+def test_local_vision_sends_image_to_loopback_and_validates_findings(monkeypatch):
+    monkeypatch.setenv("CARPET_ANALYSIS_PROVIDER", "ollama")
+    monkeypatch.setenv("CARPET_ANALYSIS_MODEL", "qwen3-vl:2b-instruct")
+    monkeypatch.setenv("CARPET_ANALYSIS_MODEL_VERSION", "ollama/v1")
+    monkeypatch.delenv("CARPET_ANALYSIS_TOKEN", raising=False)
+
+    def handler(request):
+        assert request.url == "http://127.0.0.1:11434/api/chat"
+        assert "Authorization" not in request.headers
+        body = json.loads(request.content)
+        assert body["stream"] is False
+        assert body["model"] == "qwen3-vl:2b-instruct"
+        assert body["messages"][0]["images"] == ["am9i"]
+        assert "findings" in body["format"]["properties"]
+        content = json.dumps({
+            "image_usable": True,
+            "findings": [
+                {"kind": "stain", "label": "Koyu iz", "confidence": 0.7, "description": "Ek alan"},
+                {"kind": "damage", "label": "Koyu iz", "confidence": 0.7},
+            ],
+        }) + "\n1.0"
+        return httpx.Response(200, json={"done": True, "message": {"content": content, "images": []}})
+
+    client_class = httpx.Client
+    monkeypatch.setattr(carpet_analysis_provider.httpx, "Client",
+                        lambda **kwargs: client_class(transport=httpx.MockTransport(handler), **kwargs))
+    analyzer = carpet_analysis_provider.configured_analyzer()
+    assert analyzer.analyze(b"job") == FindingResult.model_validate({
+        "image_usable": True,
+        "findings": [{"kind": "stain", "label": "Koyu iz", "confidence": 0.7}],
+    })
+
+
 def test_evaluation_distinguishes_clean_unusable_and_provider_errors(tmp_path):
     manifest = Manifest.model_validate({"samples": [
         {"file": "clean.png", "expected": []}, {"file": "blur.png", "expected": None},
