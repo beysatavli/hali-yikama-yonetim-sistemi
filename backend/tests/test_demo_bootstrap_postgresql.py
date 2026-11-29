@@ -6,6 +6,8 @@ import pytest
 from sqlalchemy import select, text
 
 from app.models.appointment import Appointment
+from app.models.customer_feedback import UserNotification
+from app.models.notification_delivery import NotificationDelivery, UserNotificationChannel
 from app.models.order import Order
 from app.models.transport_task import TransportTask
 from app.models.user import User
@@ -15,7 +17,8 @@ from test_transport_postgresql import pg_logistics, pg_sessions, task_data  # no
 
 
 @pytest.mark.parametrize(
-    ("pg_sessions", "old_step"), [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67), (68, 68), (75, 75)],
+    ("pg_sessions", "old_step"),
+    [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67), (68, 68), (75, 75), (76, 76)],
     indirect=["pg_sessions"],
 )
 def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, pg_logistics, monkeypatch, old_step):
@@ -35,7 +38,20 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
             f"{old_step + 1}_order_customer_notifications.sql" if numbered_notification_file else notification_path.name
         )
         old_hashes[notification_name] = hashlib.sha256(notification_sql).hexdigest()
+    queued_delivery = None
     with pg_sessions() as session:
+        if bootstrap_demo.NOTIFICATION_DELIVERY_SQL in old_files:
+            session.add(UserNotificationChannel(user_id=data["customer"], channel="sms", destination="5550000000"))
+            session.flush()
+            notice = UserNotification(
+                user_id=data["customer"], notification_type="system", title="Yükseltme kontrolü", message="Test kaydı",
+            )
+            session.add(notice)
+            session.flush()
+            delivery = session.scalars(
+                select(NotificationDelivery).where(NotificationDelivery.notification_id == notice.id),
+            ).one()
+            queued_delivery = (delivery.id, delivery.delivery_key)
         task_id = TransportTaskService.create_task(session, data["owner"], task_data(data)).id
         before_users = session.execute(select(User.id, User.phone_number).order_by(User.id)).all()
         before_orders = session.execute(select(Order.id, Order.status).order_by(Order.id)).all()
@@ -62,7 +78,9 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
         assert session.scalar(text("SELECT to_regclass('public.notification_templates')")) == "notification_templates"
         for table in (
             "vendor_review_replies", "vendor_review_moderation", "vendor_review_reports",
-            "user_notification_channels", "notification_deliveries",
+            "user_notification_channels", "notification_deliveries", "notification_delivery_attempts",
+            "system_parameters", "vendor_review_ratings", "vendor_review_photos", "vendor_review_responses",
+            "vendor_review_moderation_events", "carpet_maintenance_reminders",
         ):
             assert session.scalar(text("SELECT to_regclass(:table)"), {"table": f"public.{table}"}) == table
         assert session.scalar(text(
@@ -76,6 +94,10 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
             "SELECT count(*) FROM pg_trigger WHERE tgname IN "
             "('appointments_notify_customer', 'transport_tasks_notify_customer')"
         )) == 2
+        if queued_delivery is not None:
+            delivery_id, delivery_key = queued_delivery
+            delivery = session.get(NotificationDelivery, delivery_id)
+            assert delivery.delivery_key == delivery_key and delivery.status == "pending"
         assert session.execute(select(User.id, User.phone_number).order_by(User.id)).all() == before_users
         assert session.execute(select(Order.id, Order.status).order_by(Order.id)).all() == before_orders
         assert session.get(TransportTask, task_id).status == "assigned"

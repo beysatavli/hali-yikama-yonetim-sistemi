@@ -4,7 +4,7 @@
 
 `integration/develop-sunum` dalı `develop` geçmişiyle beraber
 Gamze'nin SQL 70–71 korumalarını, Selma'nın firma yorumu ve şikâyet
-ekranlarını ve birleşik prova panellerini içerir. Kurulum SQL 01–71 ve
+ekranlarını ve birleşik prova panellerini içerir. Kurulum SQL 01–75 ve
 beş backend SQL adımını uygular.
 
 Birleşik demo çalışırken iki API akışı ayrı kurgusal siparişlerle sınanabilir.
@@ -322,7 +322,7 @@ Müşteri leke beyanı otomatik leke işlem ücreti oluşturmaz.
 Başlatıcı yalnızca loopback üzerinden `55484` portunda ayrı PostgreSQL kümesi ve
 `hali_yikama_demo` veritabanını kullanır. Mevcut `.env` dosyalarına yazmaz.
 Veriler, günlükler, süreç numaraları ve yerel rastgele JWT anahtarı Git dışında
-`.demo/` altında tutulur. SQL 01–71 ve beş backend adımı kurulum günlüğü ve dosya özetleriyle izlenir.
+`.demo/` altında tutulur. SQL 01–75 ve beş backend adımı kurulum günlüğü ve dosya özetleriyle izlenir.
 Kurulu bir SQL dosyası değişirse başlatıcı kayıtları koruyarak durur. Örnek hesap, halı,
 araç ve aynı gün/saat kayıtları tekrar eklenmez; tarihler ilerledikçe yeni günler açılır.
 

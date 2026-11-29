@@ -1,14 +1,14 @@
 # Backend ve API
 
-Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–71
-şemasını kullanır. Demo başlatıcısı numaralı SQL dosyalarını ve
-`backend/sql/` dizinindeki beş uygulama adımını sırayla uygular.
-Kurulu demo veritabanında geçmiş adımların dosya özetleri doğrulanır ve
-yalnızca yeni adımlar uygulanır.
+Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–75
+şemasını kullanır. Demo başlatıcısı önce SQL 01–71 ve `backend/sql/`
+dizinindeki beş uygulama adımını, ardından SQL 72–75'i uygular. Kurulu demo
+veritabanında dosya özetleri doğrulanır ve yalnızca yeni adımlar uygulanır.
 
-`beyza` dalında tek başına çalışırken `BACKEND_SQL_DIR` değişkenini SQL
-01–71 dosyalarını içeren `gamze` dalının `database/` dizinine ayarlayın.
-Sunum için doğrulanan SQL sürümü [Gamze 7c50d89](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/commit/7c50d8969d799121ab21342ab0b4fee5213b2a66).
+`beyza` dalını tek başına çalıştırırken `BACKEND_SQL_DIR` değişkeni için
+[Gamze 7c50d89](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/commit/7c50d8969d799121ab21342ab0b4fee5213b2a66)
+commit'indeki SQL 01–71 dizinini kullanın. SQL 72–75'in sunumla uyumlu hâli
+birleşik sunum dalındaki `database/` dizinindedir.
 
 `backend/.env.example` dosyasındaki API ayarlarını yerel ortama uygulayın.
 `TEST_POSTGRES_ADMIN_URL` için veritabanı oluşturma yetkisi olan ayrı bir
@@ -283,7 +283,10 @@ Adres ve mevcut halı durumu yeni sipariş formunda seçilir. Fiyatlar
 
 `backend/sql/notification_delivery.sql` yeni uygulama içi bildirimler için
 etkin dış kanallara aynı işlemde gönderim kaydı açar. Kurulumda eski bildirimler
-kuyruğa alınmaz. Kullanıcılar aşağıdaki API'lerle tercihlerini yönetir.
+kuyruğa alınmaz. SQL 73, sağlayıcıya ait deneme geçmişi için
+`notification_delivery_attempts` tablosunu kurar. Mevcut gönderim çalışanı
+`notification_deliveries` kuyruğunu ve oradaki deneme sayaçlarını kullanır.
+Kullanıcılar aşağıdaki API'lerle tercihlerini yönetir.
 
 | İşlem | Yöntem ve yol |
 | --- | --- |

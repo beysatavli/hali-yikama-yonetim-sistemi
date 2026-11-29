@@ -15,6 +15,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 SQL_ROOT = Path(os.getenv("BACKEND_SQL_DIR", BACKEND_ROOT.parent / "database"))
 APP_SQL_ROOT = BACKEND_ROOT / "sql"
 MINIMUM_UPSTREAM_SQL_STEPS = 68
+BASE_PRESENTATION_SQL_STEPS = 71
 NOTIFICATIONS_SQL = APP_SQL_ROOT / "order_customer_notifications.sql"
 CAMPAIGN_QUOTE_SQL = APP_SQL_ROOT / "campaign_quote_amount.sql"
 VENDOR_REVIEW_MODERATION_SQL = APP_SQL_ROOT / "vendor_review_moderation.sql"
@@ -32,8 +33,10 @@ def schema_files():
             "Kurulum adımları backend/README.md dosyasındadır."
         )
     return [
-        *files, NOTIFICATIONS_SQL, CAMPAIGN_QUOTE_SQL, VENDOR_REVIEW_MODERATION_SQL,
+        *files[:BASE_PRESENTATION_SQL_STEPS],
+        NOTIFICATIONS_SQL, CAMPAIGN_QUOTE_SQL, VENDOR_REVIEW_MODERATION_SQL,
         NOTIFICATION_DELIVERY_SQL, WORKFLOW_NOTIFICATIONS_SQL,
+        *files[BASE_PRESENTATION_SQL_STEPS:],
     ]
 
 
