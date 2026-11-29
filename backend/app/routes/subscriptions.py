@@ -13,9 +13,10 @@ from app.routes.audit_request import AuditRequestId
 from app.routes.private_uploads import PRIVATE_HEADERS
 from app.schemas.subscription import (
     PlanCreate, PlanPage, PlanRead, PlanStatus, PlanWrite, SubscriptionCancel,
-    SubscriptionCreate, SubscriptionPage, SubscriptionRead, SubscriptionStatus,
+    SubscriptionCreate, SubscriptionPage, SubscriptionRead, SubscriptionStatus, SubscriptionUsage,
 )
 from app.services.subscription_plan_service import create_plan, get_plan, list_plans, update_plan
+from app.services.subscription_usage_service import read_subscription_usage
 from app.services.vendor_subscription_service import cancel_subscription, list_subscriptions, start_subscription
 
 
@@ -112,6 +113,13 @@ def vendor_subscriptions(
     with subscription_errors(db, response):
         resource_vendor(db, actor["user_id"], vendor_id, STAFF_MANAGERS)
         return list_subscriptions(db, vendor_id=vendor_id, plan_id=None, status=status, offset=offset, limit=limit)
+
+
+@router.get("/vendors/{vendor_id}/subscription-usage", response_model=SubscriptionUsage)
+def vendor_subscription_usage(vendor_id: Id, response: Response, db: Db, actor: VendorActor):
+    with subscription_errors(db, response):
+        resource_vendor(db, actor["user_id"], vendor_id, STAFF_MANAGERS)
+        return read_subscription_usage(db, vendor_id)
 
 
 @router.post(

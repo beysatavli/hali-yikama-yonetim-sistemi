@@ -14,6 +14,7 @@ import OdemeYonetimi from './OdemeYonetimi'
 import Raporlar from './Raporlar'
 import FirmaSaatAraliklari from './FirmaSaatAraliklari'
 import FirmaProfilAyarlari from './FirmaProfilAyarlari'
+import FirmaAbonelikleri from './FirmaAbonelikleri'
 import KuryeGorevleri from './KuryeGorevleri'
 import { readPages, useOperationsData } from './operationsApi'
 
@@ -21,7 +22,7 @@ const companyRoles = ['vendor_owner', 'vendor_manager', 'operations_staff', 'qua
 const dispatchRoles = ['vendor_owner', 'vendor_manager', 'operations_staff']
 type FirmaKapsami = Firma & { owner_user_id: number; roles: string[] }
 type Uyelik = { vendor_id: number; is_active: boolean; joined_at: string; left_at: string | null; roles: { role_code: string; revoked_at: string | null }[] }
-const managementPages = ['Halı ve Fiyat Yönetimi', 'Personel Yönetimi', 'Ödemeler', 'Raporlar']
+const managementPages = ['Halı ve Fiyat Yönetimi', 'Personel Yönetimi', 'Ödemeler', 'Raporlar', 'Abonelikler']
 const dispatchPages = ['Randevular', 'Araç ve Teslimatlar']
 
 const menuItems = [
@@ -33,6 +34,7 @@ const menuItems = [
   'Personel Yönetimi',
   'Araç ve Teslimatlar',
   'Ödemeler',
+  'Abonelikler',
   'Raporlar',
   'Firma Ayarları',
 ]
@@ -226,6 +228,8 @@ function App() {
   <AracTeslimatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Ödemeler' && firmaYonetimYetkisi ? (
   <OdemeYonetimi key={vendorId} vendorId={vendorId} token={oturum.token} />
+) : aktifSayfa === 'Abonelikler' && firmaYonetimYetkisi ? (
+  <FirmaAbonelikleri key={vendorId} vendorId={vendorId} token={oturum.token} canManage={firmaRolleri.includes('vendor_owner')} />
 ) : aktifSayfa === 'Raporlar' && firmaYonetimYetkisi ? (
   <Raporlar key={vendorId} vendorId={vendorId} token={oturum.token} />
 ) : aktifSayfa === 'Firma Ayarları' ? (

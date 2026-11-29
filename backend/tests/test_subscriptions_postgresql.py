@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from uuid import uuid4
 
 from sqlalchemy import select
 
@@ -10,10 +11,12 @@ from app.services.vendor_subscription_service import billing_period_end
 from test_admin_orders_postgresql import admin  # noqa: F401
 from test_appointments_postgresql import pg_client  # noqa: F401
 from test_facility_quotes_postgresql import checked
+from test_order_estimates_postgresql import checkout, preview  # noqa: F401
 from test_payments_postgresql import in_parallel
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
 from test_vendor_documents_postgresql import draft_vendor  # noqa: F401
+from test_vendor_discovery_postgresql import discovery  # noqa: F401
 
 
 PLANS = "/api/admin/subscription-plans"
@@ -32,6 +35,60 @@ def start(client, token, vendor, plan, interval="monthly"):
     return client.post(
         f"/api/vendors/{vendor}/subscriptions", headers=token, json={"plan_id": plan, "billing_interval": interval},
     )
+
+
+def test_subscription_caps_both_order_writes_and_updates_discovery(admin, checkout, pg_client):
+    _, admin_token = admin
+    data = checkout
+    vendor_path = f"/api/vendors/{data['vendor']}"
+    usage_path = vendor_path + "/subscription-usage"
+    owner = headers(data["owner"], "vendor_owner")
+    customer = headers(data["customer"], "customer")
+    before = checked(pg_client.get(usage_path, headers=owner))
+    assert before["plan_name"] is None and before["max_monthly_orders"] is None
+    assert pg_client.get(usage_path, headers=customer).status_code == 403
+    limit = before["monthly_order_count"] + 1
+    plan = add_plan(pg_client, admin_token, "basic_quota", max_monthly_orders=limit, sponsored_listing=True)
+    subscription = checked(start(pg_client, owner, data["vendor"], plan["id"]), 201)
+    assert checked(pg_client.get(vendor_path))["is_featured"] is True
+    result = checked(pg_client.get("/api/vendors/search", params={"district_id": data["districts"][0]}))
+    assert next(row for row in result["items"] if row["id"] == data["vendor"])["is_featured"] is True
+    usage = checked(pg_client.get(usage_path, headers=owner))
+    assert usage["plan_name"] == plan["name"] and usage["max_monthly_orders"] == limit
+
+    body = data["body"]
+    priced = {**body, "preview_token": preview(pg_client, data)["preview_token"]}
+    direct = {key: value for key, value in body.items() if key not in {"pickup_district_id", "delivery_district_id"}}
+    results = in_parallel(lambda: pg_client.post("/api/orders/with-estimate", headers=customer, json=priced))
+    assert sorted(row.status_code for row in results) == [201, 409]
+    assert pg_client.post("/api/orders/", headers=customer, json=direct).status_code == 409
+    assert checked(pg_client.get(usage_path, headers=owner))["monthly_order_count"] == limit
+    checked(pg_client.post(vendor_path + f"/subscriptions/{subscription['id']}/cancel",
+                           headers=owner, json={"at_period_end": False}))
+    assert checked(pg_client.get(vendor_path))["is_featured"] is False
+    assert pg_client.post("/api/orders/", headers=customer, json=direct).status_code == 201
+
+
+def test_subscription_caps_active_staff_add_and_reactivation(admin, pg_logistics, pg_sessions, pg_client):
+    _, admin_token = admin
+    vendor = pg_logistics["vendor"]
+    owner = headers(pg_logistics["owner"], "vendor_owner")
+    plan = add_plan(pg_client, admin_token, "staff_quota", max_staff_count=1)
+    checked(start(pg_client, owner, vendor, plan["id"]), 201)
+    with pg_sessions.begin() as session:
+        candidate = User(full_name="Limit Test Personeli", phone_number=uuid4().hex[:20], password_hash="unused")
+        session.add(candidate)
+        session.flush()
+        candidate_id = candidate.id
+    path = f"/api/vendor-staff/vendor/{vendor}"
+    data = {"user_id": candidate_id, "roles": ["operations_staff"]}
+    assert pg_client.post(path, headers=owner, json=data).status_code == 409
+    status_path = f"/api/vendor-staff/{pg_logistics['staff']}/status"
+    checked(pg_client.patch(status_path, headers=owner, json={"status": "inactive"}))
+    checked(pg_client.post(path, headers=owner, json=data), 201)
+    assert pg_client.patch(status_path, headers=owner, json={"status": "active"}).status_code == 409
+    usage = checked(pg_client.get(f"/api/vendors/{vendor}/subscription-usage", headers=owner))
+    assert (usage["active_staff_count"], usage["max_staff_count"]) == (1, 1)
 
 
 def test_plan_management_live_authority_and_vendor_catalog(admin, pg_logistics, pg_client, pg_sessions):

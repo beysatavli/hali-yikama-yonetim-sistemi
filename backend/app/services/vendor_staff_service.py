@@ -7,6 +7,7 @@ from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.models.transport_task import TransportTask
 from app.models.user import User
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
+from app.services.subscription_usage_service import require_staff_capacity
 
 
 class VendorStaffService:
@@ -88,6 +89,7 @@ class VendorStaffService:
             VendorStaff.vendor_id == vendor_id, VendorStaff.user_id == data["user_id"]
         )) is not None:
             raise ValueError("Bu kullanıcının firmada üyelik kaydı zaten var.")
+        require_staff_capacity(session, vendor_id)
         staff = VendorStaff(vendor_id=vendor_id, user_id=data["user_id"])
         session.add(staff)
         session.flush()
@@ -130,6 +132,8 @@ class VendorStaffService:
             raise ValueError("Ayrılmış üyelik geçmişi değiştirilemez; yeniden işe alma ayrı kapsamdır.")
         if status == "active":
             VendorStaffService._active_user(session, staff.user_id)
+            if not staff.is_active:
+                require_staff_capacity(session, staff.vendor_id)
             staff.is_active = True
         else:
             VendorStaffService._require_free(session, staff.id)

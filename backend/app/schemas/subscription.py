@@ -114,3 +114,13 @@ class SubscriptionRead(BaseModel):
 class SubscriptionPage(BaseModel):
     items: list[SubscriptionRead]
     has_more: bool
+
+
+class SubscriptionUsage(BaseModel):
+    plan_name: str | None
+    active_staff_count: int
+    max_staff_count: int | None
+    monthly_order_count: int
+    max_monthly_orders: int | None
+    order_window_ends_at: datetime
+    sponsored_listing: bool
