@@ -1,4 +1,3 @@
-from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, case, or_, select
@@ -9,6 +8,7 @@ from app.models.subscription import VendorSubscription
 from app.schemas.subscription import (
     BillingInterval, SubscriptionCreate, SubscriptionPage, SubscriptionRead, SubscriptionStatus,
 )
+from app.services.report_calendar import add_calendar_months
 from app.services.subscription_plan_service import get_plan
 
 
@@ -70,9 +70,7 @@ def list_subscriptions(
 
 
 def billing_period_end(start: datetime, interval: BillingInterval) -> datetime:
-    year_delta, month_index = divmod(start.month - 1 + (1 if interval == "monthly" else 12), 12)
-    year, month = start.year + year_delta, month_index + 1
-    return start.replace(year=year, month=month, day=min(start.day, monthrange(year, month)[1]))
+    return add_calendar_months(start, 1 if interval == "monthly" else 12)
 
 
 def start_subscription(

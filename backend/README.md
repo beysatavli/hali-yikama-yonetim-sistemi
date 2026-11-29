@@ -339,6 +339,37 @@ Eski kesin teklif mevcutsa kabul edilen hizmet kalemleri kaynak alınır.
 Adres ve mevcut halı durumu yeni sipariş formunda seçilir. Fiyatlar
 `POST /api/orders/preview` ile güncel tarifelerden yeniden hesaplanır.
 
+## Halı bakım ve yıkama hatırlatmaları
+
+SQL 75, müşterinin halısı başına tek periyodik planı ve son bildirim
+kimliğini saklar. API'ler halının sahibi olan aktif müşteri oturumuna açıktır.
+
+| Yöntem ve yol | Davranış |
+| --- | --- |
+| `GET /api/carpets/{carpet_id}/maintenance-reminder` | Kaydı getirir. Plan kurulmadıysa `null` döner. |
+| `PUT /api/carpets/{carpet_id}/maintenance-reminder` | Planı oluşturur, günceller veya yeniden etkinleştirir. |
+| `DELETE /api/carpets/{carpet_id}/maintenance-reminder` | Planı duraklatır ve `204` döner. |
+
+`PUT` gövdesinde `interval_months` tam sayı ve 1–60 aralığındadır.
+İsteğe bağlı `next_reminder_at` gelecekteki ilk zamanı saat dilimiyle verir
+(örneğin `2027-06-01T10:00:00+03:00`). Tarih atlanırsa yeni plan bir dönem
+sonra başlar. Aynı aktif aralığı tarihsiz tekrar kaydetmek planı kaydırmaz.
+Arşivlenmiş halılar için çalışma durur ve halı yeniden etkinleşene kadar
+yeni bildirim oluşmaz.
+
+Backend dizininden aşağıdaki komut zamanı gelen planları işler. Düzenli
+gönderim için bu komutu sunucu zamanlayıcısından çalıştırın.
+
+```bash
+python -m app.scripts.send_carpet_maintenance_reminders --limit 50
+```
+
+Her çalıştırma zamanı gelen plan başına bir uygulama içi bildirim oluşturur
+ve sonraki tarihi geleceğe taşır. Uzun bir arada kaçırılan dönemler tek
+bildirimle karşılanır. Tarihler İstanbul takvimine göre hesaplanır ve kısa
+aylarda ayın son günü kullanılır. Son bildirim mevcut `GET /api/notifications`
+ucunda listelenir. Yinelenen çalışanlar aynı plan için ikinci kayıt oluşturmaz.
+
 ## E-posta, SMS ve push gönderimi
 
 `backend/sql/notification_delivery.sql` yeni uygulama içi bildirimler için
