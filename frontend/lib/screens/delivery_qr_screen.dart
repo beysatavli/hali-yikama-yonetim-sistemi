@@ -64,9 +64,8 @@ class _DeliveryQrScreenState extends State<DeliveryQrScreen> {
       message = 'Kod kopyalanamadı. QR kodunu kuryeye gösterin.';
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

@@ -458,7 +458,9 @@ class ApiService {
   }
 
   Future<List<Place>> getCities() async {
-    final response = await _client.get(Uri.parse('$baseUrl/api/locations/cities'));
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/locations/cities'),
+    );
     if (response.statusCode != 200) throw ApiException('İller yüklenemedi.');
     final List data = jsonDecode(utf8.decode(response.bodyBytes));
     return data.map((item) => Place.fromJson(item)).toList();
@@ -622,7 +624,9 @@ class ApiService {
       ),
     );
 
-    final response = await http.Response.fromStream(await _client.send(request));
+    final response = await http.Response.fromStream(
+      await _client.send(request),
+    );
     if (response.statusCode != 201) {
       final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
       throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
