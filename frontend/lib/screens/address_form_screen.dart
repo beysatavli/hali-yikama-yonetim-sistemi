@@ -4,6 +4,7 @@ import '../models/address.dart';
 import '../models/place.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/soft.dart';
 
 class AddressFormScreen extends StatefulWidget {
   final Address? address;
@@ -137,75 +138,106 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.address == null ? 'Yeni Adres' : 'Adresi Düzenle'),
-        bottom: const SheetEdge(),
-      ),
+      appBar: const PlainAppBar(),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildField(
-                      _titleController,
-                      'Adres adı (Ev, İş...)',
-                      _atLeast(1),
-                    ),
-                    _buildField(
-                      _nameController,
-                      'Teslim alacak kişi',
-                      _atLeast(2),
-                    ),
-                    _buildField(
-                      _phoneController,
-                      'Telefon',
-                      (value) =>
-                          RegExp(r'^\d{10,11}$')
-                              .hasMatch((value ?? '').replaceAll(' ', ''))
-                          ? null
-                          : 'Geçerli bir telefon numarası girin.',
-                    ),
-                    _buildPlaces('İl', _cities, _cityId, _selectCity),
-                    _buildPlaces(
-                      'İlçe',
-                      _districts,
-                      _districtId,
-                      (id) => setState(() => _districtId = id),
-                      key: ValueKey(_cityId),
-                    ),
-                    _buildField(
-                      _neighborhoodController,
-                      'Mahalle',
-                      _atLeast(1),
-                    ),
-                    _buildField(
-                      _lineController,
-                      'Açık adres (sokak, no, daire)',
-                      _atLeast(5),
-                    ),
-                    _buildField(
-                      _directionsController,
-                      'Tarif (isteğe bağlı)',
-                      null,
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Varsayılan adres'),
-                      value: _isDefault,
-                      onChanged: (value) => setState(() => _isDefault = value),
-                    ),
-                    if (_error != null)
-                      Text(_error!, style: const TextStyle(color: Colors.red)),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _saving ? null : _save,
-                      child: const Text('Kaydet'),
-                    ),
-                  ],
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: FlatFields(
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ScreenTitle(
+                        widget.address == null
+                            ? 'Yeni adres'
+                            : 'Adresi düzenle',
+                      ),
+                      const SizedBox(height: 8),
+                      _buildField(
+                        _titleController,
+                        'Adres adı',
+                        _atLeast(1),
+                        hint: 'ör. Ev, İş',
+                      ),
+                      const SectionHeading('Teslim alacak kişi'),
+                      _buildField(_nameController, 'Ad soyad', _atLeast(2)),
+                      _buildField(
+                        _phoneController,
+                        'Telefon',
+                        (value) =>
+                            RegExp(r'^\d{10,11}$')
+                                .hasMatch((value ?? '').replaceAll(' ', ''))
+                            ? null
+                            : 'Geçerli bir telefon numarası girin.',
+                        keyboardType: TextInputType.phone,
+                      ),
+                      const SectionHeading('Konum'),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildPlaces(
+                              'İl',
+                              _cities,
+                              _cityId,
+                              _selectCity,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _buildPlaces(
+                              'İlçe',
+                              _districts,
+                              _districtId,
+                              (id) => setState(() => _districtId = id),
+                              key: ValueKey(_cityId),
+                            ),
+                          ),
+                        ],
+                      ),
+                      _buildField(
+                        _neighborhoodController,
+                        'Mahalle',
+                        _atLeast(1),
+                      ),
+                      _buildField(
+                        _lineController,
+                        'Açık adres',
+                        _atLeast(5),
+                        hint: 'Sokak, no, daire',
+                      ),
+                      _buildField(
+                        _directionsController,
+                        'Tarif (isteğe bağlı)',
+                        null,
+                      ),
+                      const SizedBox(height: 24),
+                      SoftBox(
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Varsayılan adres'),
+                          value: _isDefault,
+                          onChanged: (value) =>
+                              setState(() => _isDefault = value),
+                        ),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _error!,
+                          style: const TextStyle(color: AppColors.error),
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      FilledButton(
+                        onPressed: _saving ? null : _save,
+                        child: const Text('Kaydet'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -215,13 +247,16 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
   Widget _buildField(
     TextEditingController controller,
     String label,
-    String? Function(String?)? validator,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+    String? Function(String?)? validator, {
+    String? hint,
+    TextInputType? keyboardType,
+  }) {
+    return LabeledField(
+      label: label,
       child: TextFormField(
         controller: controller,
-        decoration: InputDecoration(labelText: label),
+        keyboardType: keyboardType,
+        decoration: InputDecoration(hintText: hint),
         validator: validator,
       ),
     );
@@ -234,13 +269,14 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
     ValueChanged<int?> onChanged, {
     Key? key,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+    return LabeledField(
+      label: label,
       child: DropdownButtonFormField<int>(
         key: key,
         initialValue: selectedId,
         isExpanded: true,
-        decoration: InputDecoration(labelText: label),
+        hint: const Text('Seçin'),
+        borderRadius: BorderRadius.circular(18),
         items: [
           for (final place in places)
             DropdownMenuItem(value: place.id, child: Text(place.name)),

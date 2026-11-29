@@ -66,13 +66,26 @@ class _HomeScreenState extends State<HomeScreen> {
         }, //when a tab is tapped flutter gives you its index to store for setState to redraw the new page
         destinations: const [
           //tab buttons
-          NavigationDestination(icon: Icon(Icons.store), label: 'Firmalar'),
-          NavigationDestination(icon: Icon(Icons.texture), label: 'Halılarım'),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long),
+            icon: Icon(Icons.store_outlined),
+            selectedIcon: Icon(Icons.store),
+            label: 'Firmalar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.layers_outlined),
+            selectedIcon: Icon(Icons.layers),
+            label: 'Halılarım',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
             label: 'Siparişlerim',
           ),
-          NavigationDestination(icon: Icon(Icons.person), label: 'Profil'),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profil',
+          ),
         ],
       ),
     );

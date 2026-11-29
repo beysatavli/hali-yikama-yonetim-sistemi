@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/soft.dart';
 
 class ProfileEditScreen extends StatefulWidget {
   final AppUser user;
@@ -60,29 +61,26 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bilgilerimi Düzenle'),
-        bottom: const SheetEdge(),
-      ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            TextFormField(
+    return Form(
+      key: _formKey,
+      child: FormPage(
+        title: 'Bilgilerim',
+        children: [
+          LabeledField(
+            label: 'Ad Soyad',
+            child: TextFormField(
               controller: _nameController,
-              decoration: const InputDecoration(labelText: 'Ad Soyad'),
               validator: (value) => (value ?? '').trim().length < 2
                   ? 'Ad soyad en az 2 harf olmalı.'
                   : null,
             ),
-            const SizedBox(height: 16),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'Telefon Numarası',
+            child: TextFormField(
               controller: _phoneController,
               keyboardType: TextInputType.phone,
               decoration: const InputDecoration(
-                labelText: 'Telefon Numarası',
                 helperText: 'Bir sonraki girişte bu numarayı kullanın.',
               ),
               validator: (value) {
@@ -93,13 +91,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 16),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'E-posta (isteğe bağlı)',
+            child: TextFormField(
               controller: _emailController,
               keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'E-posta (isteğe bağlı)',
-              ),
               validator: (value) {
                 final email = (value ?? '').trim();
                 if (email.isNotEmpty &&
@@ -109,16 +106,17 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 16),
-            if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Text('Kaydet'),
-            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: AppColors.error)),
           ],
-        ),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: const Text('Kaydet'),
+          ),
+        ],
       ),
     );
   }

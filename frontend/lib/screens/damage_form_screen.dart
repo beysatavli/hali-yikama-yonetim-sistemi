@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/evidence.dart';
 import '../models/stain.dart' show severityNames;
-import '../theme.dart';
+import '../widgets/soft.dart';
 
 class DamageFormScreen extends StatefulWidget {
   final String carpetName;
@@ -44,25 +44,20 @@ class _DamageFormScreenState extends State<DamageFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Hasar Bildir'),
-        bottom: const SheetEdge(),
-      ),
-      body: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            Text(
-              widget.carpetName,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-            DropdownButtonFormField<String>(
+    return Form(
+      key: _formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      child: FormPage(
+        title: 'Hasar bildir',
+        subtitle: widget.carpetName,
+        children: [
+          LabeledField(
+            label: 'Hasar türü',
+            child: DropdownButtonFormField<String>(
               initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Hasar türü'),
+              isExpanded: true,
+              hint: const Text('Seçin'),
+              borderRadius: BorderRadius.circular(18),
               items: [
                 for (final entry in damageTypeNames.entries)
                   DropdownMenuItem(value: entry.key, child: Text(entry.value)),
@@ -71,55 +66,36 @@ class _DamageFormScreenState extends State<DamageFormScreen> {
               validator: (value) =>
                   value == null ? 'Bir hasar türü seçin.' : null,
             ),
-            const SizedBox(height: 16),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'Açıklama',
+            child: TextFormField(
               controller: _descriptionController,
-              decoration: const InputDecoration(labelText: 'Açıklama'),
               maxLines: 3,
               validator: (value) => (value ?? '').trim().isEmpty
                   ? 'Hasarı kısaca anlatın.'
                   : null,
             ),
-            const SizedBox(height: 16),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'Nerede? (isteğe bağlı)',
+            child: TextFormField(
               controller: _positionController,
-              decoration: const InputDecoration(
-                labelText: 'Nerede? (isteğe bağlı)',
-                hintText: 'örnek: sağ kenar',
-              ),
+              decoration: const InputDecoration(hintText: 'örnek: sağ kenar'),
             ),
-            const SizedBox(height: 20),
-            const Text('Ne kadar belirgin? (isteğe bağlı)'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final entry in severityNames.entries)
-                  ChoiceChip(
-                    label: Text(entry.value),
-                    selected: _severity == entry.key,
-                    labelStyle: TextStyle(
-                      color: _severity == entry.key
-                          ? Colors.white
-                          : AppColors.selected,
-                    ),
-                    selectedColor: AppColors.selected,
-                    showCheckmark: false,
-                    onSelected: (selected) =>
-                        setState(() => _severity = selected ? entry.key : null),
-                  ),
-              ],
+          ),
+          LabeledField(
+            label: 'Ne kadar belirgin? (isteğe bağlı)',
+            child: SoftChoices(
+              options: severityNames,
+              selected: _severity,
+              onChanged: (value) => setState(() => _severity = value),
             ),
-            const SizedBox(height: 30),
-            FilledButton(onPressed: _save, child: const Text('Kaydet')),
-            const SizedBox(height: 8),
-            const Text(
-              'Kaydedilen hasar bilgisi sonradan değiştirilemez.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: _save, child: const Text('Kaydet')),
+          const SmallNote('Kaydedilen hasar bilgisi sonradan değiştirilemez.'),
+        ],
       ),
     );
   }

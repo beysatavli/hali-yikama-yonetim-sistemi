@@ -101,11 +101,8 @@ void main() {
   testWidgets('carpet form calculates the area', (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: CarpetFormScreen()));
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'En (m)'), '2');
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Boy (m)'),
-      '3,5',
-    );
+    await tester.enterText(find.byKey(const Key('width')), '2');
+    await tester.enterText(find.byKey(const Key('length')), '3,5');
     await tester.pump();
 
     expect(find.text('Alan: 7.00 m²'), findsOneWidget);
@@ -216,6 +213,8 @@ void main() {
   testWidgets('register form checks the fields', (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
 
+    await tester.ensureVisible(find.text('Kayıt Ol'));
+    await tester.pump();
     await tester.tap(find.text('Kayıt Ol'));
     await tester.pump();
     expect(find.text('Ad soyad en az 2 harf olmalı.'), findsOneWidget);
@@ -223,6 +222,8 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(3), 'gizli123');
     await tester.enterText(find.byType(TextFormField).at(4), 'gizli124');
+    await tester.ensureVisible(find.text('Kayıt Ol'));
+    await tester.pump();
     await tester.tap(find.text('Kayıt Ol'));
     await tester.pump();
     expect(find.text('Şifreler aynı değil.'), findsOneWidget);
@@ -565,6 +566,8 @@ void main() {
     expect(find.text('Ayşe Yılmaz'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).at(2), 'yanlis');
+    await tester.ensureVisible(find.text('Kaydet'));
+    await tester.pump();
     await tester.tap(find.text('Kaydet'));
     await tester.pump();
     expect(find.text('Geçerli bir e-posta girin.'), findsOneWidget);
@@ -575,6 +578,8 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(1), 'yeni1234');
     await tester.enterText(find.byType(TextFormField).at(2), 'yeni1235');
+    await tester.ensureVisible(find.text('Şifreyi Değiştir'));
+    await tester.pump();
     await tester.tap(find.text('Şifreyi Değiştir'));
     await tester.pump();
 
