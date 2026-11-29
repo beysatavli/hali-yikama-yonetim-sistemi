@@ -1,6 +1,7 @@
 """Server-calculated, nonbinding estimates using Gamze SQL 04/06/10/12/21/24–26."""
 import hashlib
 import json
+from collections import Counter
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from unicodedata import normalize
@@ -20,6 +21,7 @@ from app.models.vendor import Vendor
 from app.models.vendor_extra_service_price import VendorExtraServicePrice
 from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_service_area import VendorServiceArea
+from app.models.vendor_stain_price import VendorStainPrice
 from app.services.order_service import OrderService
 from app.services.vendor_discovery_service import MAX_MONEY, area_query
 
@@ -27,6 +29,7 @@ from app.services.vendor_discovery_service import MAX_MONEY, area_query
 CENT = Decimal("0.01")
 MAX_QUANTITY = Decimal("999999.999999")  # quote_items.quantity NUMERIC(12,6)
 MAX_TOTAL = Decimal("9999999999999999.99")
+OVERLAPPING_STAIN_SERVICES = {"professional_stain_removal", "intensive_stain_treatment"}
 
 
 class InvalidEstimateRequest(Exception):
@@ -69,6 +72,20 @@ def line(line_type, description, quantity, unit_price, *, item_index=None, **ext
             "quantity": quantity, "unit_price": unit_price,
             "line_total": round_money(quantity * unit_price),
             "item_index": item_index, **extra}
+
+
+def service_quantities(sqm, stain_count):
+    return {"per_sqm": sqm, "per_carpet": Decimal(1), "fixed": Decimal(1), "per_stain": Decimal(stain_count)}
+
+
+def fingerprint_request(data):
+    request = {key: value for key, value in data.items() if key != "preview_token"}
+    # Existing clients may confirm a preview issued before stain pricing was deployed.
+    request["items"] = [
+        {key: value for key, value in item.items() if key != "stain_treatment_requested" or value}
+        for item in data["items"]
+    ]
+    return request
 
 
 class OrderEstimateService:
@@ -125,6 +142,14 @@ class OrderEstimateService:
         stain_types = {stain.id: stain for stain in session.scalars(select(StainType).where(
             StainType.id.in_(stain_ids), StainType.is_active.is_(True),
         ))} if stain_ids else {}
+        priced_stain_ids = {
+            stain["stain_type_id"] for item in data["items"] if item.get("stain_treatment_requested")
+            for stain in item["stains"]
+        }
+        stain_prices = {row.stain_type_id: row for row in session.scalars(select(VendorStainPrice).where(
+            VendorStainPrice.vendor_id == vendor.id, VendorStainPrice.stain_type_id.in_(priced_stain_ids),
+            VendorStainPrice.is_active.is_(True),
+        ))} if priced_stain_ids else {}
         lines, warnings = [], []
         snapshots = []
         for index, (item, requested) in enumerate(zip(order.items, data["items"], strict=True)):
@@ -139,6 +164,7 @@ class OrderEstimateService:
             lines.append(line("washing", f"{kind.name} yıkama", sqm, price.price_per_sqm,
                               item_index=index, pricing_unit="per_sqm", carpet_type_name=kind.name,
                               length_m=dimensions[0], width_m=dimensions[1]))
+            stain_counts = Counter()
             for stain in requested["stains"]:
                 stain_type = stain_types.get(stain["stain_type_id"])
                 if stain_type is None:
@@ -146,18 +172,44 @@ class OrderEstimateService:
                 name, description = (stain.get("custom_type_name") or "").strip(), (stain.get("description") or "").strip()
                 if (stain_type.code == "other" and not name) or (stain_type.requires_description and not (name or description)):
                     raise InvalidEstimateRequest("Seçilen leke türü için manuel ad/açıklama gereklidir.")
-            stain_count = sum(stain["quantity"] for stain in requested["stains"])
+                stain_counts[stain_type.id] += stain["quantity"]
+            stain_count = stain_counts.total()
+            treatment_requested = requested.get("stain_treatment_requested", False)
             if stain_count:
                 item.declared_has_stains = True
-            if item.declared_has_stains:
+            if treatment_requested:
+                item.stain_treatment_requested = True
+                for stain_type_id, count in sorted(stain_counts.items()):
+                    stain_type = stain_types[stain_type_id]
+                    treatment_price = stain_prices.get(stain_type_id)
+                    if treatment_price is None:
+                        warnings.append({
+                            "code": "stain_tariff_unavailable", "item_index": index, "stain_type_id": stain_type_id,
+                            "message": (
+                                f"“{item.declared_name}” halısındaki {stain_type.name} lekesi için aktif tarife yok. "
+                                "Bu işlem ön fiyata dahil edilmedi."
+                            ),
+                        })
+                        continue
+                    quantity = service_quantities(sqm, count).get(treatment_price.pricing_unit)
+                    if quantity is None:
+                        raise ValueError("Leke işleminin fiyatlandırma birimi geçersiz.")
+                    lines.append(line(
+                        "stain_treatment", f"{stain_type.name} leke işlemi", quantity, treatment_price.unit_price,
+                        item_index=index, pricing_unit=treatment_price.pricing_unit, carpet_type_name=kind.name,
+                        length_m=dimensions[0], width_m=dimensions[1],
+                    ))
+            elif item.declared_has_stains:
                 warnings.append({"code": "stain_assessment_pending", "item_index": index,
                                  "message": "Leke türüne özel işlem ücreti otomatik eklenmedi; kesin fiyat tesis kontrolünde belirlenir."})
+            quantities = service_quantities(sqm, stain_count)
             for extra in requested["extra_services"]:
                 pair = extras.get(extra["extra_service_id"])
                 if pair is None:
                     raise ValueError("Seçilen ek hizmet veya firmanın tarifesi aktif değil.")
                 service, extra_price = pair
-                quantities = {"per_sqm": sqm, "per_carpet": Decimal(1), "fixed": Decimal(1), "per_stain": Decimal(stain_count)}
+                if treatment_requested and service.code in OVERLAPPING_STAIN_SERVICES:
+                    raise InvalidEstimateRequest("Aynı halıda tarifeli leke çıkarma ile genel leke işlemi birlikte seçilemez.")
                 quantity = quantities.get(extra_price.pricing_unit)
                 if quantity is None:
                     raise ValueError("Ek hizmetin fiyatlandırma birimi geçersiz.")
@@ -193,7 +245,7 @@ class OrderEstimateService:
                        **({"length_m": format(row["length_m"], ".3f"), "width_m": format(row["width_m"], ".3f")} if "length_m" in row else {})}
                       for row in lines],
         }
-        fingerprint = canonical_value({"customer_id": user_id, "request": {key: value for key, value in data.items() if key != "preview_token"},
+        fingerprint = canonical_value({"customer_id": user_id, "request": fingerprint_request(data),
                                        "snapshots": snapshots, "pricing": preview})
         preview["preview_token"] = hashlib.sha256(json.dumps(fingerprint, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
         return order, lines, preview

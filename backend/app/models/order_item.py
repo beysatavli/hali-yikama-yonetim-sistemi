@@ -46,6 +46,7 @@ class OrderItem(Base):
         Numeric(16, 6), Computed("declared_length_m * declared_width_m", persisted=True)
     )
     declared_has_stains: Mapped[bool | None] = mapped_column(Boolean)
+    stain_treatment_requested: Mapped[bool] = mapped_column(server_default=text("false"))
     declared_condition_description: Mapped[str | None] = mapped_column(Text)
     customer_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(

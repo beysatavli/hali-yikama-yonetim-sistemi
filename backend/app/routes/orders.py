@@ -58,6 +58,7 @@ def serialize_order(order):
                 "declared_width_m": float(item.declared_width_m) if item.declared_width_m is not None else None,
                 "declared_sqm": float(item.declared_sqm) if item.declared_sqm is not None else None,
                 "declared_has_stains": item.declared_has_stains,
+                "stain_treatment_requested": item.stain_treatment_requested,
                 "declared_condition_description": item.declared_condition_description,
                 "customer_note": item.customer_note,
                 "requested_extra_services": [

@@ -23,6 +23,7 @@ from app.models.vendor import Vendor
 from app.models.vendor_extra_service_price import VendorExtraServicePrice
 from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_service_area import VendorServiceArea
+from app.models.vendor_stain_price import VendorStainPrice
 from test_appointments_postgresql import pg_client  # noqa: F401
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
@@ -438,6 +439,93 @@ def test_reported_stains_do_not_add_an_unrequested_stain_charge(checkout, pg_cli
     assert result["total_amount"] == "330.00"
     assert "stain_assessment_pending" in {warning["code"] for warning in result["warnings"]}
     assert "stain_treatment" not in {row["line_type"] for row in result["items"]}
+
+
+@pytest.mark.parametrize("unit,quantity,line_total,total", [
+    ("per_stain", "3.000000", "61.50", "391.50"),
+    ("per_sqm", "6.000000", "123.00", "453.00"),
+    ("per_carpet", "1.000000", "20.50", "350.50"),
+    ("fixed", "1.000000", "20.50", "350.50"),
+])
+def test_selected_stain_treatment_groups_reports_and_persists_the_estimated_price(
+    checkout, pg_client, unit, quantity, line_total, total,
+):
+    data = checkout
+    owner = headers(data["owner"], "vendor_owner")
+    tariff_url = f"/api/vendor-pricing/{data['vendor']}/stains"
+    tariff = pg_client.post(tariff_url, headers=owner, json={
+        "catalog_id": data["coffee"], "unit_price": "20.50", "pricing_unit": unit,
+    })
+    assert tariff.status_code == 201, tariff.text
+    tariff_id = tariff.json()["id"]
+    body = deepcopy(data["body"])
+    body["items"][0].update(stain_treatment_requested=True, stains=[
+        {"stain_type_id": data["coffee"], "quantity": 1, "position_description": "Orta"},
+        {"stain_type_id": data["coffee"], "quantity": 2, "position_description": "Sağ kenar"},
+    ])
+    result = preview(pg_client, data, body)
+    row, = [line for line in result["items"] if line["line_type"] == "stain_treatment"]
+    assert (row["pricing_unit"], row["quantity"], row["line_total"], row["item_index"]) == (unit, quantity, line_total, 0)
+    assert result["total_amount"] == total
+    assert {"stain_assessment_pending", "stain_tariff_unavailable"}.isdisjoint(
+        warning["code"] for warning in result["warnings"]
+    )
+
+    changed = pg_client.patch(f"{tariff_url}/{tariff_id}", headers=owner, json={"unit_price": "21.50"})
+    assert changed.status_code == 200, changed.text
+    assert submit(pg_client, data, body, result["preview_token"]).status_code == 409
+    restored = pg_client.patch(f"{tariff_url}/{tariff_id}", headers=owner, json={"unit_price": "20.50"})
+    assert restored.status_code == 200, restored.text
+    response = submit(pg_client, data, body, result["preview_token"])
+    assert response.status_code == 201, response.text
+    saved = response.json()
+    item, = saved["order"]["items"]
+    assert item["stain_treatment_requested"] is True
+    assert saved["pricing"] == result
+    saved_row, = [line for line in saved["estimate"]["items"] if line["line_type"] == "stain_treatment"]
+    assert saved_row["order_item_id"] == item["id"] and saved_row["inspection_id"] is None
+    assert saved_row["line_total"] == float(line_total)
+    assert saved["estimate"]["total_amount"] == float(total)
+
+
+def test_selected_stain_treatment_warns_when_tariff_is_unavailable_and_blocks_duplicate_services(
+    checkout, pg_sessions, pg_client,
+):
+    data = checkout
+    with pg_sessions.begin() as session:
+        extra_id = session.scalar(select(ExtraService.id).where(ExtraService.code == "professional_stain_removal"))
+        oil_id = session.scalar(select(StainType.id).where(StainType.code == "oil"))
+        session.add_all([
+            VendorStainPrice(vendor_id=data["vendor"], stain_type_id=data["coffee"],
+                             unit_price=Decimal("10"), pricing_unit="per_stain", is_active=False),
+            VendorStainPrice(vendor_id=data["second_vendor"], stain_type_id=data["coffee"],
+                             unit_price=Decimal("80"), pricing_unit="per_stain"),
+            VendorStainPrice(vendor_id=data["vendor"], stain_type_id=oil_id,
+                             unit_price=Decimal("12.30"), pricing_unit="per_stain"),
+            VendorExtraServicePrice(vendor_id=data["vendor"], extra_service_id=extra_id,
+                                    unit_price=Decimal("80"), pricing_unit="per_carpet"),
+        ])
+    customer = headers(data["customer"], "customer")
+    body = deepcopy(data["body"])
+    item = body["items"][0]
+    item["stain_treatment_requested"] = True
+    path = "/api/orders/preview"
+    assert pg_client.post(path, headers=customer, json=body).status_code == 422
+    item["stains"] = [{"stain_type_id": data["coffee"], "quantity": 2}, {"stain_type_id": oil_id, "quantity": 2}]
+    result = preview(pg_client, data, body)
+    assert result["total_amount"] == "354.60"
+    missing, = [warning for warning in result["warnings"] if warning["code"] == "stain_tariff_unavailable"]
+    assert missing["stain_type_id"] == data["coffee"] and missing["item_index"] == 0
+    priced, = [line for line in result["items"] if line["line_type"] == "stain_treatment"]
+    assert priced["description"] == "Yağ leke işlemi" and priced["line_total"] == "24.60"
+    created = submit(pg_client, data, body, result["preview_token"])
+    assert created.status_code == 201, created.text
+    assert created.json()["order"]["items"][0]["stain_treatment_requested"] is True
+
+    item["extra_services"] = [{"extra_service_id": extra_id}]
+    assert pg_client.post(path, headers=customer, json=body).status_code == 422
+    item["stain_treatment_requested"] = False
+    assert preview(pg_client, data, body)["total_amount"] == "410.00"
 
 
 def test_estimate_is_preserved_when_later_final_quote_is_accepted(checkout, pg_client):

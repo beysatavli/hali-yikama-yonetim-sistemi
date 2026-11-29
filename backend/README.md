@@ -3,7 +3,8 @@
 Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–75
 şemasını kullanır. Demo başlatıcısı önce SQL 01–71 ve `backend/sql/`
 dizinindeki beş uygulama adımını, ardından SQL 72–75'i ve
-`backend/sql/pickup_item_counts.sql` ile `backend/sql/carpet_texture.sql` adımlarını uygular. Kurulu demo
+`backend/sql/pickup_item_counts.sql`, `backend/sql/carpet_texture.sql` ve
+`backend/sql/order_item_stain_treatment.sql` adımlarını uygular. Kurulu demo
 veritabanında dosya özetleri doğrulanır ve yalnızca yeni adımlar uygulanır.
 
 `beyza` dalını tek başına çalıştırırken `BACKEND_SQL_DIR` değişkeni için
@@ -80,6 +81,25 @@ Ek hizmetler, leke işlemleri, kampanya indirimleri ve koşullu geri teslim
 ücreti sonraki sipariş adımlarında hesaplanır. Asgari tutarın altında kalan
 satırlar `below_minimum` ile işaretlenir. İlçeye hizmet vermeyen veya aktif
 tarifesi bulunmayan firmalar `unavailable_vendor_ids` alanında listelenir.
+
+## Ön fiyatta leke çıkarma
+
+`POST /api/orders/preview` ve `POST /api/orders/with-estimate` isteklerinde
+ilgili halının `items` kaydına `stain_treatment_requested: true` ve en az bir
+`stains` kaydı gönderin. Müşteri bu seçimi sipariş formunda açabilir.
+Seçim atlanırsa leke bilgisi müşteri beyanı olarak kaydedilir.
+
+Sunucu seçili firmanın aktif leke tarifesini her halı ve leke türü için ayrı
+bir `stain_treatment` kalemine dönüştürür. Aynı türdeki adetler toplanır.
+`per_stain` toplam adedi, `per_sqm` halının beyan edilen alanını kullanır.
+`per_carpet` ve `fixed` her halı ve leke türü için bir kez uygulanır.
+Aktif tarife bulunamadığında ilgili tür `stain_tariff_unavailable` uyarısıyla
+gösterilir. Talep bu durumda da sipariş halısında saklanır.
+
+Tür bazlı leke seçimi, aynı halıdaki genel profesyonel veya yoğun leke
+hizmetiyle birlikte gönderilirse API `422` döndürür. Tarife değişirse eski
+önizleme kodu `409` alır. Kaydedilmiş ön fiyat tesis kontrolünden sonra
+ayrıca onaylanan kesin teklifin yanında geçmişte korunur.
 
 ## Firma yorumları ve moderasyon
 

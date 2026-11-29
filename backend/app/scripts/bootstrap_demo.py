@@ -23,6 +23,7 @@ NOTIFICATION_DELIVERY_SQL = APP_SQL_ROOT / "notification_delivery.sql"
 WORKFLOW_NOTIFICATIONS_SQL = APP_SQL_ROOT / "customer_workflow_notifications.sql"
 PICKUP_COUNTS_SQL = APP_SQL_ROOT / "pickup_item_counts.sql"
 CARPET_TEXTURE_SQL = APP_SQL_ROOT / "carpet_texture.sql"
+STAIN_TREATMENT_SQL = APP_SQL_ROOT / "order_item_stain_treatment.sql"
 
 
 def schema_files():
@@ -39,7 +40,7 @@ def schema_files():
         NOTIFICATIONS_SQL, CAMPAIGN_QUOTE_SQL, VENDOR_REVIEW_MODERATION_SQL,
         NOTIFICATION_DELIVERY_SQL, WORKFLOW_NOTIFICATIONS_SQL,
         *files[BASE_PRESENTATION_SQL_STEPS:],
-        PICKUP_COUNTS_SQL, CARPET_TEXTURE_SQL,
+        PICKUP_COUNTS_SQL, CARPET_TEXTURE_SQL, STAIN_TREATMENT_SQL,
     ]
 
 
