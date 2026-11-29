@@ -60,10 +60,14 @@ kimliğiyle ve yetkili yönetici oturumuyla okunur. Doğrulanmış tahsilat
 `kind=payment`, ödeme denemesinin geçişleri `kind=payment_status` olarak gelir.
 `kind=ai_analysis` olayında `reference_id` analiz edilen fotoğrafın kimliğidir.
 `details` model adını, sürümünü ve varsa doğrulanmış analiz sonucunu içerir.
+`kind=customer_declaration` olayında her halının siparişteki ilk beyanı
+`details` içinde gelir.
 
 Herkese açık firma liste, detay ve keşif yanıtlarında `average_rating` ve
 `review_count` bulunur. Henüz değerlendirme yoksa ortalama `null`, adet
 `0` olur. Keşifte `sort_by=average_rating` ve `min_average_rating` kullanılabilir.
+`is_featured` alanı açık ve etkin öne çıkarma kampanyası bulunan firmaları
+işaretler. Bu alan firma listeleme, detay, arama ve öneri yanıtlarında gelir.
 
 ## Firma fiyat karşılaştırması
 
@@ -101,6 +105,11 @@ Tür bazlı leke seçimi, aynı halıdaki genel profesyonel veya yoğun leke
 hizmetiyle birlikte gönderilirse API `422` döndürür. Tarife değişirse eski
 önizleme kodu `409` alır. Kaydedilmiş ön fiyat tesis kontrolünden sonra
 ayrıca onaylanan kesin teklifin yanında geçmişte korunur.
+
+Ön fiyat yanıtındaki `service_terms.text` metnini müşteriye gösterin.
+Müşteri kabul ederse sipariş oluştururken `preview_token` ile birlikte
+`service_terms.version` değerini `terms_version` alanında gönderin.
+`GET /api/orders/{order_id}/policies` kabul edilen metni ve kabul zamanını döndürür.
 
 ## Firma yorumları ve moderasyon
 
@@ -329,6 +338,14 @@ Aktif platform yöneticileri SQL 72'deki kayıtları aşağıdaki uçlarla yöne
 | Platform ayarlarını tek işlemde güncelle | `PATCH /api/admin/system-parameters/effective/platform` |
 | Etkin platform ayarlarını oku | `GET /api/platform/settings` |
 | Firma komisyon oranını güncelle | `PATCH /api/admin/finance/vendors/{vendor_id}/commission-rate` |
+| Firma durumunu değiştir | `PATCH /api/vendors/{vendor_id}/status` |
+| Kullanıcıya platform rolü ata veya geri al | `PUT /api/admin/users/{user_id}/roles/{role_code}` |
+
+Firma durumu isteği `status` (`suspended` veya `approved`) ve `reason`
+alanlarını alır. Rol isteği `assigned` ve `reason` alanlarını alır.
+Üst yöneticiler bu uçtan `customer` ve `admin` rollerini yönetebilir.
+Üst yönetici hesabı `python -m app.scripts.create_admin --super-admin`
+komutuyla oluşturulur. Bu komuta `--phone` eklenir ve parola güvenli şekilde istenir.
 
 Liste `category`, `is_active`, `offset` ve `limit` ile filtrelenebilir.
 `PUT` gövdesi `parameter_value`, `value_type` ve isteğe bağlı `category`,
@@ -417,6 +434,10 @@ ilçe ekler. `PUT /api/admin/locations/cities/{id}` ve
 Tüm yazma işlemleri yönetici denetim kaydı oluşturur.
 
 ## Tekrar sipariş hazırlığı
+
+`GET /api/carpets/{carpet_id}/passport` geçmişindeki `order_payments`
+listesi doğrulanmış sipariş ödemelerini tutar. Tutarlar ilgili siparişin
+tamamına aittir.
 
 Teslim edilmiş siparişin sahibi `GET /api/orders/{id}/reorder` ile aynı
 firmanın yeniden sipariş önerisini alır. Aktif halıların geçmiş hizmetleri

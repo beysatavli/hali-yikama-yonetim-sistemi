@@ -30,6 +30,7 @@ from app.services.transport_task_service import TransportTaskService
 from test_appointments_postgresql import pg_booking, pg_client, race  # noqa: F401
 from test_evidence_postgresql import image_bytes, media_store, offer, upload  # noqa: F401
 from test_facility_quotes_postgresql import checked, draft, facility, inspect, line, send  # noqa: F401
+from test_payments_postgresql import apply, begin, bind, decide_quote, provider_result
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
 
@@ -242,12 +243,31 @@ def test_passport_preserves_declared_snapshot_and_control_quote_evidence(
     assert passport["has_more"] is False
 
 
+def test_passport_lists_only_verified_order_payments(facility, pg_sessions, pg_client):
+    data, client = facility, pg_client
+    customer = headers(data["customer"], "customer")
+    decide_quote(client, data)
+    carpet_id = carpet_data(pg_sessions, data)
+    path = f"/api/carpets/{carpet_id}/passport"
+    failed = bind(pg_sessions, begin(pg_sessions, data))
+    apply(pg_sessions, provider_result(failed, status="failed"))
+    successful = bind(pg_sessions, begin(pg_sessions, data))
+    assert checked(client.get(path, headers=customer))["history"][0]["order_payments"] == []
+
+    apply(pg_sessions, provider_result(successful))
+    response = client.get(path, headers=customer)
+    assert response.headers["cache-control"] == "private, no-store"
+    payment = checked(client.get(f"/api/orders/{data['order']}/payment", headers=customer))
+    assert payment["status"] == "succeeded"
+    assert checked(response)["history"][0]["order_payments"] == [payment]
+
+
 def test_passport_is_customer_private_and_empty_history_is_supported(facility, pg_sessions, pg_client):
     data, client = facility, pg_client
     carpet_id = carpet_data(pg_sessions, data)
     path = f"/api/carpets/{carpet_id}/passport"
     assert client.get(path).status_code == 401
-    assert client.get(path, headers=headers(data["owner"], "vendor_owner")).status_code == 403
+    assert client.get(path, headers=headers(data["courier"], "courier")).status_code == 403
     with pg_sessions() as session:
         foreign = User(full_name="Başka Müşteri", phone_number=uuid4().hex[:20], password_hash="unused")
         foreign.roles.append(session.scalar(select(Role).where(Role.code == "customer")))

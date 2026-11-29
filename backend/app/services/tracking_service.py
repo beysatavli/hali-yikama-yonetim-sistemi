@@ -1,3 +1,4 @@
+from collections import defaultdict
 from uuid import UUID
 
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from app.models.extra_service import ExtraService
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.order_item_extra_service import OrderItemExtraService
+from app.models.payment import Payment
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
@@ -22,6 +24,7 @@ from app.models.vendor import Vendor
 from app.models.vendor_staff import VendorStaff
 from app.services.carpet_service import CarpetService
 from app.services.evidence_service import EvidenceService
+from app.services.payment_service import PaymentService
 
 
 class TrackingService:
@@ -108,8 +111,21 @@ class TrackingService:
             .order_by(Order.created_at.desc(), Order.id.desc(), OrderItem.id.desc())
             .offset(offset).limit(limit + 1)
         ).all()
+        page = rows[:limit]
+        payments_by_order: dict[int, list[Payment]] = defaultdict(list)
+        if page:
+            order_ids = [order.id for _, order, _ in page]
+            payments = session.scalars(
+                select(Payment)
+                .join(Order, Order.id == Payment.order_id)
+                .where(Order.id.in_(order_ids), Order.customer_id == user_id,
+                       PaymentService.payment_attempt_is_verified())
+                .order_by(Payment.paid_at.desc(), Payment.id.desc())
+            )
+            for payment in payments:
+                payments_by_order[payment.order_id].append(payment)
         history = []
-        for item, order, company_name in rows[:limit]:
+        for item, order, company_name in page:
             photos, stains, damages, links = EvidenceService.list_evidence(session, user_id, item.id)
             inspections = session.scalars(
                 select(CarpetInspection).where(CarpetInspection.order_item_id == item.id)
@@ -134,7 +150,7 @@ class TrackingService:
             ).all()
             history.append({
                 "item": item, "order": order, "company_name": company_name,
-                "inspections": inspections, "quotes": quotes,
+                "inspections": inspections, "quotes": quotes, "payments": payments_by_order[order.id],
                 "photos": photos, "stains": stains, "damages": damages, "links": links,
                 "appointments": appointments, "tasks": tasks, "task_history": task_history,
             })

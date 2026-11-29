@@ -45,6 +45,14 @@ def get_admin_timeline(session: Session, order_id: int, *, offset: int, limit: i
     transport = TransportTaskStatusHistory
     stream = union_all(
         _event(Order, "order", Order.id, Order.created_at, literal("created")).where(Order.id == order_id),
+        _event(OrderItem, "customer_declaration", OrderItem.id, OrderItem.created_at, literal("recorded"),
+               item=OrderItem.id, details=func.json_build_object(
+                   "name", OrderItem.declared_name, "carpet_type_id", OrderItem.declared_carpet_type_id,
+                   "color", OrderItem.declared_color, "length_m", cast(OrderItem.declared_length_m, String),
+                   "width_m", cast(OrderItem.declared_width_m, String), "sqm", cast(OrderItem.declared_sqm, String),
+                   "has_stains", OrderItem.declared_has_stains, "condition", OrderItem.declared_condition_description,
+                   "customer_note", OrderItem.customer_note,
+               )).where(OrderItem.order_id == order_id),
         _event(order_status_history, "order_status", order.id, order.changed_at, order.new_status,
                previous=order.old_status, reference=order.order_id).where(order.order_id == order_id),
         _carpet_event(order_id, CarpetInspection, "inspection", CarpetInspection.inspected_at, literal("recorded"),

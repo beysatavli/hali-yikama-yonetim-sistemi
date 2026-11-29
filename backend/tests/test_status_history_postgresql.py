@@ -55,6 +55,11 @@ def test_admin_timeline_and_customer_order_history_scope_live_evidence(admin, fa
     )
     assert next(event for event in events if event["kind"] == "photo")["reference_id"] == photo["id"]
     assert next(event for event in events if event["kind"] == "inspection")["details"]["sqm"] == "6.300000"
+    declarations = {event["order_item_id"]: event["details"] for event in events
+                    if event["kind"] == "customer_declaration"}
+    assert set(declarations) == set(facility["items"])
+    assert declarations[facility["items"][0]]["name"] == "Salon"
+    assert declarations[facility["items"][0]]["sqm"] == "6.000000"
     assert next(event for event in events if event["kind"] == "complaint_status")["previous_status"] == "open"
     assert pg_client.get("/api/admin/orders/9999999999/timeline", headers=admin_token).status_code == 404
 

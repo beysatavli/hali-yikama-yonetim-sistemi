@@ -12,6 +12,7 @@ from app.models.order import Order
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
+from app.models.vendor import Vendor
 from app.repositories.search import contains_turkish
 from app.schemas.campaign import CampaignAcceptance, CampaignPreviewRead, CampaignPreviewRequest, CampaignStatus, CampaignWrite
 from app.services.admin_audit_service import record_admin_action
@@ -130,12 +131,23 @@ def change_campaign_status(
     return campaign
 
 
-def _visible_campaigns(vendor_id: int):
+def active_campaign_conditions():
     now = datetime.now(timezone.utc)
+    return Campaign.status == "active", Campaign.starts_at <= now, Campaign.ends_at > now
+
+
+def _visible_campaigns(vendor_id: int):
     return select(Campaign).where(
         or_(Campaign.vendor_id == vendor_id, Campaign.vendor_id.is_(None)),
-        Campaign.status == "active", Campaign.starts_at <= now, Campaign.ends_at > now,
+        *active_campaign_conditions(),
     )
+
+
+def featured_campaign_exists():
+    return select(Campaign.id).where(
+        Campaign.vendor_id == Vendor.id, Campaign.campaign_type == "featured_vendor",
+        Campaign.campaign_code.is_(None), *active_campaign_conditions(),
+    ).correlate(Vendor).exists()
 
 
 def list_public_campaigns(session: Session, vendor_id: int, *, offset: int, limit: int) -> list[Campaign]:

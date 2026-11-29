@@ -8,10 +8,15 @@ from app.models.order_policy import OrderMediaConsent, OrderTermsAcceptance
 
 
 POLICY_VERSION = "demo-2026-11-22"
+ESTIMATE_TERMS_VERSION = "estimate-2026-11-29"
 TERMS_TEXT = (
     "Demo hizmet koşulları: Firma fiziksel kontrolden sonra kesin ücret ve hizmet "
     "kapsamını bildirir. Müşteri kesin teklifi kabul veya reddedebilir. Kabul "
     "edilen siparişte yıkama doğrulanmış ödemeden sonra başlar."
+)
+STAIN_TERMS_TEXT = (
+    "Lekenin türü, yaşı, halı malzemesi ve önceki müdahaleler nedeniyle "
+    "lekenin tamamen çıkması garanti edilemez."
 )
 PHOTO_STORAGE_TEXT = (
     "Bu siparişte halı fotoğraflarının işlem ve kontrol kanıtı olarak saklanmasına "
@@ -37,21 +42,38 @@ def customer_order(session: Session, order_id: int, customer_id: int, *, lock: b
 
 
 def has_accepted_terms(session: Session, order: Order) -> bool:
-    return session.scalar(select(OrderTermsAcceptance.id).where(
+    return accepted_terms(session, order) is not None
+
+
+def accepted_terms(session: Session, order: Order) -> OrderTermsAcceptance | None:
+    return session.scalar(select(OrderTermsAcceptance).where(
         OrderTermsAcceptance.order_id == order.id,
         OrderTermsAcceptance.customer_id == order.customer_id,
-    ).limit(1)) is not None
+    ).order_by(OrderTermsAcceptance.id.desc()).limit(1))
+
+
+def estimate_terms(return_fee: str) -> dict[str, str]:
+    if return_fee == "0.00":
+        return_condition = "Kesin teklif reddedilirse geri teslim bedeli alınmaz."
+    else:
+        return_condition = f"Kesin teklif reddedilirse geri teslim hizmet bedeli {return_fee} TRY olabilir."
+    return {"version": ESTIMATE_TERMS_VERSION, "text": f"{TERMS_TEXT} {STAIN_TERMS_TEXT} {return_condition}"}
 
 
 def accept_terms(session: Session, order: Order, version: str) -> None:
-    if version != POLICY_VERSION:
-        raise ValueError("Hizmet koşulları güncellendi; güncel metni inceleyin.")
     if order.status in {OrderStatus.CANCELLED.value, OrderStatus.RETURNED.value}:
         raise ValueError("Bu sipariş için hizmet koşulları kaydedilemez.")
-    if not has_accepted_terms(session, order):
-        session.add(OrderTermsAcceptance(order_id=order.id, customer_id=order.customer_id,
-                                         terms_version=version, terms_text=TERMS_TEXT))
-        session.flush()
+    recorded = accepted_terms(session, order)
+    if version != POLICY_VERSION and (recorded is None or version != recorded.terms_version):
+        raise ValueError("Hizmet koşulları güncellendi; güncel metni inceleyin.")
+    if recorded is None:
+        record_terms(session, order, version, TERMS_TEXT)
+
+
+def record_terms(session: Session, order: Order, version: str, text: str) -> None:
+    session.add(OrderTermsAcceptance(order_id=order.id, customer_id=order.customer_id,
+                                     terms_version=version, terms_text=text))
+    session.flush()
 
 
 def photo_storage_consent(session: Session, order: Order) -> str | None:

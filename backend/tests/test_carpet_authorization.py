@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.auth.jwt import create_access_token
@@ -7,6 +8,12 @@ from app.main import app
 
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def active_customer():
+    with patch("app.auth.dependencies.require_active_customer"):
+        yield
 
 
 def customer_headers(user_id: int) -> dict:

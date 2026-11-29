@@ -58,7 +58,7 @@ class AdminTimelineEvent(BaseModel):
     kind: Literal[
         "order", "order_status", "inspection", "photo", "stain", "damage", "quote", "decision",
         "payment", "payment_status", "refund_status", "transport", "quality", "delivery_proof", "complaint",
-        "complaint_status", "ai_analysis",
+        "complaint_status", "ai_analysis", "customer_declaration",
     ]
     status: str
     previous_status: str | None

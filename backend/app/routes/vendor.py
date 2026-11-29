@@ -17,7 +17,7 @@ from app.models.vendor import Vendor
 from app.models.vendor_facility_location import VendorFacilityLocation
 from app.repositories.vendor_repository import VendorRepository
 from app.schemas.route_plan import Coordinates, RoutePlan, RoutePlanRequest
-from app.schemas.vendor import VendorCreate, VendorMinimumOrderUpdate, VendorReview, VendorUpdate
+from app.schemas.vendor import VendorCreate, VendorMinimumOrderUpdate, VendorReview, VendorStatusUpdate, VendorUpdate
 from app.schemas.vendor_comparison import VendorComparison, VendorComparisonQuery
 from app.schemas.vendor_discovery import AddressVendorRecommendations, FacilityLocation, VendorRecommendations, VendorSearch
 from app.routes.audit_request import AuditRequestId
@@ -25,6 +25,7 @@ from app.routes.private_uploads import PRIVATE_HEADERS
 from app.routes.vendor_resource_errors import vendor_resource_errors
 from app.services.road_matrix_service import RoutingError
 from app.services.address_service import AddressService
+from app.services.campaign_service import featured_campaign_exists
 from app.services.route_plan_service import plan_route
 from app.services.vendor_comparison_service import compare_vendors
 from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService, serialize_area, vendor_review_stats
@@ -53,15 +54,15 @@ def serialize_vendor(vendor):
     }
 
 
-def serialize_public_vendor(vendor, average, review_count):
+def serialize_public_vendor(vendor, average, review_count, is_featured):
     return {**serialize_vendor(vendor), "average_rating": round(float(average), 2) if average is not None else None,
-            "review_count": review_count}
+            "review_count": review_count, "is_featured": is_featured}
 
 
 def public_vendor_query():
     reviews = vendor_review_stats()
     return (
-        select(Vendor, reviews.c.average_rating, func.coalesce(reviews.c.review_count, 0))
+        select(Vendor, reviews.c.average_rating, func.coalesce(reviews.c.review_count, 0), featured_campaign_exists())
         .outerjoin(reviews, reviews.c.vendor_id == Vendor.id)
         .where(Vendor.status == "approved", Vendor.deleted_at.is_(None))
     )
@@ -163,10 +164,13 @@ def compare_selected_vendors(
 
 def discovery_page(session: Session, filters: VendorSearch, *, recommend: bool = False, origin: Coordinates | None = None):
     rows, areas, has_more = VendorDiscoveryService.search(session, filters, recommend=recommend, origin=origin)
+    featured_ids = set(session.scalars(select(Vendor.id).where(
+        Vendor.id.in_(areas), featured_campaign_exists(),
+    ))) if areas else set()
     items = []
     for vendor, price, next_pickup, average, review_count, *recommendation in rows:
         item = {
-            **serialize_public_vendor(vendor, average, review_count),
+            **serialize_public_vendor(vendor, average, review_count, vendor.id in featured_ids),
             "price_per_sqm": float(price) if price is not None else None,
             "next_available_pickup": next_pickup,
             "service_areas": [serialize_area(*area) for area in areas[vendor.id]],
@@ -296,6 +300,20 @@ def review_vendor_application(
     except ValueError as error:
         status_code = 404 if str(error) == "Firma bulunamadı." else 409
         raise HTTPException(status_code=status_code, detail=str(error))
+
+
+@router.patch("/{vendor_id}/status")
+def update_vendor_status(
+    vendor_id: Annotated[int, Path(ge=1, le=2**63 - 1)],
+    changes: VendorStatusUpdate,
+    request_id: AuditRequestId,
+    admin_id: int = Depends(active_admin),
+    session: Session = Depends(get_db),
+):
+    with vendor_resource_errors(session):
+        return serialize_vendor(VendorService.update_operating_status(
+            session, vendor_id, admin_id, changes.status, changes.reason, request_id=request_id,
+        ))
 
 
 @router.patch("/{vendor_id}/profile")

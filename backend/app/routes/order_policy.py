@@ -36,9 +36,11 @@ def read_policies(order_id: int, response: Response, actor: dict = Depends(requi
                   session: Session = Depends(get_db)):
     order = resolve_order(session, order_id, actor)
     response.headers["Cache-Control"] = "no-store"
+    accepted = policy.accepted_terms(session, order)
     return {
-        "terms": {"version": policy.POLICY_VERSION, "text": policy.TERMS_TEXT,
-                  "accepted": policy.has_accepted_terms(session, order)},
+        "terms": {"version": accepted.terms_version if accepted else policy.POLICY_VERSION,
+                  "text": accepted.terms_text if accepted else policy.TERMS_TEXT,
+                  "accepted": accepted is not None, "accepted_at": accepted.accepted_at if accepted else None},
         "photo_storage": {"version": policy.POLICY_VERSION, "text": policy.PHOTO_STORAGE_TEXT,
                           "decision": policy.photo_storage_consent(session, order)},
         "ai_analysis": {"version": policy.POLICY_VERSION, "text": policy.AI_ANALYSIS_TEXT,

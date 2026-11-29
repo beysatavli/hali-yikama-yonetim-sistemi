@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
+from app.models.admin_audit_log import AdminAuditLog
 from app.models.role import Role
 from app.models.user import User
 from app.models.vendor_staff import VendorStaffRole
@@ -95,3 +96,40 @@ def test_admin_user_directory_checks_current_admin_and_active_staff_roles(admin,
         session.commit()
     for path in (PATH, profile, "/api/users/"):
         assert pg_client.get(path, headers=token).status_code == 403
+
+
+def test_only_super_admin_can_change_account_roles_and_old_tokens_lose_access(admin, pg_booking, pg_client, pg_sessions):
+    _, admin_token = admin
+    customer_id = pg_booking["customer"]
+    role_path = f"{PATH}/{customer_id}/roles"
+    revoked = {"assigned": False, "reason": "Test yetkisi kaldırıldı."}
+    with pg_sessions.begin() as session:
+        operator = User(full_name="Üst Yönetici Testi", phone_number=uuid4().hex[:20], password_hash="unused")
+        operator.roles.append(session.scalar(select(Role).where(Role.code == "super_admin")))
+        session.add(operator)
+        session.flush()
+        operator_id = operator.id
+    super_token = headers(operator_id, "super_admin")
+    assert pg_client.put(role_path + "/customer", headers=admin_token, json=revoked).status_code == 403
+    assert pg_client.put(role_path + "/courier", headers=super_token, json=revoked).status_code == 422
+    assert pg_client.put(role_path + "/super_admin", headers=super_token, json=revoked).status_code == 422
+    customer_token = headers(customer_id, "customer")
+    orders = f"/api/orders/customer/{customer_id}"
+    assert pg_client.get(orders, headers=customer_token).status_code == 200
+    for _ in range(2):
+        assert pg_client.put(role_path + "/customer", headers=super_token, json=revoked).status_code == 204
+    assert pg_client.get(orders, headers=customer_token).status_code == 403
+    assert checked(pg_client.get(f"{PATH}/{customer_id}", headers=admin_token))["roles"] == []
+    granted = {"assigned": True, "reason": "Platform desteği görevi."}
+    assert pg_client.put(role_path + "/admin", headers=super_token, json=granted).status_code == 204
+    promoted_token = headers(customer_id, "admin")
+    assert pg_client.get(PATH, headers=promoted_token).status_code == 200
+    assert pg_client.put(role_path + "/admin", headers=super_token, json=revoked).status_code == 204
+    assert pg_client.get(PATH, headers=promoted_token).status_code == 403
+    with pg_sessions() as session:
+        entries = session.scalars(select(AdminAuditLog).where(
+            AdminAuditLog.actor_user_id == operator_id, AdminAuditLog.resource_id == customer_id,
+        ).order_by(AdminAuditLog.id)).all()
+        assert [(row.action_type, row.details["role"]) for row in entries] == [
+            ("user_role_revoked", "customer"), ("user_role_assigned", "admin"), ("user_role_revoked", "admin"),
+        ]

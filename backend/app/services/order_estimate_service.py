@@ -23,6 +23,7 @@ from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_service_area import VendorServiceArea
 from app.models.vendor_stain_price import VendorStainPrice
 from app.schemas.system_parameter import PlatformSettings
+from app.services.order_policy_service import estimate_terms, record_terms
 from app.services.order_service import OrderService
 from app.services.vendor_discovery_service import MAX_MONEY, area_query
 from app.services.system_parameter_service import ensure_order_intake_open, get_platform_settings
@@ -81,7 +82,7 @@ def service_quantities(sqm, stain_count):
 
 
 def fingerprint_request(data):
-    request = {key: value for key, value in data.items() if key != "preview_token"}
+    request = {key: value for key, value in data.items() if key not in {"preview_token", "terms_version"}}
     # Existing clients may confirm a preview issued before stain pricing was deployed.
     request["items"] = [
         {key: value for key, value in item.items() if key != "stain_treatment_requested" or value}
@@ -245,11 +246,12 @@ class OrderEstimateService:
                 "code": "below_platform_minimum",
                 "message": f"Sipariş için asgari platform tutarı {money(platform_minimum)} TL.",
             })
+        return_fee = money(areas["delivery"][0].return_fee)
         preview = {
             "vendor_id": vendor.id, "currency": "TRY", "quote_type": "estimate",
             "total_amount": money(total), "minimum_order_amount": money(vendor.minimum_order_amount),
             "minimum_adjustment_applied": False,
-            "conditional_return_fee": money(areas["delivery"][0].return_fee),
+            "conditional_return_fee": return_fee, "service_terms": estimate_terms(return_fee),
             "return_fee_included": False, "warnings": warnings,
             "items": [{**row, "quantity": format(row["quantity"], ".6f"), "unit_price": money(row["unit_price"]),
                        "line_total": money(row["line_total"]),
@@ -275,8 +277,14 @@ class OrderEstimateService:
             raise ValueError("Ön fiyat veya sipariş bilgileri değişti; ön fiyatı yeniden alıp onaylayın.")
         if preview.get("below_platform_minimum"):
             raise ValueError(f"Sipariş için asgari platform tutarı {preview['platform_minimum_order_amount']} TL.")
+        terms_version = data.get("terms_version")
+        terms = preview["service_terms"]
+        if terms_version is not None and terms_version != terms["version"]:
+            raise ValueError("Hizmet koşulları güncellendi; ön fiyatı ve koşulları yeniden inceleyin.")
         session.add(order)
         session.flush()
+        if terms_version is not None:
+            record_terms(session, order, terms_version, terms["text"])
         for item, requested in zip(order.items, data["items"], strict=True):
             for stain in requested["stains"]:
                 session.add(CarpetStain(order_item_id=item.id, reported_by=user_id, source="customer", **stain))

@@ -116,6 +116,27 @@ def test_vendor_area_fee_update_changes_customer_preview(checkout, pg_client):
     assert pickup["line_total"] == "45.75"
 
 
+def test_checkout_records_exactly_the_preview_terms_acknowledged_by_the_customer(checkout, pg_client):
+    data = checkout
+    customer = headers(data["customer"], "customer")
+    pricing = preview(pg_client, data)
+    terms = pricing["service_terms"]
+    assert "garanti edilemez" in terms["text"] and "30.00 TRY" in terms["text"]
+
+    payload = {**data["body"], "preview_token": pricing["preview_token"]}
+    path = "/api/orders/with-estimate"
+    assert pg_client.post(path, headers=customer, json=payload | {"terms_version": "old"}).status_code == 409
+    result = pg_client.post(path, headers=customer, json=payload | {"terms_version": terms["version"]})
+    assert result.status_code == 201, result.text
+    policy_path = f"/api/orders/{result.json()['order']['id']}/policies"
+    owner = headers(data["owner"], "vendor_owner")
+    area_id = data["areas"][0]
+    assert pg_client.patch(f"/api/vendor-service-areas/{area_id}", headers=owner, json={"return_fee": "50.00"}).status_code == 200
+    recorded = pg_client.get(policy_path, headers=customer).json()["terms"]
+    assert recorded["accepted"] and recorded["accepted_at"]
+    assert {key: recorded[key] for key in ("version", "text")} == terms
+
+
 @pytest.mark.parametrize(
     ("kind", "catalog_key", "unit"),
     [("carpets", "wool", "per_sqm"), ("stains", "coffee", "per_stain"), ("extras", "odor_removal", "fixed")],

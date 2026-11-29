@@ -53,7 +53,9 @@ class OrderService:
         if not any(role.code == "customer" for role in customer.roles):
             raise ValueError("Bu kullanıcı müşteri rolüne sahip değil.")
 
-        vendor = session.get(Vendor, order_data["vendor_id"])
+        # Keep the approved status stable until checkout commits, including across an admin suspension.
+        vendor = session.get(Vendor, order_data["vendor_id"],
+                             populate_existing=lock_carpets, with_for_update={"read": True} if lock_carpets else None)
         if vendor is None or vendor.status != "approved" or vendor.deleted_at is not None:
             raise ValueError("Firma bulunamadı veya onaylı değil.")
 

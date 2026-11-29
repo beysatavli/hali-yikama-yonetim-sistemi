@@ -95,10 +95,6 @@ def test_addresses_validate_and_preserve_customer_ownership(pg_sessions, pg_book
     path = "/api/addresses"
     customer = headers(pg_booking["customer"], "customer")
     foreign_customer = headers(pg_booking["owner"], "customer")
-    with pg_sessions() as session:
-        owner = session.get(User, pg_booking["owner"])
-        owner.roles.extend(session.get(User, pg_booking["customer"]).roles)
-        session.commit()
     response = pg_client.post(path, headers=customer, json={**address_data, "is_default": True})
     assert response.status_code == 201, response.text
     first = response.json()
