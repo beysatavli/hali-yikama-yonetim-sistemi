@@ -3,7 +3,7 @@
 Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–75
 şemasını kullanır. Demo başlatıcısı önce SQL 01–71 ve `backend/sql/`
 dizinindeki beş uygulama adımını, ardından SQL 72–75'i ve
-`backend/sql/pickup_item_counts.sql` adımını uygular. Kurulu demo
+`backend/sql/pickup_item_counts.sql` ile `backend/sql/carpet_texture.sql` adımlarını uygular. Kurulu demo
 veritabanında dosya özetleri doğrulanır ve yalnızca yeni adımlar uygulanır.
 
 `beyza` dalını tek başına çalıştırırken `BACKEND_SQL_DIR` değişkeni için
@@ -464,6 +464,9 @@ kanallar açılmadan önce tamamlanmalıdır.
 | Siparişin analiz izin metnini ve kararını oku | `GET /api/orders/{order_id}/policies` |
 | Analiz iznini ver veya geri çek | `PUT /api/orders/{order_id}/ai-consent` |
 | Fotoğraf analizi iste veya geçmişini oku | `POST` veya `GET /api/evidence/photos/{photo_id}/analyses` |
+| Düzgün yönlendirilmiş ölçüm fotoğrafı | `GET /api/evidence/photos/{photo_id}/analysis-image` |
+| Referans ölçümünü hesapla | `POST /api/evidence/photos/{photo_id}/measurements/preview` |
+| Müşteri düzeltmesini halı kartına uygula | `PUT /api/evidence/photos/{photo_id}/analyses/{analysis_id}/carpet-profile` |
 | Hizmet bölgesindeki firmaları öner | `GET /api/vendors/recommendations?district_id=1` |
 | Sipariş talep tahminini oku | `GET /api/admin/reports/demand-forecast?days=7` |
 | Seçilen randevular için rota önizle | `POST /api/vendors/{vendor_id}/route-plan` |
@@ -485,6 +488,22 @@ kenarla ve fotoğraf üstverileri kaldırılarak üretilir. Yanıt
 biçimindedir. `kind` değeri `stain` veya `damage` olabilir. İsteğe bağlı
 `region` alanı, analiz edilen görsele göre 0–1 aralığında `left`, `top`,
 `right` ve `bottom` sınırlarını alır.
+
+Tür ve doku önerileri `raw_result.carpet_type` ve `raw_result.texture` ile
+gelir. `label` ve varsa `confidence` taşırlar. Tür önerisinin `code` alanı
+katalogdan seçim yapmak için kullanılabilir. Görsel uygunsa leke yoğunluğu
+`severity` alanında `light`, `moderate` veya `heavy` olarak döner.
+
+Ölçüm önizlemesi aynı düzlemdeki referans ve halı için `reference_corners`
+ve `carpet_corners` adlı dört noktalı dizileri alır. Noktaları sol üstten
+saat yönünde `{"x": 0.2, "y": 0.1}` biçiminde normalleştirin ve referansın
+`reference_width_m`, `reference_length_m` değerlerini gönderin. Sunucu
+perspektifi düzelterek `width_m`, `length_m` ve `sqm` tahminini verir.
+
+Halı kartı kaydı, müşterinin gönderdiği `carpet_type_id`, `texture` veya
+birlikte verilen `width_m` ve `length_m` alanlarına dayanır. Güncelleme
+fotoğrafın bağlı olduğu müşterinin aktif halısı ve başarılı analizle
+sınırlıdır. Önceden verilen siparişin beyanı ve orijinal analiz geçmişi korunur.
 
 `CARPET_ANALYSIS_PROVIDER=openai` doğrudan OpenAI Responses API'yi kullanır.
 `CARPET_ANALYSIS_TOKEN` sağlayıcı anahtarıdır. `CARPET_ANALYSIS_MODEL` görsel

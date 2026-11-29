@@ -6,10 +6,12 @@ from PIL import Image
 from sqlalchemy import func, select
 
 from app.models.appointment import Appointment
+from app.models.carpet_type import CarpetType
 from app.models.evidence import CarpetDamage
 from app.models.location import City, District
 from app.models.order import Order
 from app.models.order_address import OrderAddress
+from app.models.order_item import OrderItem
 from app.models.vendor_time_slot import VendorTimeSlot
 from app.services import carpet_analysis_provider, road_matrix_service
 from app.services.order_policy_service import POLICY_VERSION
@@ -55,7 +57,8 @@ def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
             ]})
         return httpx.Response(200, json={"image_usable": True, "findings": [
             {"kind": "stain", "label": "Leke izi", "confidence": 0.82},
-        ]})
+        ], "carpet_type": {"code": "shaggy", "label": "Shaggy", "confidence": 0.8},
+            "texture": {"label": "Uzun havlı", "confidence": 0.9}})
 
     client = httpx.Client
     monkeypatch.setattr(carpet_analysis_provider.httpx, "Client",
@@ -78,17 +81,63 @@ def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
     result = checked(response, 201)
     assert result["status"] == "succeeded" and result["model_version"] == "test-v1"
     assert result["raw_result"]["findings"][0]["label"] == "Leke izi"
+    assert result["raw_result"]["carpet_type"]["code"] == "shaggy"
+    assert result["raw_result"]["texture"]["label"] == "Uzun havlı"
     assert checked(pg_client.post(path, headers=owner)) == result
     assert len(calls) == 2
     with pg_sessions() as db:
+        item = db.get(OrderItem, photo["order_item_id"])
+        carpet_id = item.carpet_id
+        old_measurements = (item.declared_length_m, item.declared_width_m)
+        wool = db.scalar(select(CarpetType.id).where(CarpetType.code == "wool"))
         assert db.scalar(select(func.count()).select_from(CarpetDamage).where(
             CarpetDamage.order_item_id == photo["order_item_id"],
         )) == 0
+
+    reference_image = f"/api/evidence/photos/{photo['id']}/analysis-image"
+    assert pg_client.get(reference_image, headers=courier).status_code == 404
+    preview = pg_client.get(reference_image, headers=customer)
+    assert preview.status_code == 200 and preview.headers["content-type"] == "image/jpeg"
+    with Image.open(BytesIO(preview.content)) as image:
+        assert not image.getexif()
+
+    def project(x, y):
+        return {"x": 0.13 + (0.2 * x + 0.012 * y) / (1 + 0.11 * y),
+                "y": 0.12 + (0.014 * x + 0.19 * y) / (1 + 0.11 * y)}
+
+    def rectangle(x, y, width, length):
+        return [project(x, y), project(x + width, y), project(x + width, y + length), project(x, y + length)]
+
+    measurement_path = f"/api/evidence/photos/{photo['id']}/measurements/preview"
+    data = {
+        "reference_corners": rectangle(0.1, 0.1, 0.210, 0.297),
+        "carpet_corners": rectangle(0.45, 0.25, 2.0, 3.0),
+        "reference_width_m": 0.210, "reference_length_m": 0.297,
+    }
+    measurement = checked(pg_client.post(measurement_path, headers=customer, json=data))
+    assert measurement == {"width_m": "2.000", "length_m": "3.000", "sqm": "6.000000"}
+    invalid = data | {"reference_corners": data["reference_corners"][::-1]}
+    assert pg_client.post(measurement_path, headers=customer, json=invalid).status_code == 422
+
+    correction = f"{path}/{result['id']}/carpet-profile"
+    body = {"carpet_type_id": wool, "texture": "Düzeltilmiş doku", "width_m": "2.000", "length_m": "3.050"}
+    assert pg_client.put(correction, headers=owner, json=body).status_code == 403
+    assert pg_client.put(correction, headers=customer, json={"width_m": "2.000"}).status_code == 422
+    failed_correction = f"{path}/{failed['id']}/carpet-profile"
+    assert pg_client.put(failed_correction, headers=customer, json=body).status_code == 409
+    saved = checked(pg_client.put(correction, headers=customer, json=body))
+    assert saved["id"] == carpet_id and saved["carpet_type_id"] == wool
+    assert saved["texture"] == body["texture"] and saved["sqm"] == 6.1
+    assert checked(pg_client.get(f"/api/carpets/{carpet_id}", headers=customer)) == saved
+    with pg_sessions() as db:
+        item = db.get(OrderItem, photo["order_item_id"])
+        assert (item.declared_length_m, item.declared_width_m) == old_measurements
 
     assert pg_client.put(order + "/ai-consent", headers=customer, json=consent | {
         "decision": "withdrawn",
     }).status_code == 204
     assert pg_client.post(path, headers=owner).status_code == 403
+    assert pg_client.put(correction, headers=customer, json=body).status_code == 403
     assert checked(pg_client.get(path, headers=owner, params={"limit": 1})) == {"items": [result], "has_more": True}
     assert checked(pg_client.get(path, headers=owner, params={"offset": 1}))["items"] == [failed]
     assert pg_client.get(path, headers=courier).status_code == 404

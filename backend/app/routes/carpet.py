@@ -49,6 +49,7 @@ def serialize_carpet(carpet):
         "width_m": float(carpet.width_m) if carpet.width_m is not None else None,
         "sqm": float(carpet.sqm) if carpet.sqm is not None else None,
         "color": carpet.color,
+        "texture": carpet.texture,
         "description": carpet.description,
         "is_active": carpet.is_active,
     }

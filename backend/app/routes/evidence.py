@@ -9,18 +9,22 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.appointment_access import require_active_user
-from app.auth.dependencies import get_current_user_id, security
+from app.auth.dependencies import get_current_user_id, require_role, security
 from app.database import get_db
 from app.models.stain_type import StainType
+from app.routes.carpet import serialize_carpet
 from app.routes.private_uploads import PRIVATE_HEADERS, bounded_multipart
 from app.routes.stain import serialize_stain
-from app.schemas.carpet_analysis import CarpetAnalysisPage, CarpetAnalysisRead
+from app.schemas.carpet_analysis import (
+    CarpetAnalysisCorrection, CarpetAnalysisPage, CarpetAnalysisRead, MeasurementRead, ReferenceMeasurement,
+)
 from app.schemas.evidence import (
     DamageCreate, EvidenceStainCreate, ObservationPhotoCreate, PhotoCreate, PhotoPhase,
 )
 from app.services.evidence_service import EvidenceService
-from app.services.carpet_analysis_provider import AnalysisUnavailable
-from app.services.carpet_analysis_service import analyze_photo, photo_analyses
+from app.services.carpet_analysis_provider import AnalysisUnavailable, analysis_photo
+from app.services.carpet_analysis_service import analyze_photo, authorized_analysis_photo, photo_analyses, save_carpet_correction
+from app.services.carpet_measurement_service import estimate_carpet_area
 from app.services.photo_storage import MAX_PHOTO_BYTES, PhotoStorage, PhotoUploadError, get_photo_storage
 
 
@@ -219,6 +223,48 @@ def read_photo_analyses(
     try:
         return photo_analyses(session, user_id, photo_id, offset, limit)
     except Exception as error:
+        raise translate_error(error)
+
+
+@router.get("/photos/{photo_id}/analysis-image", response_class=Response,
+            responses={200: {"content": {"image/jpeg": {}}}})
+def read_analysis_image(
+    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db),
+    storage: PhotoStorage = Depends(get_photo_storage),
+):
+    try:
+        _, media, _ = authorized_analysis_photo(session, user_id, photo_id)
+        return Response(analysis_photo(storage.read(media)), media_type="image/jpeg",
+                        headers={"X-Content-Type-Options": "nosniff"})
+    except Exception as error:
+        raise translate_error(error)
+
+
+@router.post("/photos/{photo_id}/measurements/preview", response_model=MeasurementRead)
+def preview_photo_measurement(
+    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)], data: ReferenceMeasurement,
+    user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db),
+):
+    try:
+        authorized_analysis_photo(session, user_id, photo_id)
+        return estimate_carpet_area(data)
+    except ValueError as error:
+        raise HTTPException(422, detail=str(error)) from error
+    except Exception as error:
+        raise translate_error(error)
+
+
+@router.put("/photos/{photo_id}/analyses/{analysis_id}/carpet-profile")
+def apply_analysis_to_carpet(
+    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    analysis_id: Annotated[int, Path(gt=0, le=2**63 - 1)], data: CarpetAnalysisCorrection,
+    user: dict = Depends(require_role("customer")), session: Session = Depends(get_db),
+):
+    try:
+        return serialize_carpet(save_carpet_correction(session, user["user_id"], photo_id, analysis_id, data))
+    except Exception as error:
+        session.rollback()
         raise translate_error(error)
 
 

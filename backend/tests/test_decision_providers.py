@@ -113,7 +113,7 @@ def test_openai_adapter_requires_completed_structured_result(monkeypatch, case):
     monkeypatch.setattr(carpet_analysis_provider.httpx, "Client",
                         lambda **kwargs: client_class(transport=httpx.MockTransport(handler), **kwargs))
     analyzer = carpet_analysis_provider.configured_analyzer()
-    assert analyzer.version == "openai-v1/v1-test"
+    assert analyzer.version == "openai-v2/v1-test"
     if case == "valid":
         assert analyzer.analyze(b"job") == FindingResult(image_usable=True, findings=[])
     else:
@@ -137,6 +137,8 @@ def test_local_vision_sends_image_to_loopback_and_validates_findings(monkeypatch
         assert "findings" in body["format"]["properties"]
         content = json.dumps({
             "image_usable": True,
+            "carpet_type": {"label": "Shaggy", "code": "shaggy", "confidence": 0.87},
+            "texture": {"label": "Uzun havlı", "confidence": 0.91},
             "findings": [
                 {"kind": "stain", "label": "Koyu iz", "confidence": 0.7, "description": "Ek alan"},
                 {"kind": "damage", "label": "Koyu iz", "confidence": 0.7},
@@ -150,8 +152,27 @@ def test_local_vision_sends_image_to_loopback_and_validates_findings(monkeypatch
     analyzer = carpet_analysis_provider.configured_analyzer()
     assert analyzer.analyze(b"job") == FindingResult.model_validate({
         "image_usable": True,
+        "carpet_type": {"label": "Shaggy", "code": "shaggy", "confidence": 0.87},
+        "texture": {"label": "Uzun havlı", "confidence": 0.91},
         "findings": [{"kind": "stain", "label": "Koyu iz", "confidence": 0.7}],
     })
+
+
+def test_local_vision_preserves_partial_suggestions_without_inventing_confidence():
+    result = carpet_analysis_provider.parse_local_findings({
+        "image_usable": True,
+        "carpet_type": "shaggy",
+        "texture": "Uzun havlı",
+        "findings": [{
+            "kind": "stain", "label": "Koyu iz", "confidence": 0.7,
+            "region": {"left": 0.8, "right": 0.2, "top": 0.1, "bottom": 0.5},
+            "severity": "moderate",
+        }],
+    })
+    assert result.carpet_type.code == "shaggy" and result.carpet_type.confidence is None
+    assert result.texture.label == "Uzun havlı" and result.texture.confidence is None
+    finding, = result.findings
+    assert finding.region is None and finding.severity == "moderate"
 
 
 def test_evaluation_distinguishes_clean_unusable_and_provider_errors(tmp_path):
