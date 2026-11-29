@@ -22,8 +22,32 @@ class VendorReview(Base):
     rating: Mapped[int] = mapped_column(SmallInteger)
     review_text: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("clock_timestamp()"))
+    criterion_ratings: Mapped[list["VendorReviewRating"]] = relationship(
+        order_by="VendorReviewRating.criterion", lazy="raise",
+    )
+    photos: Mapped[list["VendorReviewPhoto"]] = relationship(order_by="VendorReviewPhoto.id", lazy="raise")
     reply: Mapped["VendorReviewReply | None"] = relationship(lazy="raise")
     moderation: Mapped["VendorReviewModeration | None"] = relationship(lazy="raise")
+
+
+class VendorReviewRating(Base):
+    __tablename__ = "vendor_review_ratings"
+    __table_args__ = (UniqueConstraint("review_id", "criterion"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("vendor_reviews.id", ondelete="RESTRICT"))
+    criterion: Mapped[str] = mapped_column(String(40))
+    rating: Mapped[int] = mapped_column(SmallInteger)
+
+
+class VendorReviewPhoto(Base):
+    __tablename__ = "vendor_review_photos"
+    __table_args__ = (UniqueConstraint("review_id", "media_file_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("vendor_reviews.id", ondelete="RESTRICT"))
+    media_file_id: Mapped[int] = mapped_column(ForeignKey("media_files.id", ondelete="RESTRICT"))
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
 
 
 class VendorReviewReply(Base):

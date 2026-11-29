@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field, field_validator, model_validator
 
 
 Category = Literal["cleaning_quality", "carpet_damage", "missing_item", "late_delivery", "pricing", "staff_behavior", "other"]
@@ -9,11 +9,41 @@ ComplaintStatus = Literal["open", "under_review", "resolved", "rejected"]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000, pattern=r"^[^\x00]*$")]
 
 
+ReviewCriterion = Literal["cleaning_quality", "stain_removal", "staff", "on_time_delivery", "price_performance"]
+ReviewScore = Annotated[int, Field(ge=1, le=5, strict=True)]
+
+
+class ReviewCriterionRating(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+    criterion: ReviewCriterion
+    rating: ReviewScore
+
+
 class ReviewCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    rating: int = Field(ge=1, le=5, strict=True)
+    rating: ReviewScore
     review_text: Note | None = None
+    criterion_ratings: list[ReviewCriterionRating] = Field(default_factory=list, max_length=5)
+
+    @field_validator("criterion_ratings")
+    @classmethod
+    def unique_criteria(cls, values: list[ReviewCriterionRating]) -> list[ReviewCriterionRating]:
+        if len({value.criterion for value in values}) != len(values):
+            raise ValueError("Her ölçüt için tek puan girilebilir.")
+        return values
+
+
+class ReviewPhotoRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+
+    @computed_field
+    @property
+    def content_url(self) -> str:
+        return f"/api/review-photos/{self.id}/content"
 
 
 class PublicReviewRead(BaseModel):
@@ -24,6 +54,8 @@ class PublicReviewRead(BaseModel):
     rating: int
     review_text: str | None
     created_at: datetime
+    criterion_ratings: list[ReviewCriterionRating]
+    photos: list[ReviewPhotoRead]
 
 
 class ReviewRead(PublicReviewRead):

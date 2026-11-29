@@ -71,13 +71,32 @@ tarifesi bulunmayan firmalar `unavailable_vendor_ids` alanında listelenir.
 
 | İşlem | Yöntem ve yol |
 | --- | --- |
+| Teslim edilen siparişe değerlendirme yaz | `POST /api/orders/{order_id}/review` |
+| Kendi değerlendirmene fotoğraf yükle | `POST /api/orders/{order_id}/review/photos` |
 | Yayımdaki yorumları ve firma cevaplarını listele | `GET /api/vendors/{vendor_id}/reviews` |
+| Yayımdaki yorumun fotoğrafını aç | `GET /api/review-photos/{photo_id}/content` |
 | Firma cevabı yaz veya güncelle | `PUT /api/vendors/{vendor_id}/reviews/{review_id}/reply` |
 | Yorum bildir | `POST /api/vendors/{vendor_id}/reviews/{review_id}/reports` |
 | Yönetici yorum listesi | `GET /api/admin/reviews?hidden=true` |
+| Yönetici olarak yorum fotoğrafını incele | `GET /api/admin/review-photos/{photo_id}/content` |
 | Yorumu gizle veya geri yayımla | `PATCH /api/admin/reviews/{review_id}/moderation` |
 | Yorum bildirimlerini incele | `GET /api/admin/review-reports?status=pending` |
 | Bildirimi sonuçlandır | `PATCH /api/admin/review-reports/{report_id}` |
+
+Genel `rating` alanı 1–5 yıldızdır. İsteğe bağlı `criterion_ratings` dizisinde
+her ölçüt bir kez, `criterion` ve `rating` alanlarıyla gönderilebilir.
+Ölçüt kodları `cleaning_quality`, `stain_removal`, `staff`,
+`on_time_delivery` ve `price_performance`. Eski yorumlar ölçüt puanı ve
+fotoğraf için boş dizi döndürür.
+
+Fotoğrafı yorum kaydedildikten sonra `multipart/form-data` biçiminde `file`
+alanıyla yükleyin. Her yorum için en fazla beş JPEG, PNG veya WebP fotoğraf
+kabul edilir. Dosya başına sınır 10 MiB. Aynı görsel yeniden gönderildiğinde
+mevcut kayıt döner. Görseller yayımlanmadan önce JPEG'e dönüştürülür ve
+konum gibi dosya üst verileri çıkarılır. Yayımdaki fotoğraflar herkese açık
+yorumla birlikte görünür. Mobil yükleme ekranında bunu kullanıcıya belirtin.
+Gizlenen yorumların görselleri yalnızca yönetici fotoğraf ucundan açılır.
+Fotoğraflar `MEDIA_ROOT` altındaki `review-photos` dizinine yazılır.
 
 Firmanın sahibi veya yetkili yöneticisi `body` alanıyla yorum başına bir cevap
 kaydedebilir. Aktif kullanıcılar `reason` alanıyla yayımdaki bir yorumu bildirebilir.
@@ -90,7 +109,8 @@ adedi yayımdaki kayıtlar üzerinden hesaplanır. Yönetici bildirimi
 Görünürlük ve bildirim kararları denetim kaydına eklenir.
 
 Demo başlatıcısı `backend/sql/vendor_review_moderation.sql` dosyasını
-uygulayarak mevcut yorumlara cevap ve moderasyon desteği ekler.
+uygulayarak mevcut yorumlara cevap ve moderasyon desteği ekler. Ölçüt puanları
+ve fotoğraf bağlantıları için `database/74_review_management.sql` tabloları kullanılır.
 
 ## Firma sipariş ayrıntısı
 
