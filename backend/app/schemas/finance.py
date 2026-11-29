@@ -2,10 +2,21 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 PayoutStatus = Literal["pending", "processing", "succeeded", "failed", "cancelled"]
+
+
+class VendorCommissionWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    commission_rate: Decimal = Field(ge=0, le=100, max_digits=5, decimal_places=2, allow_inf_nan=False)
+
+
+class VendorCommissionRateRead(BaseModel):
+    vendor_id: int
+    commission_rate: Decimal
 
 
 class CommissionRead(BaseModel):

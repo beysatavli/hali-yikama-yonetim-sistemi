@@ -17,6 +17,7 @@ from app.services.appointment_service import AppointmentService
 from app.services.order_policy_service import customer_order, has_accepted_terms
 from app.services.payment_service import PaymentService
 from app.services.quality_control_service import can_package, current_quality_results
+from app.services.system_parameter_service import OrderEstimateRequired, ensure_order_intake_open, get_platform_settings
 
 
 CANCELLABLE_ORDER_STATUSES = {OrderStatus.PENDING, OrderStatus.PICKUP_SCHEDULED}
@@ -26,6 +27,10 @@ class OrderService:
     @staticmethod
     def create_order(session: Session, customer_id: int, order_data: dict) -> Order:
         try:
+            settings = get_platform_settings(session)
+            ensure_order_intake_open(settings)
+            if settings.minimum_order_amount > 0:
+                raise OrderEstimateRequired("Platform asgari tutarını doğrulamak için önce ön fiyat alın.")
             order = OrderService.prepare_order(session, customer_id, order_data)
             OrderRepository.create(session, order)
             session.commit()

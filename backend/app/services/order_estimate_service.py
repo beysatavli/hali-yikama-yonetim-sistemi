@@ -22,8 +22,10 @@ from app.models.vendor_extra_service_price import VendorExtraServicePrice
 from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_service_area import VendorServiceArea
 from app.models.vendor_stain_price import VendorStainPrice
+from app.schemas.system_parameter import PlatformSettings
 from app.services.order_service import OrderService
 from app.services.vendor_discovery_service import MAX_MONEY, area_query
+from app.services.system_parameter_service import ensure_order_intake_open, get_platform_settings
 
 
 CENT = Decimal("0.01")
@@ -90,7 +92,9 @@ def fingerprint_request(data):
 
 class OrderEstimateService:
     @staticmethod
-    def calculate(session: Session, user_id: int, data: dict, *, lock_carpets=False):
+    def calculate(
+        session: Session, user_id: int, data: dict, *, lock_carpets=False, settings: PlatformSettings | None = None,
+    ):
         # This builds transient objects only; previews never insert orders/quotes.
         try:
             order = OrderService.prepare_order(session, user_id, data, lock_carpets=lock_carpets)
@@ -231,9 +235,16 @@ class OrderEstimateService:
         total = sum((row["line_total"] for row in lines), Decimal(0))
         if total > MAX_TOTAL:
             raise InvalidEstimateRequest("Ön fiyat toplamı desteklenen tutar sınırını aşıyor.")
+        settings = settings if settings is not None else get_platform_settings(session)
+        platform_minimum = settings.minimum_order_amount
         warnings.append({"code": "final_inspection_required", "message": "Bu ön fiyattır; kesin teklif fiziksel kontrol sonrası ayrıca onaylanır."})
         if total < vendor.minimum_order_amount:
             warnings.append({"code": "below_vendor_minimum", "message": "Ön fiyat firmanın bildirdiği asgari tutarın altında; otomatik fark eklenmedi."})
+        if total < platform_minimum:
+            warnings.append({
+                "code": "below_platform_minimum",
+                "message": f"Sipariş için asgari platform tutarı {money(platform_minimum)} TL.",
+            })
         preview = {
             "vendor_id": vendor.id, "currency": "TRY", "quote_type": "estimate",
             "total_amount": money(total), "minimum_order_amount": money(vendor.minimum_order_amount),
@@ -245,6 +256,9 @@ class OrderEstimateService:
                        **({"length_m": format(row["length_m"], ".3f"), "width_m": format(row["width_m"], ".3f")} if "length_m" in row else {})}
                       for row in lines],
         }
+        if platform_minimum > 0:
+            preview["platform_minimum_order_amount"] = money(platform_minimum)
+            preview["below_platform_minimum"] = total < platform_minimum
         fingerprint = canonical_value({"customer_id": user_id, "request": fingerprint_request(data),
                                        "snapshots": snapshots, "pricing": preview})
         preview["preview_token"] = hashlib.sha256(json.dumps(fingerprint, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
@@ -252,9 +266,15 @@ class OrderEstimateService:
 
     @staticmethod
     def create_order(session: Session, user_id: int, data: dict):
-        order, lines, preview = OrderEstimateService.calculate(session, user_id, data, lock_carpets=True)
+        settings = get_platform_settings(session)
+        ensure_order_intake_open(settings)
+        order, lines, preview = OrderEstimateService.calculate(
+            session, user_id, data, lock_carpets=True, settings=settings,
+        )
         if data["preview_token"] != preview["preview_token"]:
             raise ValueError("Ön fiyat veya sipariş bilgileri değişti; ön fiyatı yeniden alıp onaylayın.")
+        if preview.get("below_platform_minimum"):
+            raise ValueError(f"Sipariş için asgari platform tutarı {preview['platform_minimum_order_amount']} TL.")
         session.add(order)
         session.flush()
         for item, requested in zip(order.items, data["items"], strict=True):

@@ -13,6 +13,7 @@ from app.routes.admin_refunds import router as admin_refunds_router
 from app.routes.admin_reports import router as admin_reports_router
 from app.routes.admin_users import router as admin_users_router
 from app.routes.system_parameters import router as system_parameters_router
+from app.routes.system_parameters import public_router as platform_settings_router
 from app.routes.addresses import router as addresses_router
 from app.routes.users import router as users_router
 from app.routes.auth import router as auth_router
@@ -88,6 +89,7 @@ app.include_router(admin_refunds_router)
 app.include_router(admin_reports_router)
 app.include_router(admin_users_router)
 app.include_router(system_parameters_router)
+app.include_router(platform_settings_router)
 app.include_router(addresses_router)
 app.include_router(auth_router)
 app.include_router(vendor_router)

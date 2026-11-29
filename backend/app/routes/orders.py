@@ -13,6 +13,7 @@ from app.schemas.payment import CustomerPaymentStatus
 from app.services.order_operations_service import list_operation_queue
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
+from app.services.system_parameter_service import OrderEstimateRequired, OrderIntakePaused
 
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
@@ -87,6 +88,10 @@ def create_order(
     try:
         order = OrderService.create_order(session, user["user_id"], order_data.model_dump())
         return serialize_order(order)
+    except OrderIntakePaused as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except OrderEstimateRequired as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except ValueError as error:
         session.rollback()
         message = str(error)

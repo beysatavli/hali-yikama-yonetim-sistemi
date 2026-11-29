@@ -326,6 +326,9 @@ Aktif platform yöneticileri SQL 72'deki kayıtları aşağıdaki uçlarla yöne
 | Parametreleri listele | `GET /api/admin/system-parameters` |
 | Bir parametreyi oku | `GET /api/admin/system-parameters/{parameter_key}` |
 | Parametre oluştur veya güncelle | `PUT /api/admin/system-parameters/{parameter_key}` |
+| Platform ayarlarını tek işlemde güncelle | `PATCH /api/admin/system-parameters/effective/platform` |
+| Etkin platform ayarlarını oku | `GET /api/platform/settings` |
+| Firma komisyon oranını güncelle | `PATCH /api/admin/finance/vendors/{vendor_id}/commission-rate` |
 
 Liste `category`, `is_active`, `offset` ve `limit` ile filtrelenebilir.
 `PUT` gövdesi `parameter_value`, `value_type` ve isteğe bağlı `category`,
@@ -334,10 +337,32 @@ Liste `category`, `is_active`, `offset` ve `limit` ile filtrelenebilir.
 
 SQL tetikleyicisi değişikliği yapan yöneticiyi ve eski/yeni değeri mevcut
 işlem geçmişine yazar. Aynı gövdeyle yinelenen istek yeni kayıt üretmez.
-Liste ve ayrıntı yanıtları yalnızca aktif yönetici oturumuna açıktır.
-Parametreyi kaydetmek tek başına uygulama davranışını değiştirmez. Her
-parametreyi kullanacak özellik ilgili anahtarı okumalıdır. API anahtarları
-`.env` içinde tutulur. Sistem parametresi değerleri denetim geçmişine yazılır.
+Ham parametre listesi ve ayrıntı yalnızca aktif yöneticiye açıktır.
+Herkese açık platform uç noktası şu etkin değerleri döndürür.
+
+| SQL anahtarı | API alanı | Uygulandığı yer |
+| --- | --- | --- |
+| `platform.name` | `platform_name` | Mobil giriş ve destek ekranındaki platform adı |
+| `platform.support_email` | `support_email` | Mobil profil ekranındaki destek e-postası |
+| `platform.support_phone` | `support_phone` | Mobil profil ekranındaki destek telefonu |
+| `platform.maintenance_mode` | `maintenance_mode` | Yeni sipariş alımı |
+| `pricing.minimum_order_amount` | `minimum_order_amount` | Yeni siparişin ön fiyat alt sınırı |
+
+Platform düzenleme gövdesine yalnızca değişen alanları gönderin. Pasif
+veya kayıtsız anahtar varsayılan değerine döner. Destek alanları boş metinle
+temizlenebilir. Genel amaçlı diğer anahtarlar yönetici kayıtlarında kalır.
+API anahtarları `.env` içinde tutulur.
+
+Bakım modu, yeni sipariş oluşturan iki uçta da `503` döndürür. Mevcut
+siparişler, ödemeler, önizleme ve yönetici erişimi çalışır. Pozitif asgari
+tutar kullanıldığında yeni siparişte sunucunun ön fiyatı doğrulanır. Toplam
+eşik altındaysa önizleme uyarı verir ve sipariş `409` döner. Eşik sıfırken
+platform genelinde alt sınır uygulanmaz.
+
+Yönetici **Sistem Ayarları → Firma Parametreleri** altında firmaya ait
+`commission_rate` değerini %0–100 aralığında düzenler. İşlem geçmişine eski
+ve yeni oran yazılır. Değişiklik yeni doğrulanan ödemelerin komisyonuna
+uygulanır. Oluşturulmuş komisyon kayıtları kendi oranını saklar.
 
 ## Bildirim şablonları
 
