@@ -129,6 +129,7 @@ function Transactions({ token, kind }: { token: string; kind: TransactionKind })
       <label>Sipariş, müşteri veya firma<input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} /></label>
       <StatusFilter value={status} statuses={statuses} onChange={(value) => { setStatus(value); changePage(0) }} />
       <button type="submit">Ara</button>
+      <button type="button" disabled={records.loading} onClick={() => { setSelected(null); records.reload() }}>Yenile</button>
     </form>
     <LoadState loading={records.loading} error={records.error} retry={records.reload} />
     {records.data && <>
@@ -166,6 +167,7 @@ function Commissions({ token }: { token: string }) {
   return <>
     <div className="api-controls">
       <VendorFilter token={token} value={vendorId} onChange={(value) => { setVendorId(value); setOffset(0) }} />
+      <button disabled={records.loading} onClick={records.reload}>Yenile</button>
     </div>
     <LoadState loading={records.loading} error={records.error} retry={records.reload} />
     {records.data && <>
@@ -196,6 +198,7 @@ function Payouts({ token }: { token: string }) {
     <div className="api-controls">
       <VendorFilter token={token} value={vendorId} onChange={(value) => { setVendorId(value); changePage(0) }} />
       <StatusFilter value={status} statuses={payoutLabels} onChange={(value) => { setStatus(value); changePage(0) }} />
+      <button disabled={records.loading} onClick={() => { setSelected(null); records.reload() }}>Yenile</button>
     </div>
     <LoadState loading={records.loading} error={records.error} retry={records.reload} />
     {records.data && <>

@@ -30,6 +30,7 @@ it('tesis kontrolünden kesin teklife geçerken seçili halının son kontrolün
       }
       return json(inspected ? [{ id: 17, version_number: 1, sqm: 6, carpet_type_id: 5, length_m: 3, width_m: 2 }] : [])
     }
+    if (path === '/api/vendors/7/finance/payments') return json({ items: [], has_more: false })
     if (path === '/api/quotes/order/42') return json(drafted ? [{
       id: 19, quote_type: 'final', status: sent ? 'sent' : 'draft', version_number: 1, items, total_amount: 840,
     }] : [])

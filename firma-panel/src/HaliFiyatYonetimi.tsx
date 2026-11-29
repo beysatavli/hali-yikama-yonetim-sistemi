@@ -4,7 +4,7 @@ import type { Firma, Kategori, Katalog, Hizmet, FiyatBirimi } from './pricingApi
 
 const bosVeriler = (): Record<Kategori, Hizmet[]> => ({ 'Halı Türleri': [], 'Leke Çıkarma': [], 'Ek Hizmetler': [], 'Servis Ücretleri': [] })
 const bosKatalog = (): Record<Kategori, Katalog[]> => ({ 'Halı Türleri': [], 'Leke Çıkarma': [], 'Ek Hizmetler': [], 'Servis Ücretleri': [] })
-const paraYaz = (deger: number) => deger.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
+const paraYaz = (deger: number | null) => deger === null ? 'Düzeltilmeli' : deger.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
 const tutar = (value: string) => Number(value.replace(',', '.'))
 const gecerliTutar = (value: string) => value.trim() !== '' && Number.isFinite(tutar(value)) && tutar(value) >= 0 && tutar(value) <= 9999999999.99 && /^\d+([.,]\d{1,2})?$/.test(value.trim())
 
@@ -14,6 +14,7 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
   const [kataloglar, setKataloglar] = useState(bosKatalog)
   const [yuklemeHatasi, setYuklemeHatasi] = useState('')
   const [bilgi, setBilgi] = useState('')
+  const [kategoriHatalari, setKategoriHatalari] = useState<Partial<Record<Kategori, string>>>({})
   const [yukleniyor, setYukleniyor] = useState(true)
   const [mesgul, setMesgul] = useState(false)
   const [yenile, setYenile] = useState(0)
@@ -31,21 +32,22 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
   useEffect(() => {
     let iptal = false
     Promise.all([
-      Promise.all(kategoriler.map(async (category) => ({ category, ...await loadCategory(token, vendorId, category) }))),
+      Promise.allSettled(kategoriler.map(category => loadCategory(token, vendorId, category))),
       api<Firma>(`/api/vendors/${vendorId}`, token),
     ]).then(([sonuclar, firma]) => {
       if (iptal) return
-      const yeniVeriler = bosVeriler()
-      const yeniKatalog = bosKatalog()
-      for (const sonuc of sonuclar) {
-        yeniVeriler[sonuc.category] = sonuc.rows
-        yeniKatalog[sonuc.category] = sonuc.catalog
-      }
-      setVeriler(yeniVeriler)
-      setKataloglar(yeniKatalog)
+      const yeniVeriler = bosVeriler(), yeniKatalog = bosKatalog()
+      const hatalar: Partial<Record<Kategori, string>> = {}
+      sonuclar.forEach((sonuc, index) => {
+        const category = kategoriler[index]
+        if (sonuc.status === 'fulfilled') {
+          yeniVeriler[category] = sonuc.value.rows; yeniKatalog[category] = sonuc.value.catalog
+        } else hatalar[category] = sonuc.reason instanceof Error ? sonuc.reason.message : 'Bu kategori alınamadı.'
+      })
+      setVeriler(yeniVeriler); setKataloglar(yeniKatalog); setKategoriHatalari(hatalar)
       setMinimumSiparis(String(firma.minimum_order_amount))
     }).catch((error: unknown) => {
-      if (!iptal) setYuklemeHatasi(error instanceof Error ? error.message : 'Veriler alınamadı. Backend bağlantısını kontrol edin.')
+      if (!iptal) setYuklemeHatasi(error instanceof Error ? error.message : 'Firma verileri alınamadı.')
     }).finally(() => { if (!iptal) setYukleniyor(false) })
     return () => { iptal = true }
   }, [token, vendorId, yenile])
@@ -58,8 +60,8 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
     setDuzenlenenId(null); setFormAcik(true); setBilgi('')
   }
   const duzenle = (hizmet: Hizmet) => {
-    setKatalogId(String(hizmet.katalogId)); setFiyat(String(hizmet.fiyat)); setBirim(hizmet.birim)
-    setAlisUcreti(String(hizmet.pickup_fee ?? 0)); setTeslimUcreti(String(hizmet.delivery_fee ?? 0)); setIadeUcreti(String(hizmet.return_fee ?? 0))
+    setKatalogId(String(hizmet.katalogId)); setFiyat(hizmet.fiyat === null ? '' : String(hizmet.fiyat)); setBirim(hizmet.birim)
+    setAlisUcreti(String(hizmet.pickup_fee ?? '')); setTeslimUcreti(String(hizmet.delivery_fee ?? '')); setIadeUcreti(String(hizmet.return_fee ?? ''))
     setDuzenlenenId(hizmet.id); setFormAcik(true); setBilgi('')
   }
   const hataGoster = (error: unknown) => setYuklemeHatasi(error instanceof Error ? error.message : 'İşlem kaydedilemedi. Backend bağlantısını kontrol edin.')
@@ -67,8 +69,8 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
     if (mesgul) return
     if (!katalogId || (kategori === 'Servis Ücretleri'
       ? ![alisUcreti, teslimUcreti, iadeUcreti].every(gecerliTutar)
-      : !gecerliTutar(fiyat) || (kategori === 'Halı Türleri' && duzenlenenId !== null && tutar(fiyat) === 0))) {
-      setYuklemeHatasi('Bir tür/bölge seçin ve geçerli tutarlar girin. Halı fiyat güncellemesi sıfırdan büyük olmalı.'); return
+      : !gecerliTutar(fiyat))) {
+      setYuklemeHatasi('Bir tür/bölge seçin ve geçerli tutarlar girin.'); return
     }
     const islemKategorisi = kategori
     setMesgul(true); setYuklemeHatasi(''); setBilgi('')
@@ -77,9 +79,16 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
         katalogId: Number(katalogId), fiyat: tutar(fiyat), birim,
         pickup_fee: tutar(alisUcreti), delivery_fee: tutar(teslimUcreti), return_fee: tutar(iadeUcreti),
       })
-      const sonuc = await loadCategory(token, vendorId, islemKategorisi)
-      setVeriler((v) => ({ ...v, [islemKategorisi]: sonuc.rows }))
-      formKapat(); setBilgi('Fiyat kaydedildi.')
+      formKapat()
+      try {
+        const sonuc = await loadCategory(token, vendorId, islemKategorisi)
+        setVeriler(v => ({ ...v, [islemKategorisi]: sonuc.rows }))
+        setKataloglar(v => ({ ...v, [islemKategorisi]: sonuc.catalog }))
+      } catch (error) {
+        setVeriler(v => ({ ...v, [islemKategorisi]: [] }))
+        setKategoriHatalari(v => ({ ...v, [islemKategorisi]: 'Fiyat listesi yenilenemedi. ' + (error instanceof Error ? error.message : '') }))
+      }
+      setBilgi('Fiyat kaydedildi.')
     } catch (error) { hataGoster(error) } finally { setMesgul(false) }
   }
   const durumDegistir = async (id: number) => {
@@ -132,11 +141,11 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
       </p>
 
       <p>
-        Tüm fiyatlar ve minimum sipariş tutarı veritabanına kaydedilir.
-        Sil işlemi yalnızca firmanızın fiyat kaydını kaldırır.
+        Fiyat değişiklikleri kaydedilir. Hizmet bölgesi silme işlemi kullanıma açık değilse bölgeyi pasifleştirebilirsiniz.
       </p>
 
       {yuklemeHatasi && !formAcik && <p role="alert">{yuklemeHatasi}</p>}
+      {kategoriHatalari[kategori] && <p role="alert">{kategoriHatalari[kategori]}</p>}
       {bilgi && <p role="status">{bilgi}</p>}
       {yukleniyor && <p role="status">Fiyatlar yükleniyor...</p>}
       <button type="button" disabled={yukleniyor || mesgul} onClick={() => { setYukleniyor(true); setYuklemeHatasi(''); setBilgi(''); setYenile((v) => v + 1) }}>Verileri Yenile</button>
@@ -154,6 +163,7 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
             type="button"
             onClick={() => {
               setKategori(item)
+              setYuklemeHatasi(''); setBilgi('')
               setArama('')
               formKapat()
             }}
@@ -191,7 +201,7 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
           }}
         />
 
-        <button type="button" disabled={mesgul || yukleniyor || !!yuklemeHatasi} onClick={yeniKayit}>
+        <button type="button" disabled={mesgul || yukleniyor || !!yuklemeHatasi || !!kategoriHatalari[kategori]} onClick={yeniKayit}>
           + Yeni Fiyat Ekle
         </button>
       </div>
@@ -223,9 +233,9 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
                 <td style={{ padding: 12 }}>{hizmet.ad}</td>
                 <td style={{ padding: 12 }}>
                   {kategori === 'Servis Ücretleri' ? <>
-                    Alış: {paraYaz(hizmet.pickup_fee ?? 0)}<br />
-                    Teslim: {paraYaz(hizmet.delivery_fee ?? 0)}<br />
-                    İade: {paraYaz(hizmet.return_fee ?? 0)}
+                    Alış: {paraYaz(hizmet.pickup_fee ?? null)}<br />
+                    Teslim: {paraYaz(hizmet.delivery_fee ?? null)}<br />
+                    İade: {paraYaz(hizmet.return_fee ?? null)}
                   </> : paraYaz(hizmet.fiyat)}
                 </td>
                 <td style={{ padding: 12 }}>{hizmet.birim}</td>
@@ -268,7 +278,7 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
           </tbody>
         </table>
 
-        {filtrelenmis.length === 0 && (
+        {!yukleniyor && !kategoriHatalari[kategori] && !yuklemeHatasi && filtrelenmis.length === 0 && (
           <p style={{ padding: 24, textAlign: 'center' }}>
             Kayıt bulunamadı.
           </p>
@@ -284,7 +294,7 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
         <h3>Minimum Sipariş Tutarı</h3>
 
         <p>
-          Firmanın kabul edeceği minimum sipariş tutarı.
+          Bilgilendirme amaçlı minimum sipariş tutarı.
         </p>
 
         <input
@@ -299,7 +309,7 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
         <button type="button" disabled={mesgul || yukleniyor || minimumSiparis === ''} onClick={minimumKaydet}>Minimum Tutarı Kaydet</button>
 
         <p style={{ fontSize: 13 }}>
-          Kaydet düğmesiyle değişikliği kalıcı hale getirin.
+          Minimum tutar firma ayarı olarak kaydedilir.
         </p>
       </div>
 
@@ -342,7 +352,7 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
               {duzenlenenId !== null && !kataloglar[kategori].some((item) => String(item.id) === katalogId) &&
                 <option value={katalogId}>{veriler[kategori].find((h) => h.id === duzenlenenId)?.ad}</option>}
             </select>
-            {kataloglar[kategori].length === 0 && <p>Katalog boş. Güncelleme paketindeki demo başlangıç verilerini kontrol edin.</p>}
+            {kataloglar[kategori].length === 0 && <p>Bu kategori için kullanılabilir katalog kaydı yok.</p>}
 
             {kategori === 'Servis Ücretleri' ? <>
               <label htmlFor="alis-ucreti">Alış Ücreti (₺)</label>
