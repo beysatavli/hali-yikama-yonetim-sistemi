@@ -12,12 +12,13 @@ export function pagePath(path: string, offset: number, filters: Record<string, s
   return path + '?' + query.toString()
 }
 
-export function useAdminData<T>(path: string, token: string) {
+export function useAdminData<T>(path: string | null, token: string) {
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState<{
     path: string; token: string; revision: number; data?: T; error?: string
   }>()
   useEffect(() => {
+    if (path === null) return
     let active = true
     request<T>(path, token).then(
       (data) => { if (active) setResult({ path, token, revision, data }) },
@@ -26,7 +27,7 @@ export function useAdminData<T>(path: string, token: string) {
     return () => { active = false }
   }, [path, token, revision])
   const current = result?.path === path && result.token === token && result.revision === revision ? result : undefined
-  return { data: current?.data, error: current?.error, loading: !current, reload: () => setRevision((value) => value + 1) }
+  return { data: current?.data, error: current?.error, loading: path !== null && !current, reload: () => setRevision((value) => value + 1) }
 }
 
 export const errorMessage = (error: unknown) =>

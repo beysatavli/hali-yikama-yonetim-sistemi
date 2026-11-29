@@ -260,3 +260,44 @@
 .staff-details li {
   margin-block: 8px;
 }
+
+.siparis-detay::backdrop { background: rgba(15, 23, 42, 0.55); }
+
+.main-content button,
+.sidebar button {
+  min-height: 44px;
+}
+
+.main-content button {
+  padding: 8px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #164e45;
+  font: inherit;
+  cursor: pointer;
+}
+
+.main-content .operation-tools button[aria-pressed="true"] {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: white;
+}
+
+.main-content button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.main-content :focus-visible, .sidebar :focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+.operation-table thead {
+  background: #f1f5f9;
+}
+
+.operation-table tbody tr:hover {
+  background: #f8fafc;
+}

@@ -1,3 +1,4 @@
+import OrderHistory from './OrderHistory'
 import { useState } from 'react'
 import { LoadState, PageNav } from './AdminListControls'
 import { dateTime, money, orderLabels, pagePath, useAdminData, type Page } from './adminData'
@@ -8,41 +9,9 @@ type Order = {
   payment_status: string | null; payment_verified: boolean
 }
 type OrderDetail = Order & { carpets: { id: number; declared_name: string; declared_sqm: string | null }[] }
-type OrderEvent = { event_id: number; reference_id: number; kind: string; status: string; occurred_at: string }
-
 const paymentLabels: Record<string, string> = {
   pending: 'Bekliyor', processing: 'İşleniyor', failed: 'Başarısız', cancelled: 'İptal edildi',
 }
-const eventLabels: Record<string, string> = {
-  order: 'Sipariş', order_status: 'Sipariş durumu', inspection: 'Fiziksel kontrol', photo: 'Fotoğraf',
-  stain: 'Leke', damage: 'Hasar', quote: 'Teklif', decision: 'Teklif kararı', payment: 'Ödeme',
-  payment_status: 'Ödeme durumu', refund_status: 'İade durumu', transport: 'Taşıma', quality: 'Kalite kontrol',
-  delivery_proof: 'Teslim kanıtı', complaint: 'Şikâyet', complaint_status: 'Şikâyet durumu',
-}
-const eventStatuses: Record<string, string> = {
-  ...orderLabels, ...paymentLabels, succeeded: 'Başarılı', assigned: 'Atandı', in_progress: 'Devam ediyor',
-  completed: 'Tamamlandı', approved: 'Onaylandı', accepted: 'Kabul edildi', rejected: 'Reddedildi',
-  sent: 'Gönderildi', draft: 'Taslak', passed: 'Geçti', rework_required: 'Yeniden işlem gerekli',
-}
-
-function OrderHistory({ token, id }: { token: string; id: number }) {
-  const [offset, setOffset] = useState(0)
-  const history = useAdminData<Page<OrderEvent>>(pagePath('/api/admin/orders/' + id + '/timeline', offset), token)
-  return <>
-    <h4>İşlem Geçmişi</h4>
-    <LoadState {...history} retry={history.reload} />
-    {history.data && <>
-      {history.data.items.length === 0 ? <p>İşlem kaydı bulunamadı.</p> : (
-        <ul>{history.data.items.map((event) => <li key={event.kind + '-' + event.event_id}>
-          <time dateTime={event.occurred_at}>{dateTime(event.occurred_at)}</time>
-          {' · '}{eventLabels[event.kind] ?? event.kind}{' · '}{eventStatuses[event.status] ?? event.status}
-        </li>)}</ul>
-      )}
-      <PageNav offset={offset} more={history.data.has_more} onChange={setOffset} />
-    </>}
-  </>
-}
-
 function OrderDetails({ token, id, close }: { token: string; id: number; close: () => void }) {
   const detail = useAdminData<OrderDetail>('/api/admin/orders/' + id, token)
   return <section className="api-detail" aria-label="Sipariş ayrıntısı">

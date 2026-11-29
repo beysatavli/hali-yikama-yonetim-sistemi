@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from './pricingApi'
 import type { Firma } from './pricingApi'
 import GirisEkrani from './GirisEkrani'
@@ -12,12 +12,15 @@ import PersonelYonetimi from './PersonelYonetimi'
 import AracTeslimatYonetimi from './AracTeslimatYonetimi'
 import OdemeYonetimi from './OdemeYonetimi'
 import Raporlar from './Raporlar'
-import FirmaAyarlari from './FirmaAyarlari'
+import FirmaSaatAraliklari from './FirmaSaatAraliklari'
 import FirmaProfilAyarlari from './FirmaProfilAyarlari'
 import KuryeGorevleri from './KuryeGorevleri'
+import { readPages, useOperationsData } from './operationsApi'
 
 const companyRoles = ['vendor_owner', 'vendor_manager', 'operations_staff', 'quality_control']
 const dispatchRoles = ['vendor_owner', 'vendor_manager', 'operations_staff']
+type FirmaKapsami = Firma & { owner_user_id: number; roles: string[] }
+type Uyelik = { vendor_id: number; is_active: boolean; joined_at: string; left_at: string | null; roles: { role_code: string; revoked_at: string | null }[] }
 const managementPages = ['Halı ve Fiyat Yönetimi', 'Personel Yönetimi', 'Ödemeler', 'Raporlar']
 const dispatchPages = ['Randevular', 'Araç ve Teslimatlar']
 
@@ -36,27 +39,32 @@ const menuItems = [
 
 function App() {
   const [aktifSayfa, setAktifSayfa] = useState('Genel Bakış')
-  const [siparisIstatistikleri, setSiparisIstatistikleri] = useState({
-  toplam: 0,
-  bekleyen: 0,
-  yikamada: 0,
-  hazir: 0,
-})
   const [oturum, setOturum] = useState<{
     token: string
     kullanici: GirisKullanicisi
   } | null>(null)
-  const [firmalar, setFirmalar] = useState<(Firma & { owner_user_id: number })[]>([])
+  const [firmalar, setFirmalar] = useState<FirmaKapsami[]>([])
   const [vendorId, setVendorId] = useState<number | null>(null)
   const [firmaHatasi, setFirmaHatasi] = useState('')
   const [firmaYukleniyor, setFirmaYukleniyor] = useState(true)
   const [firmaYenile, setFirmaYenile] = useState(0)
   const [kuryeGorunumu, setKuryeGorunumu] = useState(false)
   const firmaToken = kuryeGorunumu ? undefined : oturum?.token
+  const actorId = oturum?.kullanici.id
   useEffect(() => {
-    if (!firmaToken) return
+    if (!firmaToken || actorId === undefined) return
     let iptal = false
-    api<(Firma & { owner_user_id: number })[]>('/api/vendors/accessible', firmaToken).then((veri) => {
+    Promise.all([
+      api<Omit<FirmaKapsami, 'roles'>[]>('/api/vendors/accessible', firmaToken),
+      readPages<Uyelik>('/api/vendor-staff/me', firmaToken),
+    ]).then(([vendors, memberships]) => {
+      const veri = vendors.map(vendor => {
+        const roles = memberships.filter(item => item.vendor_id === vendor.id && item.is_active && !item.left_at &&
+          Date.parse(item.joined_at) <= Date.now())
+          .flatMap(item => item.roles.filter(role => !role.revoked_at).map(role => role.role_code))
+        if (vendor.owner_user_id === actorId) roles.push('vendor_owner')
+        return { ...vendor, roles: [...new Set(roles)] }
+      }).filter(vendor => vendor.roles.some(role => companyRoles.includes(role)))
       if (iptal) return
       setFirmalar(veri); setVendorId(veri.length === 1 ? veri[0].id : null)
       if (veri.length === 0) setFirmaHatasi('Bu hesap için onaylı ve aktif yetkili firma bulunamadı.')
@@ -64,39 +72,18 @@ function App() {
       if (!iptal) setFirmaHatasi(error instanceof Error ? error.message : 'Firma bilgisi alınamadı.')
     }).finally(() => { if (!iptal) setFirmaYukleniyor(false) })
     return () => { iptal = true }
-  }, [firmaToken, firmaYenile])
-useEffect(() => {
-  if (!firmaToken || vendorId === null) return
-  let iptal = false
-  const token = firmaToken
-
-  const istatistikleriGetir = async () => {
-    try {
-      const siparisler = await api<{ status: string }[]>(
-        `/api/orders/vendor/${vendorId}`, token
-      )
-
-      if (iptal) return
-      setSiparisIstatistikleri({
-        toplam: siparisler.length,
-        bekleyen: siparisler.filter(
-          (s) => s.status === 'pending'
-        ).length,
-        yikamada: siparisler.filter(
-          (s) => s.status === 'washing'
-        ).length,
-        hazir: siparisler.filter(
-          (s) => s.status === 'ready_for_delivery'
-        ).length,
-      })
-    } catch (error) {
-      console.error('İstatistik hatası:', error)
+  }, [firmaToken, firmaYenile, actorId])
+  const loadStatistics = useCallback(async () => {
+    if (!firmaToken || vendorId === null || aktifSayfa !== 'Genel Bakış') return null
+    const orders = await api<{ status: string }[]>(`/api/orders/vendor/${vendorId}`, firmaToken)
+    return {
+      toplam: orders.length,
+      bekleyen: orders.filter(order => order.status === 'pending').length,
+      yikamada: orders.filter(order => order.status === 'washing').length,
+      hazir: orders.filter(order => order.status === 'ready_for_delivery').length,
     }
-  }
-
-  istatistikleriGetir()
-  return () => { iptal = true }
-}, [firmaToken, vendorId, aktifSayfa])
+  }, [firmaToken, vendorId, aktifSayfa])
+  const statistics = useOperationsData(loadStatistics)
   if (!oturum) {
     return (
       <GirisEkrani
@@ -115,7 +102,6 @@ useEffect(() => {
   const cikisYap = () => {
     setOturum(null); setFirmalar([]); setVendorId(null); setFirmaHatasi(''); setAktifSayfa('Genel Bakış')
     setKuryeGorunumu(false)
-    setSiparisIstatistikleri({ toplam: 0, bekleyen: 0, yikamada: 0, hazir: 0 })
   }
   const canCourier = oturum.kullanici.roles.includes('courier')
   const canCompany = oturum.kullanici.roles.some((role) => companyRoles.includes(role))
@@ -151,8 +137,9 @@ useEffect(() => {
       <button onClick={cikisYap}>Çıkış Yap</button>
     </main>
   }
-  const firmaYonetimYetkisi = oturum.kullanici.roles.some((rol) => ['vendor_owner', 'vendor_manager'].includes(rol))
-  const tasimaYetkisi = oturum.kullanici.roles.some((role) => dispatchRoles.includes(role))
+  const firmaRolleri = firmalar.find(firma => firma.id === vendorId)?.roles ?? []
+  const firmaYonetimYetkisi = firmaRolleri.some((rol) => ['vendor_owner', 'vendor_manager'].includes(rol))
+  const tasimaYetkisi = firmaRolleri.some((role) => dispatchRoles.includes(role))
 
   return (
     <div className="firma-layout">
@@ -161,7 +148,6 @@ useEffect(() => {
         <p>{firmalar.find((f) => f.id === vendorId)?.company_name}</p>
         {firmalar.length > 1 && <select aria-label="Firma seçimi" value={vendorId} onChange={(e) => {
           setVendorId(Number(e.target.value)); setAktifSayfa('Genel Bakış')
-          setSiparisIstatistikleri({ toplam: 0, bekleyen: 0, yikamada: 0, hazir: 0 })
         }}>{firmalar.map((firma) => <option key={firma.id} value={firma.id}>{firma.company_name}</option>)}</select>}
         <button onClick={cikisYap}>Çıkış Yap</button>
         {canCourier && <button onClick={() => setKuryeGorunumu(true)}>Görevlerim</button>}
@@ -189,25 +175,28 @@ useEffect(() => {
 
         {aktifSayfa === 'Genel Bakış' ? (
           <>
+            {statistics.loading && <p role="status">Sipariş sayıları yükleniyor...</p>}
+            {statistics.error && <p role="alert">{statistics.error}</p>}
+            <button disabled={statistics.loading} onClick={statistics.reload}>Verileri Yenile</button>
             <div className="stats-grid">
               <div className="stat-card">
                 <h3>Toplam Sipariş</h3>
-                <p>{siparisIstatistikleri.toplam}</p>
+                <p>{statistics.data?.toplam ?? '—'}</p>
               </div>
 
               <div className="stat-card">
                 <h3>Bekleyen Siparişler</h3>
-                <p>{siparisIstatistikleri.bekleyen}</p>
+                <p>{statistics.data?.bekleyen ?? '—'}</p>
               </div>
 
               <div className="stat-card">
                 <h3>Yıkamada Olanlar</h3>
-                <p>{siparisIstatistikleri.yikamada}</p>
+                <p>{statistics.data?.yikamada ?? '—'}</p>
               </div>
 
               <div className="stat-card">
                 <h3>Teslime Hazır</h3>
-                <p>{siparisIstatistikleri.hazir}</p>
+                <p>{statistics.data?.hazir ?? '—'}</p>
               </div>
             </div>
 
@@ -223,17 +212,17 @@ useEffect(() => {
             </section>
           </>
        ) : aktifSayfa === 'Sipariş Yönetimi' ? (
-  <SiparisYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} roles={oturum.kullanici.roles} />
-) : aktifSayfa === 'Randevular' ? (
+  <SiparisYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} roles={firmaRolleri} />
+) : aktifSayfa === 'Randevular' && tasimaYetkisi ? (
   <RandevuYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} canPlanPickup={firmaYonetimYetkisi} />
-) : aktifSayfa === 'Halı ve Fiyat Yönetimi' ? (
+) : aktifSayfa === 'Halı ve Fiyat Yönetimi' && firmaYonetimYetkisi ? (
   <HaliFiyatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Yıkama Operasyonları' ? (
-  <YikamaOperasyonlari key={vendorId} token={oturum.token} vendorId={vendorId} roles={oturum.kullanici.roles} />
+  <YikamaOperasyonlari key={vendorId} token={oturum.token} vendorId={vendorId} roles={firmaRolleri} />
 ) : aktifSayfa === 'Personel Yönetimi' && firmaYonetimYetkisi ? (
   <PersonelYonetimi key={vendorId} vendorId={vendorId} token={oturum.token} actorId={oturum.kullanici.id}
     ownerUserId={firmalar.find((firma) => firma.id === vendorId)?.owner_user_id} />
-) : aktifSayfa === 'Araç ve Teslimatlar' ? (
+) : aktifSayfa === 'Araç ve Teslimatlar' && tasimaYetkisi ? (
   <AracTeslimatYonetimi key={vendorId} token={oturum.token} vendorId={vendorId} />
 ) : aktifSayfa === 'Ödemeler' && firmaYonetimYetkisi ? (
   <OdemeYonetimi key={vendorId} vendorId={vendorId} token={oturum.token} />
@@ -243,7 +232,14 @@ useEffect(() => {
   <>
     {firmaYonetimYetkisi && <FirmaProfilAyarlari key={vendorId} token={oturum.token} vendorId={vendorId}
       onSaved={(name) => setFirmalar((onceki) => onceki.map((firma) => firma.id === vendorId ? { ...firma, company_name: name } : firma))} />}
-    <details><summary>Çalışma saatleri ve kapasite taslağı (kaydedilmez)</summary><FirmaAyarlari /></details>
+    {tasimaYetkisi && <section className="content-card">
+      <h2>Saat Aralıkları ve Kapasite</h2>
+      <FirmaSaatAraliklari key={vendorId} token={oturum.token} vendorId={vendorId} />
+    </section>}
+    <section className="content-card">
+      {firmaYonetimYetkisi && <button onClick={() => setAktifSayfa('Halı ve Fiyat Yönetimi')}>Minimum Sipariş Tutarını Düzenle</button>}
+      <p>Firma hesabını kapatmak veya yeniden açmak için yönetim API’si gerekiyor.</p>
+    </section>
   </>
 ) : (
   <section className="content-card">

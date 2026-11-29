@@ -12,10 +12,10 @@ const reply = (body: unknown, status = 200) => new Response(status === 204 ? nul
 let fetchMock: ReturnType<typeof vi.fn>
 beforeEach(() => {
   rows = {
-    carpets: [{ id: 21, carpet_type_id: 4, price_per_sqm: 140, is_active: true }],
+    carpets: [{ id: 21, catalog_id: 4, name: 'Yün', unit_price: 140, pricing_unit: 'per_sqm', is_active: true }],
     stains: [{ id: 31, catalog_id: 2, name: 'Çay', unit_price: 50, pricing_unit: 'per_stain', is_active: true }],
     extras: [{ id: 41, catalog_id: 3, name: 'Koku giderme', unit_price: 80, pricing_unit: 'per_carpet', is_active: true }],
-    areas: [{ id: 51, catalog_id: 8, name: 'İstanbul / Kadıköy', pickup_fee: 20, delivery_fee: 30, return_fee: 10, is_active: true }],
+    areas: [{ id: 51, district_id: 8, city_name: 'İstanbul', district_name: 'Kadıköy', pickup_fee: 20, delivery_fee: 30, return_fee: 10, is_active: true }],
   }
   minimum = 250; failDelete = false; failStatus = false
   vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -23,36 +23,37 @@ beforeEach(() => {
     const p = new URL(url).pathname
     const method = options.method ?? 'GET'
     const body = options.body ? JSON.parse(String(options.body)) : {}
-    if (p === '/api/carpet-types/') return reply([{ id: 4, name: 'Yün' }, { id: 5, name: 'İpek' }])
     if (p === '/api/vendors/7') return reply({ id: 7, company_name: 'Firma A', minimum_order_amount: minimum })
     if (p === '/api/vendors/7/minimum-order') { minimum = body.minimum_order_amount; return reply({ id: 7, minimum_order_amount: minimum }) }
-    if (p === '/api/vendor-services/manage/7') return reply(rows.carpets)
-    if (p === '/api/vendor-services/' && method === 'POST') {
-      rows.carpets.push({ id: 22, carpet_type_id: body.carpet_type_id, price_per_sqm: body.price_per_sqm, is_active: true }); return reply(rows.carpets.at(-1))
+    const catalog = {
+      carpets: [{ id: 4, name: 'Yün' }, { id: 5, name: 'İpek' }],
+      stains: [{ id: 2, name: 'Çay' }, { id: 6, name: 'Kahve' }],
+      extras: [{ id: 3, name: 'Koku giderme' }, { id: 9, name: 'Dezenfeksiyon' }],
+      areas: [{ id: 8, name: 'İstanbul / Kadıköy' }, { id: 10, name: 'İstanbul / Ataşehir' }],
     }
-    const carpet = p.match(/^\/api\/vendor-services\/(\d+)(\/status)?$/)
-    const match = p.match(/^\/api\/vendor-pricing\/7\/(stains|extras|areas)(?:\/(catalog|\d+))?$/)
-    const kind = carpet ? 'carpets' : match?.[1]
+    if (p === '/api/vendor-service-areas/vendor/7/districts') return reply(catalog.areas)
+    if (p === '/api/vendor-service-areas/vendor/7') return reply(rows.areas)
+    const district = p.match(/^\/api\/vendor-service-areas\/vendor\/7\/district\/(\d+)$/)
+    const area = p.match(/^\/api\/vendor-service-areas\/(\d+)$/)
+    const tariff = p.match(/^\/api\/vendor-pricing\/7\/(carpets|stains|extras)(?:\/(\d+))?$/)
+    const kind = (area || district ? 'areas' : tariff?.[1]) as keyof typeof catalog | undefined
     if (!kind) throw new Error(`Unexpected request ${method} ${p}`)
-    if (match?.[2] === 'catalog') {
-      return reply(kind === 'stains' ? [{ id: 2, name: 'Çay' }, { id: 6, name: 'Kahve' }]
-        : kind === 'extras' ? [{ id: 3, name: 'Koku giderme' }, { id: 9, name: 'Dezenfeksiyon' }]
-        : [{ id: 8, name: 'İstanbul / Kadıköy' }, { id: 10, name: 'İstanbul / Ataşehir' }])
-    }
-    if (method === 'GET') return reply(rows[kind])
-    const id = Number(carpet?.[1] ?? match?.[2])
+    if (method === 'GET') return reply({ catalog: catalog[kind], prices: rows[kind] })
+    const id = Number(area?.[1] ?? tariff?.[2])
     if (method === 'DELETE') {
       if (failDelete) return reply({ detail: 'Kayıt kullanılıyor; pasifleştirin.' }, 409)
       rows[kind] = rows[kind].filter((r) => r.id !== id); return reply(null, 204)
     }
-    if (method === 'POST') {
-      const row = { id: 100, ...body, name: kind === 'stains' ? 'Kahve' : kind === 'extras' ? 'Dezenfeksiyon' : 'İstanbul / Ataşehir', is_active: true }
+    if (method === 'POST' || method === 'PUT') {
+      const catalogId = district ? Number(district[1]) : body.catalog_id
+      const name = catalog[kind].find(item => item.id === catalogId)?.name
+      const row = { id: 100, ...body, name, is_active: true,
+        ...(district ? { district_id: catalogId, city_name: 'İstanbul', district_name: name?.split(' / ')[1] } : {}) }
       rows[kind].push(row); return reply(row, 201)
     }
     if (failStatus && 'is_active' in body) return reply({ detail: 'Yetki yok.' }, 403)
     const row = rows[kind].find((r) => r.id === id)!
     Object.assign(row, body)
-    if (carpet && !carpet[2]) row.price_per_sqm = Number(new URL(url).searchParams.get('price_per_sqm'))
     return reply(row)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -75,8 +76,8 @@ describe('fiyat ekranı', () => {
     expect(screen.getByText('Pasif')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Aktifleştir' }))
     await screen.findByText('Aktif')
-    expect(fetchMock.mock.calls.some(([u]) => u.endsWith('/manage/7'))).toBe(true)
-    expect(fetchMock.mock.calls.some(([u]) => /\/manage\/1$/.test(u))).toBe(false)
+    expect(fetchMock.mock.calls.some(([u]) => u.endsWith('/api/vendor-pricing/7/carpets'))).toBe(true)
+    expect(fetchMock.mock.calls.some(([u]) => /\/vendor-pricing\/1\//.test(u))).toBe(false)
   })
 
   it.each(['Halı Türleri', 'Leke Çıkarma', 'Ek Hizmetler', 'Servis Ücretleri'])('%s silme işlemi kalıcı ve tekrar eklenebilir', async (category) => {
@@ -98,8 +99,8 @@ describe('fiyat ekranı', () => {
     await screen.findByText('Fiyat kaydedildi.')
     expect(screen.getByRole('button', { name: 'Sil', exact: true })).toBeTruthy()
     if (category === 'Halı Türleri') {
-      const call = fetchMock.mock.calls.find(([u, o]) => u.endsWith('/api/vendor-services/') && o?.method === 'POST')!
-      expect(JSON.parse(String(call[1].body)).vendor_id).toBe(7)
+      const call = fetchMock.mock.calls.find(([u, o]) => u.endsWith('/api/vendor-pricing/7/carpets') && o?.method === 'POST')!
+      expect(JSON.parse(String(call[1].body)).catalog_id).toBe(4)
     }
   })
 
@@ -113,7 +114,7 @@ describe('fiyat ekranı', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Kaydet', exact: true }))
     await screen.findByText('Fiyat kaydedildi.')
     const kind = category === 'Halı Türleri' ? 'carpets' : category === 'Leke Çıkarma' ? 'stains' : category === 'Ek Hizmetler' ? 'extras' : 'areas'
-    expect(rows[kind][0][kind === 'areas' ? 'return_fee' : kind === 'carpets' ? 'price_per_sqm' : 'unit_price']).toBe(199.50 - (kind === 'areas' ? 100 : 0))
+    expect(rows[kind][0][kind === 'areas' ? 'return_fee' : 'unit_price']).toBe(199.50 - (kind === 'areas' ? 100 : 0))
     fireEvent.click(screen.getByRole('button', { name: 'Pasifleştir' }))
     await screen.findByText('Pasif')
     expect(rows[kind][0].is_active).toBe(false)

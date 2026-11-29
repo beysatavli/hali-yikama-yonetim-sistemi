@@ -1,3 +1,4 @@
+import OrderHistory from './OrderHistory'
 import { useState, type FormEvent } from 'react'
 import { LoadState, PageNav } from './AdminListControls'
 import { dateTime, errorMessage, pagePath, useAdminData, type Page } from './adminData'
@@ -57,6 +58,14 @@ function DecisionForm({ options, reasonRequired, onSave, onClose }: {
   </form>
 }
 
+function ComplaintHistory({ token, orderId }: { token: string; orderId: number }) {
+  const [open, setOpen] = useState(false)
+  return <>
+    <button aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? 'Sipariş geçmişini kapat' : 'Sipariş geçmişini aç'}</button>
+    {open && <OrderHistory token={token} id={orderId} />}
+  </>
+}
+
 function ComplaintList({ token }: { token: string }) {
   const [status, setStatus] = useState('')
   const [offset, setOffset] = useState(0)
@@ -76,6 +85,7 @@ function ComplaintList({ token }: { token: string }) {
         <h3>{categories[item.category] ?? item.category} · Sipariş #{item.order_id}</h3>
         <p>{complaintStatuses[item.status] ?? item.status} · {dateTime(item.created_at)}</p>
         <p>{item.description}</p>
+        <ComplaintHistory token={token} orderId={item.order_id} />
         {item.resolution && <p>Sonuç · {item.resolution}</p>}
         {selected === item.id ? <DecisionForm
           options={{ ...(item.status === 'open' ? { under_review: 'İncelemeye Al' } : {}), resolved: 'Çöz', rejected: 'Reddet' }}
