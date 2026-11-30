@@ -1,6 +1,82 @@
 # Akıllı Halı Yıkama Hizmet Platformu
 
-YM 341 Yazılım Tasarımı ve Mimarisi dersi projesi.
+Halı yıkama hizmetini sipariş anından teslimata kadar tek bir sistemde yöneten platform.
+Müşteri mobil uygulamadan firma bulur, sipariş ve randevu oluşturur, fiyat teklifini
+onaylar ve halılarını takip eder. Firma, kurye ve yönetici işlemleri web panellerinden
+yürütülür.
+
+**YM 341 Yazılım Tasarımı ve Mimarisi** dersi projesi.
+
+## Mimari
+
+```mermaid
+flowchart LR
+    M["Müşteri uygulaması<br/>(Flutter)"] --> A
+    F["Firma ve kurye paneli<br/>(React)"] --> A
+    Y["Yönetici paneli<br/>(React)"] --> A
+    A["REST API<br/>(FastAPI)"] --> D[("PostgreSQL")]
+```
+
+| Katman | Teknoloji |
+| --- | --- |
+| Mobil uygulama | Flutter, Dart |
+| Web panelleri | React, TypeScript, Vite |
+| Backend | Python, FastAPI, SQLAlchemy, JWT ile kimlik doğrulama |
+| Veritabanı | PostgreSQL |
+
+## Özellikler
+
+### Müşteri uygulaması
+
+- Kayıt, giriş, profil ve kayıtlı adres yönetimi
+- Firma arama, filtreleme, öneriler, fiyat listesi ve yorumlar
+- Dijital halı kartları, fotoğraf, leke ve hasar bildirimi
+- Ön fiyat ile sipariş oluşturma ve tekrar sipariş verme
+- Alım ve teslimat randevuları
+- Kesin fiyat teklifini onaylama veya reddetme
+- Bildirimler, teslimat QR kodu, değerlendirme ve şikâyet
+
+### Firma ve kurye paneli
+
+- Randevu, personel, araç ve kurye görevi yönetimi
+- Tesise kabul, fiziksel kontrol ve kesin teklif hazırlama
+- Yıkama, kurutma, kalite kontrol, paketleme ve teslimat adımları
+- Finans kayıtları ve raporlar
+
+### Yönetici paneli
+
+- Firma başvurularını inceleme
+- Kullanıcı, sipariş ve rapor ekranları
+- Şikâyet, kampanya ve bildirim şablonu yönetimi
+
+## Sipariş akışı
+
+1. Müşteri firmayı, halıları, adresi ve alım saatini seçer; ön fiyatı görür.
+2. Firma randevuyu onaylar ve kurye görevi atar.
+3. Kurye halıları alır, firma fiziksel kontrol yapıp kesin teklif gönderir.
+4. Müşteri teklifi **onaylarsa** ve ödeme doğrulanırsa halılar yıkanır, kontrol edilir ve QR koduyla teslim edilir.
+5. Müşteri teklifi **reddederse** halılar işlem görmeden geri teslim edilir.
+
+> Sunum provasında demo ödeme ve simüle fotoğraf analizi kullanılabilir.
+
+## Ortak demo
+
+Güncel ortak sürüm `develop` dalında. Python, PostgreSQL, Node.js ve Flutter
+ön koşulları ile örnek hesaplar [Demo rehberinde](docs/demo.md) açıklandı.
+Depo kökünden ayrı demo veritabanı, API ve üç arayüzü başlatın.
+
+```bash
+python3 scripts/demo.py start
+python3 scripts/demo.py status
+```
+
+Yerel API ile normal teslim ve teklif reddi sonrası geri teslim akışlarını sınayın.
+
+```bash
+.venv/bin/python scripts/demo_smoke.py --through-delivery
+.venv/bin/python scripts/demo_smoke.py --through-return
+python3 scripts/demo.py stop
+```
 
 ## Backend'i çalıştırma
 
@@ -9,23 +85,15 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env               # DATABASE_URL ve JWT_SECRET_KEY değerlerini doldurun
+test -f .env || cp .env.example .env
+# DATABASE_URL ve JWT_SECRET_KEY değerlerini yerel .env dosyasına yazın
 uvicorn app.main:app --reload
 ```
 
 - Swagger arayüzü: <http://localhost:8000/docs>
 - Sağlık kontrolü: `GET /api/health`
 
-Yerel API ayarları `backend/.env` dosyasından okunur. Şema, `gamze` dalındaki
-`database/01_*.sql`–`database/35_*.sql` dosyalarıyla boş bir PostgreSQL veritabanına
-kurulur. Bu ilk kurulum SQL dosyalarını mevcut/üretim veritabanında yeniden çalıştırmayın.
-
-Güncel lojistik API'si `gamze/60839d3` SQL 01–44 sözleşmesini kullanır.
-`36_seed_carpet_types.sql` halı türleri kataloğunu mevcut kayıtları değiştirmeden
-doldurur; 37 taşıma tablosunu, 38–42 görev/randevu korumalarını, 43 durum
-geçmişini, 44 Türkçe geçmiş görünümünü kurar. Uygulama bu SQL dosyalarını
-açılışta otomatik çalıştırmaz. Mevcut veritabanında yalnızca eksik adımlar,
-yedek ve şema kontrolünden sonra sırasıyla uygulanmalıdır.
+Yerel API ayarları `backend/.env` dosyasından okunur. Ortak demo, `database/` altındaki sıralı SQL 01–75 dosyalarını ve backend’in ek SQL adımlarını kendi PostgreSQL veritabanına uygular. Elle kurulum, SQL sırası ve PostgreSQL test ayarları [Backend rehberinde](backend/README.md) yer alır.
 
 ## Testler
 
@@ -67,9 +135,7 @@ kurye yalnızca kendisine atanmış görevleri görür ve ilerletir.
 - Durum: `PATCH /api/transport-tasks/{task_id}/status`
 - Durum geçmişi: `GET /api/transport-tasks/{task_id}/history` (`offset`, `limit`)
 
-Görev tamamlandığında bağlı randevu da aynı transaction'da tamamlanır.
-Geçmişi SQL 43 tetikleyicisi kaydeder; API yalnızca yetkili firma personeline
-ve atanmış aktif kuryeye okuma erişimi verir. Sipariş/ödeme durumu bu işlemle değişmez.
+Alım görevi tamamlanırken halı adedi kaydedilebilir. Alım görevi, randevu ve sipariş durumu birlikte güncellenir. Normal teslim ve geri teslim, halı başına QR kanıtı ve müşteri onayıyla kapanır. Görev geçmişini SQL tetikleyicisi kaydeder. Geçmişi yetkili firma personeli ve atanmış aktif kurye okuyabilir.
 
 İstek örnekleri, veritabanı ön koşulları ve test komutları:
 [Backend lojistik uyarlaması](docs/backend-logistics.md).
@@ -146,3 +212,12 @@ Veritabanı çalışmalarında aşağıdaki uygulama ve kontrol sorumlulukların
 - SQL şeması ile uygulama/backend arasındaki uyumu, ekip arkadaşlarının incelemeleri ve pgAdmin kurulum sonuçları üzerinden birlikte kontrol ettim; bulunan eksik veya hatalı adımların tamamlanmasına katkı sağladım.
 
 Bu bölüm, bireysel olarak yürüttüğüm veritabanı uygulama ve modül çalışmalarını ekip arkadaşlarının backend geliştirmelerine yaptığım kod incelemesi, gereksinim iletişimi ve entegrasyon katkılarından ayrı gösterir.
+
+## Ekip
+
+| Kişi | GitHub | Sorumluluk |
+| --- | --- | --- |
+| Beyza | [@beysatavli](https://github.com/beysatavli) | Backend ve API, entegrasyon |
+| Gamze | [@gamzematt](https://github.com/gamzematt) | Veritabanı tasarımı ve SQL |
+| Melike | [@melikenur13](https://github.com/melikenur13) | Firma ve yönetici panelleri |
+| Selma | [@selmaozc](https://github.com/selmaozc) | Müşteri mobil uygulaması |
