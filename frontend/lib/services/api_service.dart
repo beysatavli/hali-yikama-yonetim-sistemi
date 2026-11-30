@@ -939,6 +939,27 @@ class ApiService {
     return AiAnalysis.fromJson(data);
   }
 
+  Future<void> applyAnalysisToCarpet(
+    int photoId,
+    int analysisId, {
+    int? carpetTypeId,
+    String? texture,
+  }) async {
+    final response = await _client.put(
+      Uri.parse(
+        '$baseUrl/api/evidence/photos/$photoId/analyses/$analysisId/carpet-profile',
+      ),
+      headers: _authHeaders,
+      body: jsonEncode({'carpet_type_id': ?carpetTypeId, 'texture': ?texture}),
+    );
+    if (response.statusCode != 200) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Halı kartı güncellenemedi.',
+      );
+    }
+  }
+
   Future<List<StatusChange>> getOrderHistory(int orderId) async {
     final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/history?limit=100'),

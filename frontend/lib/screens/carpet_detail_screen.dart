@@ -158,6 +158,8 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
               ),
               const Divider(height: 1, color: AppColors.pageBackground),
               _infoRow('Renk', _carpet.color ?? '-'),
+              const Divider(height: 1, color: AppColors.pageBackground),
+              _infoRow('Doku', _carpet.texture ?? '-'),
             ],
           ),
         ),

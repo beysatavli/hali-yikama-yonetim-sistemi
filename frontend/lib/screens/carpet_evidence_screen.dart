@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/evidence.dart';
+import '../models/ai_analysis.dart';
 import '../models/order.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
@@ -171,7 +172,7 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
     try {
       final analysis = await api.analyzePhoto(photo.id);
       if (!mounted) return;
-      await showDialog<void>(
+      final apply = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Yapay Zekâ Analizi'),
@@ -185,6 +186,16 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(finding.text),
                 ),
+              if (analysis.typeLabel != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text('Tür tahmini: ${analysis.typeLabel}'),
+                ),
+              if (analysis.texture != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('Doku: ${analysis.texture}'),
+                ),
               const SizedBox(height: 12),
               const Text(
                 'Bu bir tahmindir. Kesin bilgi firmanın tesisteki kontrolünden sonra belli olur.',
@@ -194,12 +205,18 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Tamam'),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Kapat'),
             ),
+            if (analysis.hasSuggestion)
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Halı kartına uygula'),
+              ),
           ],
         ),
       );
+      if (apply == true) await _applySuggestion(photo, analysis);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -207,6 +224,29 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _applySuggestion(CarpetPhoto photo, AiAnalysis analysis) async {
+    int? typeId;
+    if (analysis.typeCode != null) {
+      final types = await api.getCarpetTypes();
+      typeId = types
+          .where((type) => type.code == analysis.typeCode)
+          .firstOrNull
+          ?.id;
+    }
+    if (typeId == null && analysis.texture == null) {
+      throw ApiException('Önerilen tür katalogda bulunamadı.');
+    }
+    await api.applyAnalysisToCarpet(
+      photo.id,
+      analysis.id,
+      carpetTypeId: typeId,
+      texture: analysis.texture,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Halı kartı güncellendi.')));
   }
 
   Future<void> _link(CarpetPhoto photo) async {

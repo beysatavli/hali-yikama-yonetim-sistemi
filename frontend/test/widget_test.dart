@@ -726,6 +726,7 @@ void main() {
   test('AI analysis explains its result to the customer', () {
     AiAnalysis analysis(Map<String, dynamic> result, {String? status}) =>
         AiAnalysis.fromJson({
+          'id': 1,
           'status': status ?? 'succeeded',
           'raw_result': result,
           'error_message': status == null ? null : 'Hizmet yanıt vermedi.',
@@ -860,5 +861,39 @@ void main() {
       'archived_carpet_ids': [9],
     });
     expect(withArchived.hasSkipped, true);
+  });
+
+  test('AI suggestion can fill the carpet card', () {
+    final analysis = AiAnalysis.fromJson({
+      'id': 4,
+      'status': 'succeeded',
+      'error_message': null,
+      'raw_result': {
+        'image_usable': true,
+        'findings': [
+          {
+            'kind': 'stain',
+            'label': 'Kahve lekesi',
+            'confidence': 0.82,
+            'severity': 'heavy',
+          },
+        ],
+        'carpet_type': {'label': 'Yün', 'code': 'wool', 'confidence': 0.74},
+        'texture': {'label': 'Kısa havlı'},
+      },
+    });
+    expect(analysis.id, 4);
+    expect(analysis.typeCode, 'wool');
+    expect(analysis.texture, 'Kısa havlı');
+    expect(analysis.hasSuggestion, true);
+    expect(analysis.findings.first.text, 'Leke: Kahve lekesi (yoğun)  •  %82');
+
+    final blurry = AiAnalysis.fromJson({
+      'id': 5,
+      'status': 'succeeded',
+      'error_message': null,
+      'raw_result': {'image_usable': false, 'findings': []},
+    });
+    expect(blurry.hasSuggestion, false);
   });
 }
