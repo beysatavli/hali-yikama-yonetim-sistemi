@@ -4,6 +4,8 @@ import '../models/carpet.dart';
 import '../services/api_service.dart';
 import 'carpet_detail_screen.dart';
 import 'carpet_form_screen.dart';
+import '../widgets/notification_bell.dart';
+import '../widgets/soft.dart';
 
 class CarpetListScreen extends StatefulWidget {
   const CarpetListScreen({super.key});
@@ -44,29 +46,31 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
+    return FormPage(
+      topBar: false,
+      title: 'Halılarım',
+      action: const NotificationBell(),
+      bottomButton: FilledButton.icon(
         onPressed: _openForm,
         icon: const Icon(Icons.add),
         label: const Text('Halı Ekle'),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: FilterChip(
-              label: const Text('Arşivdekileri göster'),
-              selected: _showArchived,
-              onSelected: (selected) {
-                _showArchived = selected;
-                _refresh();
-              },
-            ),
+      children: [
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilterChip(
+            label: const Text('Arşivdekileri göster'),
+            selected: _showArchived,
+            onSelected: (selected) {
+              _showArchived = selected;
+              _refresh();
+            },
           ),
-          Expanded(child: _buildList()),
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        _buildList(),
+      ],
     );
   }
 
@@ -75,10 +79,10 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
       future: _carpetsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const PageMessage(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(
+          return PageMessage(
             child: TextButton(
               onPressed: _refresh,
               child: const Text('Halılar yüklenemedi. Tekrar dene.'),
@@ -88,36 +92,28 @@ class _CarpetListScreenState extends State<CarpetListScreen> {
 
         final carpets = snapshot.data!;
         if (carpets.isEmpty) {
-          return const Center(
-            child: Text('Henüz halı eklemediniz.', textAlign: TextAlign.center),
-          );
+          return const PageMessage(child: Text('Henüz halı eklemediniz.'));
         }
 
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-          itemCount: carpets.length,
-          itemBuilder: (context, index) {
-            final carpet = carpets[index];
-            final size = carpet.sqm == null
-                ? 'Ölçü girilmedi'
-                : '${carpet.widthM} x ${carpet.lengthM} m • ${carpet.sqm!.toStringAsFixed(2)} m²';
-            return Card(
-              color: carpet.isActive ? null : Colors.grey.shade200,
-              child: ListTile(
-                leading: CircleAvatar(
-                  child: Icon(
-                    carpet.isActive ? Icons.texture : Icons.archive_outlined,
-                  ),
-                ),
-                title: Text(carpet.name),
-                subtitle: Text(carpet.isActive ? size : 'Arşivde  •  $size'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openDetail(carpet),
-              ),
-            );
-          },
+        return Column(
+          children: [for (final carpet in carpets) _buildCarpet(carpet)],
         );
       },
+    );
+  }
+
+  Widget _buildCarpet(Carpet carpet) {
+    final size = carpet.sqm == null
+        ? 'Ölçü girilmedi'
+        : '${carpet.widthM} x ${carpet.lengthM} m • ${carpet.sqm!.toStringAsFixed(2)} m²';
+    return Card(
+      color: carpet.isActive ? null : Colors.grey.shade200,
+      child: ListTile(
+        title: Text(carpet.name, style: headingStyle),
+        subtitle: Text(carpet.isActive ? size : 'Arşivde  •  $size'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _openDetail(carpet),
+      ),
     );
   }
 }

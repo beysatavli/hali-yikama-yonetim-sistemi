@@ -42,8 +42,8 @@ class _NotificationBellState extends State<NotificationBell> {
       onPressed: _open,
       tooltip: 'Bildirimler',
       style: IconButton.styleFrom(
-        backgroundColor: AppColors.cardBackground,
-        foregroundColor: AppColors.brand,
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.deep,
       ),
       icon: Badge(
         isLabelVisible: _unread > 0,

@@ -9,6 +9,7 @@ import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/photo_tile.dart';
 import 'damage_form_screen.dart';
+import '../widgets/soft.dart';
 
 class CarpetEvidenceScreen extends StatefulWidget {
   final OrderItem item;
@@ -240,90 +241,76 @@ class _CarpetEvidenceScreenState extends State<CarpetEvidenceScreen> {
   Widget build(BuildContext context) {
     final evidence = _evidence;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.item.name), bottom: const SheetEdge()),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(_error!, style: const TextStyle(color: Colors.red)),
+    return FormPage(
+      overline: 'Fotoğraf ve hasar',
+      title: widget.item.name,
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(_error!, style: const TextStyle(color: Colors.red)),
+          ),
+        if (_busy) const LinearProgressIndicator(),
+        if (evidence == null && _error == null)
+          const Center(child: CircularProgressIndicator()),
+        if (evidence != null) ...[
+          _sectionTitle('Fotoğraflar'),
+          PhotoGrid(
+            photos: evidence.photos,
+            analyzeAction: (photo) =>
+                widget.aiAllowed ? () => _analyze(photo) : null,
+            linkAction: (photo) => widget.canReport && photo.phase == 'customer'
+                ? () => _link(photo)
+                : null,
+          ),
+          if (widget.canReport && widget.photoAllowed)
+            _addButton('Fotoğraf ekle', Icons.add_a_photo_outlined, _addPhoto),
+          if (widget.canReport && !widget.photoAllowed)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Fotoğraf eklemek için sipariş ekranında fotoğraf saklama iznini açın.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
             ),
-          if (_busy) const LinearProgressIndicator(),
-          if (evidence == null && _error == null)
-            const Center(child: CircularProgressIndicator()),
-          if (evidence != null) ...[
-            _sectionTitle('Fotoğraflar'),
-            PhotoGrid(
-              photos: evidence.photos,
-              analyzeAction: (photo) =>
-                  widget.aiAllowed ? () => _analyze(photo) : null,
-              linkAction: (photo) =>
-                  widget.canReport && photo.phase == 'customer'
-                  ? () => _link(photo)
-                  : null,
+          const SizedBox(height: 24),
+          _sectionTitle('Lekeler ve Hasarlar'),
+          if (evidence.observations.isEmpty)
+            const Text('Leke veya hasar bildirilmedi.'),
+          for (final observation in evidence.observations)
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  observation.isStain
+                      ? Icons.water_drop_outlined
+                      : Icons.report_problem_outlined,
+                  color: AppColors.deep,
+                ),
+                title: Text(observation.label),
+                subtitle: Text(
+                  '${observation.sourceText}  •  ${evidence.photoCount(observation)} fotoğraf',
+                ),
+              ),
             ),
-            if (widget.canReport && widget.photoAllowed)
-              _addButton(
-                'Fotoğraf ekle',
-                Icons.add_a_photo_outlined,
-                _addPhoto,
+          if (widget.canReport)
+            _addButton('Hasar bildir', Icons.add, _addDamage),
+          if (!widget.canReport)
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text(
+                'Bu siparişe artık yeni kayıt eklenemez.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
               ),
-            if (widget.canReport && !widget.photoAllowed)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'Fotoğraf eklemek için sipariş ekranında fotoğraf saklama iznini açın.',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ),
-            const SizedBox(height: 24),
-            _sectionTitle('Lekeler ve Hasarlar'),
-            if (evidence.observations.isEmpty)
-              const Text('Leke veya hasar bildirilmedi.'),
-            for (final observation in evidence.observations)
-              Card(
-                child: ListTile(
-                  leading: Icon(
-                    observation.isStain
-                        ? Icons.water_drop_outlined
-                        : Icons.report_problem_outlined,
-                    color: AppColors.icon,
-                  ),
-                  title: Text(observation.label),
-                  subtitle: Text(
-                    '${observation.sourceText}  •  ${evidence.photoCount(observation)} fotoğraf',
-                  ),
-                ),
-              ),
-            if (widget.canReport)
-              _addButton('Hasar bildir', Icons.add, _addDamage),
-            if (!widget.canReport)
-              const Padding(
-                padding: EdgeInsets.only(top: 16),
-                child: Text(
-                  'Bu siparişe artık yeni kayıt eklenemez.',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ),
-          ],
+            ),
         ],
-      ),
+      ],
     );
   }
 
   Widget _sectionTitle(String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: AppColors.title,
-        ),
-      ),
+      child: SectionHeading(text),
     );
   }
 

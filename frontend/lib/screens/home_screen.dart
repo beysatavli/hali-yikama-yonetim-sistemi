@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/user.dart';
-import '../theme.dart';
+import '../widgets/soft.dart';
 import '../widgets/notification_bell.dart';
 import 'carpet_list_screen.dart';
 import 'vendor_list_screen.dart';
@@ -45,17 +45,12 @@ class _HomeScreenState extends State<HomeScreen> {
     ]; //holds the appbar title for each tab
 
     return Scaffold(
-      appBar: _selectedTab == 0
+      // only Profil needs a bar here, the other tabs draw their own
+      appBar: _selectedTab != 3
           ? null
-          : AppBar(
-              title: Text(titles[_selectedTab]),
-              bottom: const SheetEdge(),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: NotificationBell(key: ValueKey(_selectedTab)),
-                ),
-              ],
+          : CurvedTitleBar(
+              title: titles[_selectedTab],
+              action: NotificationBell(key: ValueKey(_selectedTab)),
             ),
       body: pages[_selectedTab], //picks which tab to show
       bottomNavigationBar: NavigationBar(

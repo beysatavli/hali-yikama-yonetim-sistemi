@@ -6,6 +6,7 @@ import '../models/feedback.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/notification_bell.dart';
+import '../widgets/soft.dart';
 import 'vendor_detail_screen.dart';
 import 'vendor_search_screen.dart';
 
@@ -34,7 +35,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
     super.initState();
     _vendorsFuture = _api.getVendors(); // getVendors is called here instead of build, so that it doesn't send a new request everytime the screen redraws
     _scrollController.addListener(() {
-      final collapsed = _scrollController.offset > 300 - kToolbarHeight - 40;
+      final collapsed = _scrollController.offset > 90;
       if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
     });
   }
@@ -85,22 +86,26 @@ class _VendorListScreenState extends State<VendorListScreen> {
             SliverAppBar(
               pinned: true, // the bar stays at the top when collapsed
               expandedHeight: 200, // height of the photo area when fully open
+              toolbarHeight: 72,
+              centerTitle: false,
+              titleSpacing: 20,
               backgroundColor: AppColors.appBar,
               foregroundColor: AppColors.appBarText,
               actions: const [
                 Padding(
-                  padding: EdgeInsets.only(right: 8),
+                  padding: EdgeInsets.only(right: 20),
                   child: NotificationBell(),
                 ),
               ],
               title: AnimatedOpacity(
                 opacity: _collapsed ? 1 : 0,
                 duration: const Duration(milliseconds: 50),
-                child: const Text(
+                child: Text(
                   'Firmalar',
-                  style: TextStyle(
+                  style: serifStyle.copyWith(
+                    fontSize: 32,
+                    fontWeight: FontWeight.normal,
                     color: AppColors.appBarText,
-                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
@@ -110,18 +115,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   fit: BoxFit.cover,
                 ),
               ),
-              bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(25),
-                child: Container(
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).scaffoldBackgroundColor,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(32),
-                    ),
-                  ),
-                ),
-              ),
+              bottom: const SheetEdge(),
             ),
             SliverToBoxAdapter(
               child: Column(

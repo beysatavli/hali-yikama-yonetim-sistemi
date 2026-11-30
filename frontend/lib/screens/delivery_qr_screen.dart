@@ -7,7 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../models/delivery_qr.dart';
 import '../models/order.dart';
 import '../services/api_service.dart';
-import '../theme.dart';
+import '../widgets/soft.dart';
 
 class DeliveryQrScreen extends StatefulWidget {
   final OrderItem item;
@@ -68,14 +68,18 @@ class _DeliveryQrScreenState extends State<DeliveryQrScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.item.name), bottom: const SheetEdge()),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: _buildContent(),
+    return FormPage(
+      overline: 'Teslimat kodu',
+      title: widget.item.name,
+      children: [
+        const SizedBox(height: 24),
+        SoftBox(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: _buildContent()),
+          ),
         ),
-      ),
+      ],
     );
   }
 

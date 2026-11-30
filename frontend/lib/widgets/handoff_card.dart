@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/order.dart';
 import '../theme.dart';
+import 'soft.dart';
 
 class HandoffCard extends StatelessWidget {
   final Order order;
@@ -29,7 +30,7 @@ class HandoffCard extends StatelessWidget {
           children: [
             Text(
               courierDone ? 'Teslimi onaylayın' : 'Kurye yolda',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              style: headingStyle,
             ),
             const SizedBox(height: 8),
             if (courierDone) ...[

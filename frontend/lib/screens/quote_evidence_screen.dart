@@ -5,6 +5,7 @@ import '../models/order.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import '../widgets/photo_tile.dart';
+import '../widgets/soft.dart';
 
 class QuoteEvidenceScreen extends StatefulWidget {
   final int quoteId;
@@ -38,59 +39,49 @@ class _QuoteEvidenceScreenState extends State<QuoteEvidenceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Teklif Kanıtları'),
-        bottom: const SheetEdge(),
-      ),
-      body: FutureBuilder<Map<int, CarpetEvidence>>(
-        future: _evidenceFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return const Center(child: Text('Kanıtlar yüklenemedi.'));
-          }
+    return FormPage(
+      title: 'Teklif kanıtları',
+      subtitle:
+          'Firmanın tesiste kontrol sırasında kaydettiği fotoğraf, leke ve hasarlar. '
+          'Kesin fiyat bunlara göre hazırlandı.',
+      children: [
+        FutureBuilder<Map<int, CarpetEvidence>>(
+          future: _evidenceFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const PageMessage(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return const PageMessage(child: Text('Kanıtlar yüklenemedi.'));
+            }
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text(
-                'Firmanın tesiste kontrol sırasında kaydettiği fotoğraf, leke ve hasarlar. '
-                'Kesin fiyat bunlara göre hazırlandı.',
-                style: TextStyle(color: Colors.black54),
-              ),
-              for (final entry in snapshot.data!.entries) ...[
-                const SizedBox(height: 24),
-                Text(
-                  _carpetName(entry.key),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.title,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                PhotoGrid(photos: entry.value.photos),
-                const SizedBox(height: 8),
-                for (final observation in entry.value.observations)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      observation.isStain
-                          ? Icons.water_drop_outlined
-                          : Icons.report_problem_outlined,
-                      color: AppColors.icon,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final entry in snapshot.data!.entries) ...[
+                  SectionHeading(_carpetName(entry.key)),
+                  const SizedBox(height: 8),
+                  PhotoGrid(photos: entry.value.photos),
+                  const SizedBox(height: 8),
+                  for (final observation in entry.value.observations)
+                    Card(
+                      child: ListTile(
+                        leading: Icon(
+                          observation.isStain
+                              ? Icons.water_drop_outlined
+                              : Icons.report_problem_outlined,
+                          color: AppColors.deep,
+                        ),
+                        title: Text(observation.label),
+                        subtitle: Text(observation.sourceText),
+                      ),
                     ),
-                    title: Text(observation.label),
-                    subtitle: Text(observation.sourceText),
-                  ),
+                ],
               ],
-            ],
-          );
-        },
-      ),
+            );
+          },
+        ),
+      ],
     );
   }
 }

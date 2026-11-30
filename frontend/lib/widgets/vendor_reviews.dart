@@ -4,6 +4,7 @@ import '../models/feedback.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import 'star_row.dart';
+import 'soft.dart';
 
 class VendorReviews extends StatefulWidget {
   final int vendorId;
@@ -35,14 +36,7 @@ class _VendorReviewsState extends State<VendorReviews> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Değerlendirmeler',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.title,
-                  ),
-                ),
+                const Text('Değerlendirmeler', style: headingStyle),
                 const SizedBox(height: 8),
                 if (snapshot.hasError)
                   const Text('Değerlendirmeler yüklenemedi.')
@@ -77,7 +71,7 @@ class _VendorReviewsState extends State<VendorReviews> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: AppColors.tag.withValues(alpha: 0.08),
+                          color: AppColors.pageBackground,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Column(

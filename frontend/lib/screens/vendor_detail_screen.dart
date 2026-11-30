@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/campaign_list.dart';
 import '../widgets/vendor_reviews.dart';
 import 'order_form_screen.dart';
+import '../widgets/soft.dart';
 
 class VendorDetailScreen extends StatefulWidget {
   final Vendor vendor;
@@ -63,10 +64,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     final vendor = widget.vendor; //widget.vendor because its outside build
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Firma Detayı'),
-        bottom: const SheetEdge(),
-      ), //company's name moved into the big header card
+      appBar: const PlainAppBar(),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -77,55 +75,55 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
           ),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _buildHeader(vendor),
-          const SizedBox(height: 8),
-          _buildIntro(vendor),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _infoTile(
-                  Icons.shopping_bag_outlined,
-                  '${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
-                  'Min. sipariş',
+      body: FlatFields(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          children: [
+            _buildHeader(vendor),
+            const SizedBox(height: 8),
+            _buildIntro(vendor),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _infoTile(
+                    '${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
+                    'Min. sipariş',
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _infoTile(
-                  Icons.schedule,
-                  vendor.estimatedServiceDays == null
-                      ? '-'
-                      : '${vendor.estimatedServiceDays} gün',
-                  'Tahmini teslim',
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _infoTile(
+                    vendor.estimatedServiceDays == null
+                        ? '-'
+                        : '${vendor.estimatedServiceDays} gün',
+                    'Tahmini teslim',
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          _buildDetails(vendor),
-          const SizedBox(height: 8),
-          _buildPriceList(),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildSectionTitle('Kampanyalar'),
-                  const SizedBox(height: 4),
-                  CampaignList(vendorId: vendor.id),
-                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            _buildDetails(vendor),
+            const SizedBox(height: 8),
+            _buildPriceList(),
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSectionTitle('Kampanyalar'),
+                    const SizedBox(height: 4),
+                    CampaignList(vendorId: vendor.id),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          VendorReviews(vendorId: vendor.id),
-        ],
+            const SizedBox(height: 8),
+            VendorReviews(vendorId: vendor.id),
+          ],
+        ),
       ),
     );
   }
@@ -155,11 +153,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
               bottom: 16,
               child: Text(
                 vendor.companyName,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+                style: serifStyle.copyWith(fontSize: 28, color: Colors.white),
               ),
             ),
           ],
@@ -168,18 +162,13 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     );
   }
 
-  Widget _infoTile(IconData icon, String value, String label) {
+  Widget _infoTile(String value, String label) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Icon(icon, color: AppColors.icon),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
+            Text(value, style: serifStyle.copyWith(fontSize: 22)),
             Text(label, style: const TextStyle(color: Colors.black54)),
           ],
         ),
@@ -188,26 +177,16 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
   }
 
   Widget _buildPriceRow(String name, double price) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        backgroundColor: AppColors.iconCircle.withValues(alpha: 0.12),
-        child: const Icon(Icons.texture, color: AppColors.icon),
-      ),
-      title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.highlight,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          '${price.toStringAsFixed(0)} TL / m²',
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(child: Text(name)),
+          Text(
+            '${price.toStringAsFixed(0)} TL / m²',
+            style: serifStyle.copyWith(fontSize: 17),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -216,7 +195,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: AppColors.icon),
+        Icon(icon, size: 20, color: AppColors.deep),
         const SizedBox(width: 10),
         Expanded(child: Text(text)),
       ],
@@ -224,14 +203,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
   }
 
   Widget _buildSectionTitle(String text) {
-    return Text(
-      text,
-      style: const TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.bold,
-        color: AppColors.title,
-      ),
-    );
+    return Text(text, style: headingStyle);
   }
 
   Widget _buildIntro(Vendor vendor) {
@@ -330,7 +302,7 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                             const Icon(
                               Icons.check_circle_outline,
                               size: 18,
-                              color: AppColors.icon,
+                              color: AppColors.deep,
                             ),
                             const SizedBox(width: 8),
                             Expanded(child: Text(service.name)),

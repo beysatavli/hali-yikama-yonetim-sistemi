@@ -2,14 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 class AppColors {
   // ---------- BASE COLORS ----------
-  static const brand = Color.fromARGB(255, 115, 178, 224);
+  static const brand = Color.fromARGB(255, 97, 167, 189);
   //static const brand = Color.fromARGB(255, 145, 163, 149);
-  static const pageBackground = Color.fromARGB(255, 230, 235, 235);
+  static const pageBackground = Color.fromARGB(255, 232, 239, 247);
   //static const pageBackground = Color.fromARGB(255, 234, 226, 222);
   static const surface = Color(0x99FFFFFF); // see-through white
   static const shadow = Color(0x33000000);
   static const error = Colors.red;
-  static const deep = Color(0xFF1F4E70); // darker blue for main buttons
+  static const deep = Color.fromARGB(
+    255,
+    31,
+    99,
+    173,
+  ); // darker blue for main buttons
 
   // ---------- APP BAR ----------
   static const appBar = brand;
@@ -142,7 +147,7 @@ ThemeData buildTheme() {
       elevation: 8,
       shadowColor: AppColors.shadow,
       margin: const EdgeInsets.symmetric(vertical: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
     ),
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,

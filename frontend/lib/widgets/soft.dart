@@ -2,15 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
-const serifStyle = TextStyle(
-  fontFamily: 'Georgia',
-  fontFamilyFallback: ['serif'], // Android has no Georgia
-  color: AppColors.screenTitle,
-);
+const serifStyle = TextStyle(color: AppColors.screenTitle);
+
+// heading style for card and section titles
+const headingStyle = TextStyle(fontSize: 19, color: AppColors.screenTitle);
 
 // top bar without color, with a round white back button
 class PlainAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const PlainAppBar({super.key});
+  final Widget? action; // optional button on the right
+
+  const PlainAppBar({super.key, this.action});
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -21,6 +22,10 @@ class PlainAppBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: AppColors.pageBackground,
       automaticallyImplyLeading: false,
       leadingWidth: 68,
+      actions: [
+        if (action != null)
+          Padding(padding: const EdgeInsets.only(right: 16), child: action),
+      ],
       leading: Navigator.of(context).canPop()
           ? Padding(
               padding: const EdgeInsets.only(left: 20),
@@ -41,7 +46,7 @@ class PlainAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-// big serif title with a short stripe under it
+// big title with a short stripe under it
 class ScreenTitle extends StatelessWidget {
   final String text;
 
@@ -67,7 +72,7 @@ class ScreenTitle extends StatelessWidget {
   }
 }
 
-// every field inside this widget is white, soft cornered and shadowless
+// everything inside (fields, cards, chips, buttons) is flat and white
 class FlatFields extends StatelessWidget {
   final Widget child;
 
@@ -88,6 +93,27 @@ class FlatFields extends StatelessWidget {
 
     return Theme(
       data: theme.copyWith(
+        cardTheme: theme.cardTheme.copyWith(
+          color: Colors.white,
+          elevation: 0,
+          margin: const EdgeInsets.symmetric(vertical: 6),
+        ),
+        chipTheme: theme.chipTheme.copyWith(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          pressElevation: 0,
+          side: BorderSide.none,
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: theme.outlinedButtonTheme.style?.copyWith(
+            backgroundColor: const WidgetStatePropertyAll(Colors.white),
+            foregroundColor: const WidgetStatePropertyAll(AppColors.deep),
+            elevation: const WidgetStatePropertyAll(0),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: AppColors.deep),
+        ),
         inputDecorationTheme: theme.inputDecorationTheme.copyWith(
           fillColor: AppColors.sectionField,
           contentPadding: const EdgeInsets.symmetric(
@@ -131,7 +157,7 @@ class LabeledField extends StatelessWidget {
   }
 }
 
-// serif heading above a group of fields
+// heading above a group of fields
 class SectionHeading extends StatelessWidget {
   final String text;
 
@@ -156,7 +182,7 @@ class SoftBox extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(15),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -166,45 +192,109 @@ class SoftBox extends StatelessWidget {
   }
 }
 
-// the whole page of a form: back button, title, then the fields
+// colored bar with the title and the curved edge, for the bottom bar tabs
+class CurvedTitleBar extends StatelessWidget implements PreferredSizeWidget {
+  final String title;
+  final Widget? action;
+
+  const CurvedTitleBar({super.key, required this.title, this.action});
+
+  @override
+  Size get preferredSize => const Size.fromHeight(72 + 24); // bar + curve
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBar(
+      toolbarHeight: 72,
+      automaticallyImplyLeading: false,
+      centerTitle: false,
+      titleSpacing: 20,
+      title: Text(
+        title,
+        style: serifStyle.copyWith(
+          fontSize: 32,
+          fontWeight: FontWeight.normal, // the app bar theme would make it bold
+          color: AppColors.appBarText,
+        ),
+      ),
+      actions: [
+        if (action != null)
+          Padding(padding: const EdgeInsets.only(right: 20), child: action),
+      ],
+      bottom: const SheetEdge(),
+    );
+  }
+}
+
+// a whole page: back button, title, then the content
+// (used by form, detail and list screens)
 class FormPage extends StatelessWidget {
   final String title;
   final String? subtitle;
+  final String? overline; // small text above the title
+  final Future<void> Function()? onRefresh; // pull down to reload
+  final bool topBar; // false on the bottom bar tabs, which have no back button
+  final Widget? action; // button in the top right corner
+  final Widget? bottomButton; // stays at the bottom while scrolling
   final List<Widget> children;
 
   const FormPage({
     super.key,
     required this.title,
     this.subtitle,
+    this.overline,
+    this.onRefresh,
+    this.topBar = true,
+    this.action,
+    this.bottomButton,
     required this.children,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const PlainAppBar(),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: FlatFields(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ScreenTitle(title),
-              if (subtitle != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    subtitle!,
-                    style: const TextStyle(color: Colors.black54),
-                  ),
+    final page = SingleChildScrollView(
+      physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: FlatFields(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (overline != null)
+              Text(overline!, style: const TextStyle(color: Colors.black54)),
+            if (topBar) ScreenTitle(title),
+            if (subtitle != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  subtitle!,
+                  style: const TextStyle(color: Colors.black54),
                 ),
-              const SizedBox(height: 8),
-              ...children,
-            ],
-          ),
+              ),
+            const SizedBox(height: 8),
+            ...children,
+          ],
         ),
       ),
+    );
+
+    final body = onRefresh == null
+        ? page
+        : RefreshIndicator(onRefresh: onRefresh!, child: page);
+
+    return Scaffold(
+      appBar: topBar
+          ? PlainAppBar(action: action)
+          : CurvedTitleBar(title: title, action: action),
+      body: body,
+      bottomNavigationBar: bottomButton == null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: bottomButton,
+              ),
+            ),
     );
   }
 }
@@ -261,6 +351,48 @@ class SmallNote extends StatelessWidget {
         textAlign: TextAlign.center,
         style: const TextStyle(fontSize: 12, color: Colors.black54),
       ),
+    );
+  }
+}
+
+// round white icon button, for the top right corner
+class SoftIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  const SoftIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.deep,
+      ),
+      icon: Icon(icon),
+    );
+  }
+}
+
+// loading, error and empty messages in the middle of a page
+class PageMessage extends StatelessWidget {
+  final Widget child;
+
+  const PageMessage({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      child: Center(child: child),
     );
   }
 }

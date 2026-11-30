@@ -4,9 +4,10 @@ import '../models/carpet.dart';
 import '../models/passport.dart';
 import '../models/quote.dart' show formatNumber, formatPrice;
 import '../services/api_service.dart';
-import '../theme.dart';
 import 'carpet_form_screen.dart';
 import 'order_detail_screen.dart';
+import '../theme.dart';
+import '../widgets/soft.dart';
 
 class CarpetDetailScreen extends StatefulWidget {
   final Carpet carpet;
@@ -117,90 +118,53 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
     final length = _carpet.lengthM;
     final sqm = _carpet.sqm;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Halı Detayı'),
-        actions: [
-          IconButton(
-            onPressed: _toggleArchive,
-            tooltip: _carpet.isActive ? 'Arşivle' : 'Arşivden çıkar',
-            icon: Icon(
-              _carpet.isActive
-                  ? Icons.archive_outlined
-                  : Icons.unarchive_outlined,
-            ),
-          ),
-        ],
-        bottom: const SheetEdge(),
-      ), //widget app bar
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.headerPanel,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Colors.white,
-                  child: Icon(Icons.texture, color: AppColors.icon),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    _carpet.name,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _infoRow(
-            Icons.category_outlined,
-            'Halı türü',
-            typeId == null ? '-' : (_typeNames[typeId] ?? '...'),
-          ),
-          _infoRow(
-            Icons.straighten,
-            'Ölçüler (en x boy)',
-            width == null || length == null
-                ? 'Girilmedi'
-                : '${formatNumber(width)} x ${formatNumber(length)} m',
-          ),
-          _infoRow(
-            Icons.crop_square,
-            'Alan',
-            sqm == null ? 'Tesiste ölçülecek' : '${sqm.toStringAsFixed(2)} m²',
-          ),
-          _infoRow(Icons.palette_outlined, 'Renk', _carpet.color ?? '-'),
-          const SizedBox(height: 24),
-          const Text(
-            'Yıkama Geçmişi',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          ..._buildHistory(),
-        ],
+    return FormPage(
+      overline: _carpet.isActive ? 'Halı' : 'Arşivdeki halı',
+      title: _carpet.name,
+      action: SoftIconButton(
+        icon: _carpet.isActive
+            ? Icons.archive_outlined
+            : Icons.unarchive_outlined,
+        tooltip: _carpet.isActive ? 'Arşivle' : 'Arşivden çıkar',
+        onPressed: _toggleArchive,
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton.icon(
-            onPressed: _edit,
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Düzenle'),
+      bottomButton: FilledButton.icon(
+        onPressed: _edit,
+        icon: const Icon(Icons.edit_outlined),
+        label: const Text('Düzenle'),
+      ),
+      children: [
+        const SizedBox(height: 16),
+        SoftBox(
+          child: Column(
+            children: [
+              _infoRow(
+                'Halı türü',
+                typeId == null ? '-' : (_typeNames[typeId] ?? '...'),
+              ),
+              const Divider(height: 1, color: AppColors.pageBackground),
+              _infoRow(
+                'Ölçüler (en x boy)',
+                width == null || length == null
+                    ? 'Girilmedi'
+                    : '${formatNumber(width)} x ${formatNumber(length)} m',
+              ),
+              const Divider(height: 1, color: AppColors.pageBackground),
+              _infoRow(
+                'Alan',
+                sqm == null
+                    ? 'Tesiste ölçülecek'
+                    : '${sqm.toStringAsFixed(2)} m²',
+              ),
+              const Divider(height: 1, color: AppColors.pageBackground),
+              _infoRow('Renk', _carpet.color ?? '-'),
+            ],
           ),
         ),
-      ),
+        const SectionHeading('Yıkama geçmişi'),
+        const SizedBox(height: 8),
+        ..._buildHistory(),
+      ],
     );
   }
 
@@ -217,10 +181,6 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
       for (final entry in history)
         Card(
           child: ListTile(
-            leading: const Icon(
-              Icons.local_laundry_service_outlined,
-              color: AppColors.icon,
-            ),
             title: Text(entry.companyName),
             subtitle: Text(
               [
@@ -243,12 +203,16 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
     ];
   }
 
-  Widget _infoRow(IconData icon, String label, String value) {
-    return Card(
-      child: ListTile(
-        leading: Icon(icon, color: AppColors.icon),
-        title: Text(value),
-        subtitle: Text(label),
+  // one line of the info box: gray label on the left, value on the right
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          Text(label, style: const TextStyle(color: Colors.black54)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(value, textAlign: TextAlign.end)),
+        ],
       ),
     );
   }

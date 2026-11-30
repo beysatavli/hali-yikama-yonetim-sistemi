@@ -23,6 +23,7 @@ import 'quote_evidence_screen.dart';
 import 'review_form_screen.dart';
 import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
+import '../widgets/soft.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final Order order;
@@ -47,6 +48,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   int? _selectedSlotId;
   bool _loading = true;
   bool _busy = false;
+  bool _showAllHistory = false;
   String? _error;
 
   @override
@@ -200,10 +202,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Yeni saat seçin',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
+              const Text('Yeni saat seçin', style: headingStyle),
               const SizedBox(height: 12),
               SlotPicker(
                 slots: slots,
@@ -456,203 +455,146 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Sipariş #${_order.id}'),
-        bottom: const SheetEdge(),
-      ), //widget app bar
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            _buildHeader(),
-            if (_quote != null) ...[
-              const SizedBox(height: 16),
-              QuoteCard(
-                quote: _quote!,
-                canDecide: _order.status == 'awaiting_price_approval',
-                busy: _busy,
-                onAccept: () => _acceptQuote(_quote!),
-                onReject: () => _rejectQuote(_quote!),
-                onCampaign: () => _useCampaign(_quote!),
-                onShowEvidence: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => QuoteEvidenceScreen(
-                      quoteId: _quote!.id,
-                      items: _order.items,
-                    ),
-                  ),
+    return FormPage(
+      overline: 'Sipariş #${_order.id}',
+      title: _order.statusText,
+      subtitle: '${_order.itemCount} halı  •  ${_order.dateText}',
+      onRefresh: _load,
+      children: [
+        if (_history.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _buildHistory(),
+        ],
+        if (_quote != null) ...[
+          const SizedBox(height: 16),
+          QuoteCard(
+            quote: _quote!,
+            canDecide: _order.status == 'awaiting_price_approval',
+            busy: _busy,
+            onAccept: () => _acceptQuote(_quote!),
+            onReject: () => _rejectQuote(_quote!),
+            onCampaign: () => _useCampaign(_quote!),
+            onShowEvidence: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => QuoteEvidenceScreen(
+                  quoteId: _quote!.id,
+                  items: _order.items,
                 ),
               ),
-            ] else if (_estimateQuote != null) ...[
-              const SizedBox(height: 16),
-              QuoteCard(
-                quote: _estimateQuote!,
-                title: 'Ön Fiyat',
-                canDecide: false,
-                busy: _busy,
-                onAccept: () {},
-                onReject: () {},
-              ),
-            ],
-            if (_payment != null) ...[
-              const SizedBox(height: 16),
-              _buildPayment(_payment!),
-            ],
-            if (!_loading && _order.handoffType != null) ...[
-              const SizedBox(height: 16),
-              HandoffCard(
-                order: _order,
-                courierDone: _courierDone,
-                busy: _busy,
-                onShowQr: _openDeliveryQr,
-                onConfirm: _confirmReceipt,
-              ),
-            ],
-            const SizedBox(height: 24),
-            Text(
-              _bookingType == null
-                  ? 'Randevu'
-                  : '${appointmentTypeNames[_bookingType]} Randevusu',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.title,
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else
-              _buildAppointmentSection(),
-
-            if (!_loading && _pastAppointments.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              const Text(
-                'Önceki Randevular',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              const SizedBox(height: 8),
-              for (final old in _pastAppointments)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.history),
-                  title: Text(_slotText(old.timeSlotId)),
-                  subtitle: Text(
-                    '${old.typeText}  •  ${old.statusText}  •  ${old.sourceText}',
-                  ),
-                ),
-            ],
-            if (!_loading) ...[
-              const SizedBox(height: 24),
-              _buildCarpetsSection(),
-            ],
-            if (_policies != null && !_order.isFinished) ...[
-              const SizedBox(height: 24),
-              PolicyCard(
-                policies: _policies!,
-                busy: _busy,
-                onAcceptTerms: () => _doAction(
-                  () => api.acceptTerms(_order.id, _policies!.termsVersion),
-                  'Hizmet koşulları kabul edildi.',
-                ),
-                onPhotoChanged: (allowed) => _doAction(
-                  () => api.setPhotoConsent(
-                    _order.id,
-                    _policies!.photoVersion,
-                    allowed,
-                  ),
-                  allowed
-                      ? 'Fotoğraf izni verildi.'
-                      : 'Fotoğraf izni kapatıldı.',
-                ),
-                onAiChanged: (allowed) => _doAction(
-                  () => api.setAiConsent(
-                    _order.id,
-                    _policies!.aiVersion,
-                    allowed,
-                  ),
-                  allowed
-                      ? 'Yapay zekâ analizi izni verildi.'
-                      : 'Yapay zekâ analizi izni kapatıldı.',
-                ),
-              ),
-            ],
-            if (!_loading && _order.status == 'delivered') ...[
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: _busy ? null : _reorder,
-                icon: const Icon(Icons.replay),
-                label: const Text('Tekrar sipariş ver'),
-              ),
-            ],
-            if (!_loading && _order.status == 'delivered' && !_reviewed) ...[
-              const SizedBox(height: 24),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _openReviewForm,
-                icon: const Icon(Icons.star_outline),
-                label: const Text('Firmayı değerlendir'),
-              ),
-            ],
-            if (_history.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              _buildHistory(),
-            ],
-            if (!_loading) ...[
-              const SizedBox(height: 24),
-              _buildComplaintsSection(),
-            ],
-            if (!_loading && _order.isBeforePickup) ...[
-              const SizedBox(height: 16),
-              TextButton.icon(
-                onPressed: _busy ? null : _confirmCancelOrder,
-                icon: const Icon(Icons.close),
-                label: const Text('Siparişi iptal et'),
-                style: TextButton.styleFrom(foregroundColor: Colors.red),
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.headerPanel,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Durum', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 4),
-          Text(
-            _order.statusText,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
             ),
           ),
-          const SizedBox(height: 12),
-          Text(
-            '${_order.itemCount} halı  •  ${_order.dateText}',
-            style: const TextStyle(color: Colors.white70),
+        ] else if (_estimateQuote != null) ...[
+          const SizedBox(height: 16),
+          QuoteCard(
+            quote: _estimateQuote!,
+            title: 'Ön Fiyat',
+            canDecide: false,
+            busy: _busy,
+            onAccept: () {},
+            onReject: () {},
           ),
         ],
-      ),
+        if (_payment != null) ...[
+          const SizedBox(height: 16),
+          _buildPayment(_payment!),
+        ],
+        if (!_loading && _order.handoffType != null) ...[
+          const SizedBox(height: 16),
+          HandoffCard(
+            order: _order,
+            courierDone: _courierDone,
+            busy: _busy,
+            onShowQr: _openDeliveryQr,
+            onConfirm: _confirmReceipt,
+          ),
+        ],
+        SectionHeading(
+          _bookingType == null
+              ? 'Randevu'
+              : '${appointmentTypeNames[_bookingType]} randevusu',
+        ),
+        const SizedBox(height: 8),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else
+          _buildAppointmentSection(),
+
+        if (!_loading && _pastAppointments.isNotEmpty) ...[
+          const SectionHeading('Önceki randevular'),
+          const SizedBox(height: 8),
+          for (final old in _pastAppointments)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+              leading: const Icon(Icons.history),
+              title: Text(_slotText(old.timeSlotId)),
+              subtitle: Text(
+                '${old.typeText}  •  ${old.statusText}  •  ${old.sourceText}',
+              ),
+            ),
+        ],
+        if (!_loading) _buildCarpetsSection(),
+        if (_policies != null && !_order.isFinished) ...[
+          const SizedBox(height: 24),
+          PolicyCard(
+            policies: _policies!,
+            busy: _busy,
+            onAcceptTerms: () => _doAction(
+              () => api.acceptTerms(_order.id, _policies!.termsVersion),
+              'Hizmet koşulları kabul edildi.',
+            ),
+            onPhotoChanged: (allowed) => _doAction(
+              () => api.setPhotoConsent(
+                _order.id,
+                _policies!.photoVersion,
+                allowed,
+              ),
+              allowed ? 'Fotoğraf izni verildi.' : 'Fotoğraf izni kapatıldı.',
+            ),
+            onAiChanged: (allowed) => _doAction(
+              () => api.setAiConsent(_order.id, _policies!.aiVersion, allowed),
+              allowed
+                  ? 'Yapay zekâ analizi izni verildi.'
+                  : 'Yapay zekâ analizi izni kapatıldı.',
+            ),
+          ),
+        ],
+        if (!_loading && _order.status == 'delivered') ...[
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: _busy ? null : _reorder,
+            icon: const Icon(Icons.replay),
+            label: const Text('Tekrar sipariş ver'),
+          ),
+        ],
+        if (!_loading && _order.status == 'delivered' && !_reviewed) ...[
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _openReviewForm,
+            icon: const Icon(Icons.star_outline),
+            label: const Text('Firmayı değerlendir'),
+          ),
+        ],
+        if (!_loading) ...[
+          const SizedBox(height: 24),
+          _buildComplaintsSection(),
+        ],
+        if (!_loading && _order.isBeforePickup) ...[
+          const SizedBox(height: 16),
+          TextButton.icon(
+            onPressed: _busy ? null : _confirmCancelOrder,
+            icon: const Icon(Icons.close),
+            label: const Text('Siparişi iptal et'),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+          ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text(_error!, style: const TextStyle(color: Colors.red)),
+        ],
+      ],
     );
   }
 
@@ -684,14 +626,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Halılarınız',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: AppColors.title,
-          ),
-        ),
+        const SectionHeading('Halılarınız'),
         const SizedBox(height: 8),
         for (final item in _order.items)
           Card(
@@ -751,25 +686,87 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  // timeline, newest first
   Widget _buildHistory() {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        leading: const Icon(Icons.timeline, color: AppColors.icon),
-        title: const Text('Sipariş geçmişi'),
-        shape: const Border(),
-        children: [
-          for (final change in _history)
-            ListTile(
-              dense: true,
-              leading: const Icon(
-                Icons.circle,
-                size: 10,
-                color: AppColors.icon,
+    final shown = _showAllHistory ? _history : _history.take(4).toList();
+    return SoftBox(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < shown.length; i++)
+              _buildStep(
+                shown[i],
+                isNow: i == 0,
+                isLast: i == shown.length - 1,
               ),
-              title: Text(orderStatusNames[change.status] ?? change.status),
-              trailing: Text(change.dateText),
+            if (_history.length > 4)
+              TextButton(
+                onPressed: () =>
+                    setState(() => _showAllHistory = !_showAllHistory),
+                child: Text(
+                  _showAllHistory ? 'Daha az göster' : 'Tümünü göster',
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStep(
+    StatusChange change, {
+    required bool isNow,
+    required bool isLast,
+  }) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
+            children: [
+              Container(
+                margin: const EdgeInsets.only(top: 4),
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isNow
+                      ? AppColors.deep
+                      : AppColors.deep.withValues(alpha: 0.35),
+                ),
+              ),
+              if (!isLast)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    color: AppColors.deep.withValues(alpha: 0.2),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    orderStatusNames[change.status] ?? change.status,
+                    style: TextStyle(
+                      fontWeight: isNow ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                  Text(
+                    change.dateText,
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                ],
+              ),
             ),
+          ),
         ],
       ),
     );
@@ -851,10 +848,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Firma yeni bir saat önerdi',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
+              const Text('Firma yeni bir saat önerdi', style: headingStyle),
               const SizedBox(height: 4),
               Text(_slotText(appointment.timeSlotId)),
               const SizedBox(height: 16),
