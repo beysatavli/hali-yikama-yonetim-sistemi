@@ -174,6 +174,19 @@ BEGIN
         test_order_id, owner_id, 2, 'final', root_quote_id, 'İlk revizyon'
     ) RETURNING id INTO revision_quote_id;
 
+    -- Bir alt sürüm varken üst sürümün zincir bilgisi değiştirilemez.
+    rejected := FALSE;
+    BEGIN
+        UPDATE public.quotes SET quote_type = 'estimate'
+        WHERE id = root_quote_id;
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+        rejected := TRUE;
+    END;
+    IF NOT rejected THEN
+        RAISE EXCEPTION 'Test başarısız: alt sürümü bulunan teklifin türü değiştirildi.';
+    END IF;
+    revision_rejection_count := revision_rejection_count + 1;
+
     -- Revizyon bağlantısı oluşturulduktan sonra kaldırılamaz.
     rejected := FALSE;
     BEGIN
@@ -260,7 +273,7 @@ BEGIN
 
     IF nan_rejection_count <> 7
        OR duplicate_rejection_count <> 2
-       OR revision_rejection_count <> 3 THEN
+       OR revision_rejection_count <> 4 THEN
         RAISE EXCEPTION 'Test başarısız: sayımlar beklenenden farklı (NaN %, çift ücret %, revizyon %).',
             nan_rejection_count, duplicate_rejection_count, revision_rejection_count;
     END IF;
