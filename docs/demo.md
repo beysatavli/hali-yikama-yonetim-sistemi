@@ -378,6 +378,31 @@ Firma paneli: `cd firma-panel` ardından `npm run lint`, `npm run build`.
 Admin prototipi: `cd admin-panel` ardından `npm ci`, `npm run build`.
 Tarayıcıda yukarıdaki adımlar ayrıca elle doğrulanmalıdır.
 
+### 30 Kasım ortak PostgreSQL provası
+
+İzole demo kopyasında kurulum 84 adımı uyguladı. Dört regresyon dosyası PostgreSQL’de `ON_ERROR_STOP=1` ile geçti ve test verilerini `ROLLBACK` ile geri aldı.
+
+- [SQL 54](../database/tests/54_orders_paid_before_service_guard.sql) kabul ve doğrulanmış ödeme olmadan yıkamaya geçişi engeller.
+- [SQL 60](../database/tests/60_quote_item_inspection_version_guard.sql) aynı halıya ait kesin teklif kalemlerinin tek fiziksel kontrol sürümünü kullanmasını sağlar.
+- [SQL 69](../database/tests/69_appointment_actor_authorization.sql) randevu açma ve onay yetkisini müşteri ve firma rollerine göre denetler.
+- [SQL 70](../database/tests/70_accepted_order_scope_and_address_history.sql) kabul sonrası kapsamı kilitler ve izinli adres değişikliklerini geçmişe yazar.
+
+Demo çalışırken depo kökünde SQL testlerini yeniden çalıştırın. Adres yerel demo başlatıcısının varsayılan PostgreSQL portunu kullanır.
+
+```bash
+(
+  for test_sql in database/tests/*.sql; do
+    psql -X -v ON_ERROR_STOP=1 \
+      -d postgresql://demo_user@127.0.0.1:55484/hali_yikama_demo \
+      -f "$test_sql" || exit 1
+  done
+)
+```
+
+PostgreSQL testleri etkin olarak backend paketi **568 test geçti, 1 uyarı** verdi. HTTP provası normal QR teslimini, teklif reddi sonrası geri teslimi, demo ödeme yeniden denemesini, simüle fotoğraf analizini ve firma sipariş kotasını doğruladı. Admin panelinde 15, firma panelinde 48 test geçti. İki panel de lint ve derleme kontrollerini geçti.
+
+Takip [teslim kanıtı #10](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/10) ve [veri bütünlüğü #16](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/16).
+
 15 Kasım 2026 Selma entegrasyonu doğrulaması (SQL 01–40):
 
 - Flutter analizi temiz; demo API adresiyle **18 test** ve yerel kaynaklarla
