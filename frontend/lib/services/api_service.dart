@@ -740,6 +740,36 @@ class ApiService {
     'Değerlendirme kaydedilemedi.',
   );
 
+  Future<void> uploadReviewPhoto(int orderId, Uint8List bytes) async {
+    final mimeType = imageMimeType(bytes);
+    if (mimeType == null) {
+      throw ApiException('Sadece JPEG, PNG veya WebP fotoğraf yüklenebilir.');
+    }
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/orders/$orderId/review/photos'),
+    );
+    request.headers.addAll(photoHeaders);
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: 'yorum.${mimeType.split('/').last}',
+        contentType: MediaType.parse(mimeType),
+      ),
+    );
+    final response = await http.Response.fromStream(
+      await _client.send(request),
+    );
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
+    }
+  }
+
+  String reviewPhotoUrl(int photoId) =>
+      '$baseUrl/api/review-photos/$photoId/content';
+
   Future<void> addComplaint(int orderId, ComplaintDraft complaint) =>
       _postFeedback(
         '/api/orders/$orderId/complaints',

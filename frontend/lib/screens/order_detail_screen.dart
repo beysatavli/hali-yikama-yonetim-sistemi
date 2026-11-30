@@ -266,6 +266,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     await _doAction(() async {
       await api.addReview(_order.id, review);
       _reviewed = true;
+      for (final photo in review.photos) {
+        await api.uploadReviewPhoto(_order.id, photo);
+      }
     }, 'Değerlendirmeniz için teşekkürler.');
   }
 

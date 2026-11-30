@@ -102,4 +102,21 @@ void main() {
     expect(sent.url.path, '/api/evidence/order-item/5/photos');
     expect(sent.headers['Authorization'], 'Bearer abc');
   });
+
+  test('review photos go to the order review', () async {
+    late http.BaseRequest sent;
+    final service = ApiService(
+      client: MockClient((request) async {
+        sent = request;
+        return jsonResponse({'id': 1}, 201);
+      }),
+    );
+    service.token = 'abc';
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, ...List.filled(10, 0)]);
+
+    await service.uploadReviewPhoto(3, jpeg);
+
+    expect(sent.url.path, '/api/orders/3/review/photos');
+    expect(sent.headers['Authorization'], 'Bearer abc');
+  });
 }

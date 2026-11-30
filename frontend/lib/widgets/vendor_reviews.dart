@@ -61,9 +61,38 @@ class _VendorReviewsState extends State<VendorReviews> {
                         ),
                       ],
                     ),
+                    if (review.criteria.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        review.criteriaText,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ],
                     if (review.text != null) ...[
                       const SizedBox(height: 4),
                       Text(review.text!),
+                    ],
+                    if (review.photoIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final id in review.photoIds)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                api.reviewPhotoUrl(id),
+                                width: 64,
+                                height: 64,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                     if (review.reply != null) ...[
                       const SizedBox(height: 8),

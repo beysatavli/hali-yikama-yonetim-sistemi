@@ -896,4 +896,30 @@ void main() {
     });
     expect(blurry.hasSuggestion, false);
   });
+
+  test('reviews carry criterion stars and photos', () {
+    final review = Review.fromJson({
+      'rating': 4,
+      'review_text': null,
+      'created_at': '2026-11-29T10:00:00Z',
+      'reply': null,
+      'criterion_ratings': [
+        {'criterion': 'cleaning_quality', 'rating': 5},
+        {'criterion': 'staff', 'rating': 3},
+      ],
+      'photos': [
+        {'id': 8, 'content_url': '/api/review-photos/8/content'},
+      ],
+    });
+    expect(review.criteriaText, 'Temizlik 5/5  •  Personel 3/5');
+    expect(review.photoIds, [8]);
+
+    final draft = ReviewDraft(rating: 4, text: null, criteria: {'staff': 3});
+    expect(draft.toJson(), {
+      'rating': 4,
+      'criterion_ratings': [
+        {'criterion': 'staff', 'rating': 3},
+      ],
+    });
+  });
 }
