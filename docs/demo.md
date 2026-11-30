@@ -3,8 +3,8 @@
 ## Develop birleştirme provası
 
 `integration/develop-sunum` dalı `develop` geçmişiyle beraber
-Gamze'nin SQL 70–71 korumalarını, Selma'nın firma yorumu ve şikâyet
-ekranlarını ve birleşik prova panellerini içerir. Kurulum SQL 01–75 ve
+Gamze'nin SQL 70–71 korumalarıyla yeni SQL 76 korumalarını, Selma'nın firma yorumu ve şikâyet
+ekranlarını ve birleşik prova panellerini içerir. Kurulum SQL 01–76 ve
 beş backend SQL adımını uygular.
 
 Birleşik demo çalışırken iki API akışı ayrı kurgusal siparişlerle sınanabilir.
@@ -322,7 +322,7 @@ Müşteri leke beyanı otomatik leke işlem ücreti oluşturmaz.
 Başlatıcı yalnızca loopback üzerinden `55484` portunda ayrı PostgreSQL kümesi ve
 `hali_yikama_demo` veritabanını kullanır. Mevcut `.env` dosyalarına yazmaz.
 Veriler, günlükler, süreç numaraları ve yerel rastgele JWT anahtarı Git dışında
-`.demo/` altında tutulur. SQL 01–75 ve beş backend adımı kurulum günlüğü ve dosya özetleriyle izlenir.
+`.demo/` altında tutulur. SQL 01–76 ve beş backend adımı kurulum günlüğü ve dosya özetleriyle izlenir.
 Kurulu bir SQL dosyası değişirse başlatıcı kayıtları koruyarak durur. Örnek hesap, halı,
 araç ve aynı gün/saat kayıtları tekrar eklenmez; tarihler ilerledikçe yeni günler açılır.
 
@@ -386,6 +386,8 @@ Tarayıcıda yukarıdaki adımlar ayrıca elle doğrulanmalıdır.
 - [SQL 60](../database/tests/60_quote_item_inspection_version_guard.sql) aynı halıya ait kesin teklif kalemlerinin tek fiziksel kontrol sürümünü kullanmasını sağlar.
 - [SQL 69](../database/tests/69_appointment_actor_authorization.sql) randevu açma ve onay yetkisini müşteri ve firma rollerine göre denetler.
 - [SQL 70](../database/tests/70_accepted_order_scope_and_address_history.sql) kabul sonrası kapsamı kilitler ve izinli adres değişikliklerini geçmişe yazar.
+- [SQL 71](../database/tests/71_accepted_quote_evidence_immutability.sql) kabul edilmiş teklifin dayandığı fotoğraf, dosya, leke/hasar ve bağlantı kanıtlarını sabitler.
+- [SQL 76](../database/tests/76_quote_pricing_and_revision_guards_test.sql) ölçü/tarife NaN değerlerini, aynı halının leke ücretinin iki yoldan alınmasını ve kopuk teklif revizyon zincirlerini reddeder.
 
 Demo çalışırken depo kökünde SQL testlerini yeniden çalıştırın. Adres yerel demo başlatıcısının varsayılan PostgreSQL portunu kullanır.
 
