@@ -1,10 +1,17 @@
-from datetime import date, timedelta
+from calendar import monthrange
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.schemas.admin_report import ReportPeriod
 
 
 REPORT_TIMEZONE = ZoneInfo("Europe/Istanbul")
+
+
+def add_calendar_months(start: datetime, months: int) -> datetime:
+    year_delta, month_index = divmod(start.month - 1 + months, 12)
+    year, month = start.year + year_delta, month_index + 1
+    return start.replace(year=year, month=month, day=min(start.day, monthrange(year, month)[1]))
 
 
 def _next_month(day: date) -> date:

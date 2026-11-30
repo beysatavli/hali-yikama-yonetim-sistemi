@@ -140,7 +140,7 @@ def test_paid_order_delivery_requires_assigned_courier_and_customer_receipt(
     second_task = assign()
     checked(change_task(second_task, courier, "in_progress"))
     confirmation_path = second_task + "/delivery-confirmations"
-    assert client.post(first_item_qr, headers=headers(data["owner"], "customer")).status_code == 403
+    assert client.post(first_item_qr, headers=owner).status_code == 403
     assert client.post(first_item_qr, headers=other_customer).status_code == 404
     assert client.get(confirmation_path, headers=other_courier).status_code == 404
     assert checked(client.get(confirmation_path, headers=customer)) == []

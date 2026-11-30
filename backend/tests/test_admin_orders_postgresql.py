@@ -4,8 +4,11 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
+from app.models.admin_audit_log import AdminAuditLog
+from app.models.appointment import Appointment
 from app.models.order import Order
 from app.models.role import Role
+from app.models.transport_task import TransportTask
 from app.models.user import User
 from test_appointments_postgresql import make_confirmed_task, pg_booking, pg_client  # noqa: F401
 from test_facility_quotes_postgresql import checked, facility  # noqa: F401
@@ -27,6 +30,26 @@ def admin(pg_sessions):
         user_id = user.id
         session.commit()
         return user_id, headers(user_id, "admin")
+
+
+def test_admin_cancel_releases_booking_and_audits_once(admin, pg_booking, pg_client, pg_sessions):
+    admin_id, token = admin
+    appointment_id, task_id = make_confirmed_task(pg_sessions, pg_booking)
+    order_id = pg_booking["orders"][0]
+    url = f"{PATH}/{order_id}/cancel"
+    body = {"reason": "  Müşterinin onaylı iptal talebi.  "}
+    assert pg_client.patch(url, headers=headers(pg_booking["customer"], "customer"), json=body).status_code == 403
+    assert pg_client.patch(url, headers=token, json={"reason": " "}).status_code == 422
+    for _ in range(2):
+        assert checked(pg_client.patch(url, headers=token, json=body))["status"] == "cancelled"
+    with pg_sessions() as session:
+        assert session.get(Appointment, appointment_id).status == "cancelled"
+        assert session.get(TransportTask, task_id).status == "cancelled"
+        records = session.scalars(select(AdminAuditLog).where(
+            AdminAuditLog.actor_user_id == admin_id, AdminAuditLog.action_type == "order_cancelled",
+            AdminAuditLog.resource_id == order_id,
+        )).all()
+        assert len(records) == 1 and records[0].details["reason"] == "Müşterinin onaylı iptal talebi."
 
 
 def test_admin_list_is_private_paginated_and_searches_real_orders(admin, pg_booking, pg_client, pg_sessions):

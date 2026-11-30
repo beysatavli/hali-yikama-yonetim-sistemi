@@ -68,7 +68,10 @@ def pg_logistics(pg_sessions):
         session.add_all(users)
         session.flush()
         owner, courier, customer = users
-        customer.roles.append(session.scalar(select(Role).where(Role.code == "customer")))
+        customer_role = session.scalar(select(Role).where(Role.code == "customer"))
+        customer.roles.append(customer_role)
+        # The vendor owner also acts as a different customer in ownership tests.
+        owner.roles.append(customer_role)
         vendor = Vendor(owner_user_id=owner.id, company_name="SQL Test Firması", phone_number="5550000000",
                         status="approved", reviewed_by=owner.id, reviewed_at=now)
         session.add(vendor)

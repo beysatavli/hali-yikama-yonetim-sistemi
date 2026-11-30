@@ -1,4 +1,6 @@
+from contextlib import nullcontext
 from datetime import datetime, timezone
+from uuid import UUID
 
 from pydantic import TypeAdapter
 from sqlalchemy import select
@@ -83,16 +85,25 @@ class PaymentService:
         )
 
     @staticmethod
-    def begin(session: Session, customer_id: int, order_id: int, provider: str) -> Payment:
+    def begin(
+        session: Session, customer_id: int, order_id: int, provider: str, *,
+        idempotency_key: UUID | None = None, manage_transaction: bool = True,
+    ) -> Payment:
         """Reserve a local attempt with the server's configured provider."""
         provider = PROVIDER_NAME.validate_python(provider, strict=True)
-        with session.begin():
+        with session.begin() if manage_transaction else nullcontext():
             order = session.scalar(
                 select(Order).where(Order.id == order_id, Order.customer_id == customer_id)
                 .with_for_update()
             )
             if order is None:
                 raise LookupError("Sipariş bulunamadı.")
+            if idempotency_key is not None:
+                previous = session.scalar(select(Payment).where(Payment.idempotency_key == idempotency_key))
+                if previous is not None:
+                    if previous.order_id == order.id and previous.provider == provider:
+                        return previous
+                    raise ValueError("Ödeme istek anahtarı daha önce kullanılmış.")
             if order.status != OrderStatus.AWAITING_PAYMENT.value:
                 raise ValueError("Sipariş ödeme beklemiyor.")
 
@@ -116,20 +127,26 @@ class PaymentService:
             if existing:
                 if len(existing) != 1 or existing[0].status == "succeeded" or existing[0].provider != provider:
                     raise ValueError("Mevcut ödeme mutabakatı tamamlanmalıdır.")
+                if idempotency_key is not None and existing[0].idempotency_key != idempotency_key:
+                    raise ValueError("Mevcut ödeme denemesinin istek anahtarını kullanın.")
                 return existing[0]
 
             payment = Payment(
                 order_id=order_id, quote_decision_id=decision.id, provider=provider,
                 amount=decision.total_amount, currency=decision.currency,
             )
+            if idempotency_key is not None:
+                payment.idempotency_key = idempotency_key
             session.add(payment)
             session.flush()
             return payment
 
     @staticmethod
-    def bind_provider_payment(session: Session, binding: ProviderPaymentBinding) -> Payment:
+    def bind_provider_payment(
+        session: Session, binding: ProviderPaymentBinding, *, manage_transaction: bool = True,
+    ) -> Payment:
         """Persist the provider reference returned for this attempt."""
-        with session.begin():
+        with session.begin() if manage_transaction else nullcontext():
             order, payment = PaymentService._lock_attempt(session, binding)
             if payment.provider_payment_id == binding.provider_payment_id and payment.status != "pending":
                 return payment
@@ -144,9 +161,11 @@ class PaymentService:
             return payment
 
     @staticmethod
-    def apply_verified_result(session: Session, result: VerifiedPaymentResult) -> Payment:
+    def apply_verified_result(
+        session: Session, result: VerifiedPaymentResult, *, manage_transaction: bool = True,
+    ) -> Payment:
         """Apply the adapter's verified final result in a single transaction."""
-        with session.begin():
+        with session.begin() if manage_transaction else nullcontext():
             order, payment = PaymentService._lock_attempt(session, result)
             if (
                 payment.provider_payment_id != result.provider_payment_id

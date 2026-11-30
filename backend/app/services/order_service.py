@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,10 +15,12 @@ from app.models.transport_task import TransportTask
 from app.models.user import User
 from app.models.vendor import Vendor
 from app.repositories.order_repository import OrderRepository
+from app.services.admin_audit_service import record_admin_action
 from app.services.appointment_service import AppointmentService
 from app.services.order_policy_service import customer_order, has_accepted_terms
 from app.services.payment_service import PaymentService
 from app.services.quality_control_service import can_package, current_quality_results
+from app.services.system_parameter_service import OrderEstimateRequired, ensure_order_intake_open, get_platform_settings
 
 
 CANCELLABLE_ORDER_STATUSES = {OrderStatus.PENDING, OrderStatus.PICKUP_SCHEDULED}
@@ -26,6 +30,10 @@ class OrderService:
     @staticmethod
     def create_order(session: Session, customer_id: int, order_data: dict) -> Order:
         try:
+            settings = get_platform_settings(session)
+            ensure_order_intake_open(settings)
+            if settings.minimum_order_amount > 0:
+                raise OrderEstimateRequired("Platform asgari tutarını doğrulamak için önce ön fiyat alın.")
             order = OrderService.prepare_order(session, customer_id, order_data)
             OrderRepository.create(session, order)
             session.commit()
@@ -48,7 +56,9 @@ class OrderService:
         if not any(role.code == "customer" for role in customer.roles):
             raise ValueError("Bu kullanıcı müşteri rolüne sahip değil.")
 
-        vendor = session.get(Vendor, order_data["vendor_id"])
+        # Keep the approved status stable until checkout commits, including across an admin suspension.
+        vendor = session.get(Vendor, order_data["vendor_id"],
+                             populate_existing=lock_carpets, with_for_update={"read": True} if lock_carpets else None)
         if vendor is None or vendor.status != "approved" or vendor.deleted_at is not None:
             raise ValueError("Firma bulunamadı veya onaylı değil.")
 
@@ -123,11 +133,36 @@ class OrderService:
         order = OrderRepository.get_by_id(session, order_id, lock=True)
         if order is None or order.customer_id != customer_id:
             raise LookupError("Sipariş bulunamadı.")
+        return OrderService._cancel_before_pickup(session, order)
+
+    @staticmethod
+    def cancel_admin_order(
+        session: Session, admin_id: int, order_id: int, reason: str, *, request_id: UUID,
+    ) -> Order:
+        order = OrderRepository.get_by_id(session, order_id, lock=True)
+        if order is None:
+            raise LookupError("Sipariş bulunamadı.")
         if order.status == OrderStatus.CANCELLED:
             return order
+        OrderService._require_before_pickup(order)
+        record_admin_action(
+            session, actor_id=admin_id, action_type="order_cancelled", resource_type="order", resource_id=order.id,
+            summary="Sipariş yönetici tarafından iptal edildi.",
+            details={"previous_status": order.status, "reason": reason}, request_id=request_id,
+        )
+        return OrderService._save_status(session, order, OrderStatus.CANCELLED)
+
+    @staticmethod
+    def _cancel_before_pickup(session: Session, order: Order) -> Order:
+        if order.status == OrderStatus.CANCELLED:
+            return order
+        OrderService._require_before_pickup(order)
+        return OrderService._save_status(session, order, OrderStatus.CANCELLED)
+
+    @staticmethod
+    def _require_before_pickup(order: Order) -> None:
         if order.status not in CANCELLABLE_ORDER_STATUSES:
             raise ValueError("Sipariş yalnızca alım başlamadan önce iptal edilebilir.")
-        return OrderService._save_status(session, order, OrderStatus.CANCELLED)
 
     @staticmethod
     def confirm_receipt(session: Session, customer_id: int, order_id: int) -> Order:

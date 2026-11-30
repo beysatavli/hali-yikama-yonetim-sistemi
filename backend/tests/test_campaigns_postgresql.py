@@ -176,15 +176,26 @@ def test_campaign_management_separates_vendor_and_admin_rights(discovery, admin,
     assert checked(client.get(base + "/active")) == []
 
     highlighted = campaign_body(campaign_type="featured_vendor", discount_type=None, discount_value=None)
+    vendor_path = f"/api/vendors/{data['vendor']}"
+    assert checked(client.get(vendor_path))["is_featured"] is False
     assert client.post(base, headers=owner, json=highlighted).status_code == 403
     assert client.post(admin_base, headers=administrator, json=highlighted).status_code == 403
     feature = create_active(client, admin_base, administrator, highlighted | {"vendor_id": data["vendor"]})
+    assert checked(client.get(vendor_path))["is_featured"] is True
+    assert checked(client.get(f"/api/vendors/{data['second_vendor']}"))["is_featured"] is False
+    for endpoint in ("search", "recommendations"):
+        results = checked(client.get(f"/api/vendors/{endpoint}", params={"district_id": data["districts"][0]}))
+        assert {item["id"]: item["is_featured"] for item in results["items"]} == {
+            data["vendor"]: True, data["second_vendor"]: False,
+        }
     sitewide = create_active(client, admin_base, administrator, campaign_body())
     public = checked(client.get(base + "/active"))
     assert {item["id"] for item in public} == {feature["id"], sitewide["id"]}
     assert all("campaign_code" not in item and "created_by" not in item for item in public)
     assert checked(client.get(foreign_base + "/active"))[0]["id"] == sitewide["id"]
     assert client.patch(f"{base}/{feature['id']}/status", headers=owner, json={"status": "paused"}).status_code == 404
+    checked(client.patch(f"{admin_base}/{feature['id']}/status", headers=administrator, json={"status": "paused"}))
+    assert checked(client.get(vendor_path))["is_featured"] is False
     for status in ("paused", "active", "ended"):
         assert checked(client.patch(url + "/status", headers=owner, json={"status": status}))["status"] == status
     assert client.patch(url + "/status", headers=owner, json={"status": "active"}).status_code == 409

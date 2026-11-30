@@ -13,6 +13,7 @@ from app.repositories.search import MAX_ORDER_ID
 from app.schemas.order_estimate import OrderEstimatePreview, OrderWithEstimate, ReorderDraft
 from app.services.order_estimate_service import InvalidEstimateRequest, OrderEstimateService
 from app.services.reorder_service import get_reorder_draft
+from app.services.system_parameter_service import OrderIntakePaused
 
 
 router = APIRouter(prefix="/api/orders", tags=["Order Estimates"])
@@ -22,6 +23,9 @@ router = APIRouter(prefix="/api/orders", tags=["Order Estimates"])
 def estimate_errors(session):
     try:
         yield
+    except OrderIntakePaused as error:
+        session.rollback()
+        raise HTTPException(status_code=503, detail=str(error)) from error
     except (LookupError, PermissionError, InvalidEstimateRequest, ValueError) as error:
         session.rollback()
         status = 404 if isinstance(error, LookupError) else 403 if isinstance(error, PermissionError) else 422 if isinstance(error, InvalidEstimateRequest) else 409

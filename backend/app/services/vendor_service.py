@@ -58,6 +58,28 @@ class VendorService:
         return VendorRepository.update(session, vendor)
 
     @staticmethod
+    def update_operating_status(
+        session: Session, vendor_id: int, admin_id: int, status: str, reason: str, *, request_id: UUID | None = None,
+    ):
+        vendor = session.scalar(
+            select(Vendor).where(Vendor.id == vendor_id, Vendor.deleted_at.is_(None)).with_for_update()
+        )
+        if vendor is None:
+            raise LookupError("Firma bulunamadı.")
+        previous_status = vendor.status
+        if previous_status not in {"approved", "suspended"}:
+            raise ValueError("Yalnızca onaylanmış veya askıya alınmış bir firmanın durumu değiştirilebilir.")
+        if previous_status == status:
+            return vendor
+        vendor.status = status
+        record_admin_action(
+            session, actor_id=admin_id, action_type="vendor_operating_status_changed",
+            resource_type="vendor", resource_id=vendor.id, summary="Firmanın çalışma durumu değiştirildi.",
+            details={"previous_status": previous_status, "status": status, "reason": reason}, request_id=request_id,
+        )
+        return VendorRepository.update(session, vendor)
+
+    @staticmethod
     def review_application(
         session: Session, vendor_id: int, reviewer_id: int, status: str, note: str | None,
         *, request_id: UUID | None = None,

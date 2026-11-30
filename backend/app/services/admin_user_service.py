@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import String, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -7,7 +9,8 @@ from app.models.role import Role, user_roles
 from app.models.user import User
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.repositories.search import contains_turkish
-from app.schemas.admin_user import AdminUserDetail, AdminUserPage, AdminUserRead, AdminUserRole
+from app.schemas.admin_user import AdminUserDetail, AdminUserPage, AdminUserRead, AdminUserRole, ManagedAccountRole
+from app.services.admin_audit_service import record_admin_action
 
 
 def _user_summaries():
@@ -67,3 +70,30 @@ def get_admin_user(session: Session, user_id: int) -> AdminUserDetail | None:
     if user is None:
         return None
     return AdminUserDetail(**user, roles=_roles_by_user(session, [user_id])[user_id])
+
+
+def change_account_role(
+    session: Session, *, user_id: int, admin_id: int, role_code: ManagedAccountRole,
+    assigned: bool, reason: str, request_id: UUID,
+) -> None:
+    if user_id == admin_id:
+        raise ValueError("Kendi hesabınızın rolleri bu işlemle değiştirilemez.")
+    target = session.scalar(select(User).where(User.id == user_id, User.deleted_at.is_(None)).with_for_update())
+    if target is None:
+        raise LookupError("Kullanıcı bulunamadı.")
+    role = session.scalar(select(Role).where(Role.code == role_code))
+    if role is None:
+        raise LookupError("Rol bulunamadı.")
+    had_role = role in target.roles
+    if had_role == assigned:
+        return
+    if assigned:
+        target.roles.append(role)
+    else:
+        target.roles.remove(role)
+    record_admin_action(
+        session, actor_id=admin_id, action_type="user_role_assigned" if assigned else "user_role_revoked",
+        resource_type="user", resource_id=user_id, summary="Kullanıcı hesap rolü güncellendi.",
+        details={"role": role_code, "reason": reason}, request_id=request_id,
+    )
+    session.commit()

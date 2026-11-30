@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from math import radians
 
-from sqlalchemy import func, literal, select
+from sqlalchemy import case, func, null, select
 from sqlalchemy.orm import Session
 
 from app.auth.vendor_resources import FLEET_MANAGERS, STAFF_MANAGERS, resource_vendor
@@ -10,15 +11,65 @@ from app.models.customer_feedback import VendorReview, review_is_visible
 from app.models.location import City, District
 from app.models.user import User
 from app.models.vendor import Vendor
+from app.models.vendor_facility_location import VendorFacilityLocation
 from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_service_area import VendorServiceArea
 from app.models.vendor_time_slot import VendorTimeSlot
 from app.schemas.vendor_discovery import VendorSearch
+from app.schemas.route_plan import Coordinates
 from app.services.time_slot_service import slot_occupancy
 
 
 MAX_MONEY = Decimal("9999999999.99")
 FEES = ("pickup_fee", "delivery_fee", "return_fee")
+CAPACITY_DAYS = 7
+
+
+def open_pickups(filters: VendorSearch, now: datetime):
+    counts = slot_occupancy()
+    remaining = VendorTimeSlot.max_appointments - func.coalesce(counts.c.occupied, 0)
+    query = select(
+        VendorTimeSlot.vendor_id.label("vendor_id"),
+        func.min(VendorTimeSlot.starts_at).label("next_pickup"),
+        func.sum(remaining).filter(VendorTimeSlot.starts_at < now + timedelta(days=CAPACITY_DAYS)).label("capacity"),
+    ).outerjoin(counts, counts.c.time_slot_id == VendorTimeSlot.id).where(
+        VendorTimeSlot.slot_type == "pickup", VendorTimeSlot.is_active.is_(True),
+        VendorTimeSlot.starts_at > now, remaining > 0,
+    )
+    if filters.pickup_from is not None:
+        query = query.where(VendorTimeSlot.starts_at >= filters.pickup_from, VendorTimeSlot.ends_at <= filters.pickup_until)
+    return query.group_by(VendorTimeSlot.vendor_id).subquery()
+
+
+def facility_distance_km(origin: Coordinates):
+    origin_lat, origin_lon = radians(origin.latitude), radians(origin.longitude)
+    facility_lat = func.radians(VendorFacilityLocation.latitude)
+    facility_lon = func.radians(VendorFacilityLocation.longitude)
+    haversine = (
+        func.power(func.sin((facility_lat - origin_lat) / 2), 2)
+        + func.cos(origin_lat) * func.cos(facility_lat) * func.power(func.sin((facility_lon - origin_lon) / 2), 2)
+    )
+    distance = 2 * 6371.0088 * func.asin(func.sqrt(func.least(1, func.greatest(0, haversine))))
+    return case((VendorFacilityLocation.vendor_id.is_not(None), distance))
+
+
+def rank_points(value, *, descending: bool = False):
+    ordering = value.desc() if descending else value.asc()
+    return case((value.is_not(None), 1 - func.percent_rank().over(order_by=ordering.nulls_last())), else_=0)
+
+
+def recommendation_score(price, reviews, next_pickup, capacity, distance, *, with_distance: bool):
+    count = func.coalesce(reviews.c.review_count, 0)
+    # Five neutral reviews limit the influence of very small samples.
+    adjusted_rating = (func.coalesce(reviews.c.average_rating, 3) * count + 15) / (count + 5)
+    points = (
+        25 * adjusted_rating / 5 + 20 * rank_points(func.coalesce(price, Vendor.minimum_order_amount))
+        + 15 * rank_points(next_pickup) + 15 * rank_points(func.nullif(capacity, 0), descending=True)
+        + 10 * rank_points(Vendor.estimated_service_days)
+    )
+    if with_distance:
+        return points + 15 * rank_points(distance)
+    return points * (100 / 85)
 
 
 def visible_vendor_conditions():
@@ -140,8 +191,11 @@ class ServiceAreaService:
 
 class VendorDiscoveryService:
     @staticmethod
-    def search(session: Session, filters: VendorSearch, *, recommend: bool = False):
-        price = literal(None)
+    def search(
+        session: Session, filters: VendorSearch, *, recommend: bool = False, vendor_ids: list[int] | None = None,
+        origin: Coordinates | None = None,
+    ):
+        price = null()
         if filters.carpet_type_id is not None:
             price = select(VendorServiceModel.price_per_sqm).join(
                 CarpetType, CarpetType.id == VendorServiceModel.carpet_type_id,
@@ -151,25 +205,19 @@ class VendorDiscoveryService:
                 VendorServiceModel.is_active.is_(True), CarpetType.is_active.is_(True),
                 VendorServiceModel.price_per_sqm >= 0, VendorServiceModel.price_per_sqm <= MAX_MONEY,
             ).correlate(Vendor).scalar_subquery()
-        counts = slot_occupancy()
-        slot = select(func.min(VendorTimeSlot.starts_at)).outerjoin(
-            counts, counts.c.time_slot_id == VendorTimeSlot.id,
-        ).where(
-            VendorTimeSlot.vendor_id == Vendor.id, VendorTimeSlot.slot_type == "pickup",
-            VendorTimeSlot.is_active.is_(True), VendorTimeSlot.starts_at > datetime.now(timezone.utc),
-            func.coalesce(counts.c.occupied, 0) < VendorTimeSlot.max_appointments,
-        )
-        if filters.pickup_from is not None:
-            slot = slot.where(VendorTimeSlot.starts_at >= filters.pickup_from, VendorTimeSlot.ends_at <= filters.pickup_until)
-        next_pickup = slot.correlate(Vendor).scalar_subquery()
+        availability = open_pickups(filters, datetime.now(timezone.utc))
+        next_pickup = availability.c.next_pickup
         reviews = vendor_review_stats()
         query = (
             select(Vendor, price.label("price_per_sqm"), next_pickup.label("next_available_pickup"),
                    reviews.c.average_rating, func.coalesce(reviews.c.review_count, 0))
             .join(User, User.id == Vendor.owner_user_id)
+            .outerjoin(availability, availability.c.vendor_id == Vendor.id)
             .outerjoin(reviews, reviews.c.vendor_id == Vendor.id)
             .where(*visible_vendor_conditions())
         )
+        if vendor_ids is not None:
+            query = query.where(Vendor.id.in_(vendor_ids))
         if filters.q and filters.q.strip():
             query = query.where(Vendor.company_name.icontains(filters.q.strip(), autoescape=True))
         # Her sonuçta en az bir geçerli, aktif hizmet bölgesi bulunmalı.
@@ -197,13 +245,15 @@ class VendorDiscoveryService:
         ordered = sort.desc() if filters.sort_order == "desc" else sort.asc()
         order_by = (ordered.nulls_last(), Vendor.id)
         if recommend:
-            count = func.coalesce(reviews.c.review_count, 0)
-            # Shrink sparse ratings towards three stars, using the weight of five reviews.
-            confidence_adjusted_rating = (func.coalesce(reviews.c.average_rating, 3) * count + 15) / (count + 5)
-            order_by = (
-                next_pickup.is_(None), confidence_adjusted_rating.desc(), next_pickup.asc().nulls_last(),
-                price.asc().nulls_last(), Vendor.estimated_service_days.asc().nulls_last(), Vendor.id,
-            )
+            capacity = func.coalesce(availability.c.capacity, 0)
+            distance = null()
+            if origin is not None:
+                query = query.outerjoin(VendorFacilityLocation, VendorFacilityLocation.vendor_id == Vendor.id)
+                distance = facility_distance_km(origin)
+            score = recommendation_score(price, reviews, next_pickup, capacity, distance,
+                                         with_distance=origin is not None).label("recommendation_score")
+            query = query.add_columns(capacity, distance, score)
+            order_by = (next_pickup.is_(None), score.desc(), next_pickup.asc().nulls_last(), Vendor.id)
         rows = session.execute(query.order_by(*order_by).offset(filters.offset).limit(filters.limit + 1)).all()
         selected = rows[:filters.limit]
         grouped = {row[0].id: [] for row in selected}
@@ -211,5 +261,5 @@ class VendorDiscoveryService:
             for area, district, city in session.execute(areas.where(
                 VendorServiceArea.vendor_id.in_(grouped),
             ).order_by(City.name, District.name, VendorServiceArea.id)):
-                grouped[area.vendor_id].append(serialize_area(area, district, city))
+                grouped[area.vendor_id].append((area, district, city))
         return selected, grouped, len(rows) > filters.limit

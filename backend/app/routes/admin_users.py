@@ -3,10 +3,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy.orm import Session
 
-from app.auth.admin import active_admin
+from app.auth.admin import active_admin, active_super_admin
 from app.database import get_db
-from app.schemas.admin_user import AdminUserDetail, AdminUserPage
-from app.services.admin_user_service import get_admin_user, list_admin_users
+from app.routes.audit_request import AuditRequestId
+from app.schemas.admin_user import AdminUserDetail, AdminUserPage, AdminUserRoleChange, ManagedAccountRole
+from app.services.admin_user_service import change_account_role, get_admin_user, list_admin_users
 
 
 router = APIRouter(prefix="/api/admin/users", tags=["Admin Users"], dependencies=[Depends(active_admin)])
@@ -37,3 +38,21 @@ def user_detail(
         raise HTTPException(404, detail="Kullanıcı bulunamadı.", headers={"Cache-Control": "no-store"})
     response.headers["Cache-Control"] = "no-store"
     return user
+
+
+@router.put("/{user_id}/roles/{role_code}", status_code=204)
+def update_user_role(
+    user_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
+    role_code: ManagedAccountRole,
+    body: AdminUserRoleChange,
+    request_id: AuditRequestId,
+    admin_id: Annotated[int, Depends(active_super_admin)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    try:
+        change_account_role(session, user_id=user_id, admin_id=admin_id, role_code=role_code,
+                            assigned=body.assigned, reason=body.reason, request_id=request_id)
+    except LookupError as error:
+        raise HTTPException(404, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(409, detail=str(error)) from error

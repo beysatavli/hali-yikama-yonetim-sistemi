@@ -9,11 +9,14 @@ from app.database import get_db
 from app.enums.order_status import OrderStatus
 from app.models.order import Order
 from app.repositories.search import MAX_ORDER_ID
+from app.routes.appointment_errors import appointment_errors
+from app.routes.audit_request import AuditRequestId
 from app.routes.evidence import photo_content_response, translate_error
 from app.routes.private_uploads import PRIVATE_HEADERS
-from app.schemas.admin_order import AdminOrderDetail, AdminOrderPage, AdminTimelinePage
+from app.schemas.admin_order import AdminOrderCancellation, AdminOrderDetail, AdminOrderPage, AdminTimelinePage
 from app.services.admin_order_service import get_admin_order, list_admin_orders
 from app.services.admin_timeline_service import get_admin_order_photo, get_admin_timeline
+from app.services.order_service import OrderService
 from app.services.photo_storage import PhotoStorage, get_photo_storage
 
 
@@ -45,6 +48,18 @@ def order_detail(
         raise HTTPException(404, detail="Sipariş bulunamadı.", headers={"Cache-Control": "no-store"})
     response.headers["Cache-Control"] = "no-store"
     return order
+
+
+@router.patch("/{order_id}/cancel", response_model=AdminOrderDetail)
+def cancel_order(
+    order_id: ResourceId, body: AdminOrderCancellation, response: Response, request_id: AuditRequestId,
+    admin_id: Annotated[int, Depends(active_admin)], session: Annotated[Session, Depends(get_db)],
+):
+    with appointment_errors(session):
+        OrderService.cancel_admin_order(session, admin_id, order_id, body.reason, request_id=request_id)
+        detail = get_admin_order(session, order_id)
+    response.headers["Cache-Control"] = "no-store"
+    return detail
 
 
 @router.get("/{order_id}/timeline", response_model=AdminTimelinePage)

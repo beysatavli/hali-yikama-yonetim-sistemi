@@ -15,3 +15,9 @@ def active_admin(
             or not any(role.code in {"admin", "super_admin"} for role in admin.roles)):
         raise HTTPException(403, detail="Aktif yönetici yetkisi gereklidir.")
     return admin.id
+
+
+def active_super_admin(admin_id: int = Depends(active_admin), session: Session = Depends(get_db)) -> int:
+    if not any(role.code == "super_admin" for role in session.get(User, admin_id).roles):
+        raise HTTPException(403, detail="Bu işlem için üst yönetici yetkisi gereklidir.")
+    return admin_id

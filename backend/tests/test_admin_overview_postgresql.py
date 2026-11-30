@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from sqlalchemy import select
+
+from app.models.admin_audit_log import AdminAuditLog
 from app.models.order import Order
 from app.models.user import User
 from app.models.vendor import Vendor
@@ -48,3 +51,30 @@ def test_admin_overview_counts_visible_records_and_current_pending_applications(
         session.get(User, admin_id).is_active = False
         session.commit()
     assert pg_client.get(PATH, headers=token).status_code == 403
+
+
+def test_admin_suspends_and_reactivates_approved_vendor_once_per_transition(admin, pg_booking, pg_client, pg_sessions):
+    admin_id, token = admin
+    vendor_id = pg_booking["vendor"]
+    public_path = f"/api/vendors/{vendor_id}"
+    path = public_path + "/status"
+    suspend = {"status": "suspended", "reason": "  Belgeleri yeniden doğrulayın.  "}
+    assert pg_client.patch(path, headers=headers(pg_booking["owner"], "vendor_owner"), json=suspend).status_code == 403
+    assert pg_client.patch(path, headers=token, json=suspend | {"reason": " "}).status_code == 422
+    assert pg_client.get(public_path).status_code == 200
+    for _ in range(2):
+        assert checked(pg_client.patch(path, headers=token, json=suspend))["status"] == "suspended"
+    assert pg_client.get(public_path).status_code == 404
+    restore = {"status": "approved", "reason": "Belgeler doğrulandı."}
+    assert checked(pg_client.patch(path, headers=token, json=restore))["status"] == "approved"
+    assert pg_client.get(public_path).status_code == 200
+    with pg_sessions() as session:
+        entries = session.scalars(select(AdminAuditLog).where(
+            AdminAuditLog.resource_type == "vendor", AdminAuditLog.resource_id == vendor_id,
+            AdminAuditLog.action_type == "vendor_operating_status_changed",
+        ).order_by(AdminAuditLog.id)).all()
+        assert [entry.actor_user_id for entry in entries] == [admin_id, admin_id]
+        assert [entry.details for entry in entries] == [
+            {"previous_status": "approved", "status": "suspended", "reason": "Belgeleri yeniden doğrulayın."},
+            {"previous_status": "suspended", "status": "approved", "reason": "Belgeler doğrulandı."},
+        ]

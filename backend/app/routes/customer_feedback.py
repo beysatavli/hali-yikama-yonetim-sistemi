@@ -1,9 +1,12 @@
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import Session, joinedload, selectinload
+from starlette.datastructures import UploadFile
 
 from app.auth.admin import active_admin
 from app.auth.appointment_access import require_active_user
@@ -12,18 +15,21 @@ from app.auth.vendor_resources import STAFF_MANAGERS, resource_vendor
 from app.database import get_db
 from app.enums.order_status import OrderStatus
 from app.models.customer_feedback import (
-    CustomerComplaint, UserNotification, VendorReview, VendorReviewModeration, VendorReviewReply, VendorReviewReport,
-    review_is_visible,
+    CustomerComplaint, UserNotification, VendorReview, VendorReviewModeration, VendorReviewRating, VendorReviewReply,
+    VendorReviewReport, review_is_visible,
 )
 from app.models.vendor import Vendor
 from app.routes.audit_request import AuditRequestId
+from app.routes.private_uploads import PRIVATE_HEADERS, bounded_multipart
 from app.schemas.customer_feedback import (
     AdminReviewRead, ComplaintCreate, ComplaintRead, ComplaintStatus, ComplaintUpdate, FeedbackPage, NotificationRead,
-    ReviewCreate, ReviewModerationRead, ReviewModerationWrite, ReviewRead, ReviewReplyRead, ReviewReplyWrite,
+    ReviewCreate, ReviewModerationRead, ReviewModerationWrite, ReviewPhotoRead, ReviewRead, ReviewReplyRead, ReviewReplyWrite,
     ReviewReportCreate, ReviewReportRead, ReviewReportReceipt, ReviewReportStatus, ReviewReportUpdate, VendorReviewRead,
 )
 from app.services.admin_audit_service import record_admin_action
 from app.services.order_policy_service import customer_order
+from app.services.photo_storage import MAX_PHOTO_BYTES, PhotoStorage, PhotoUploadError
+from app.services.review_photo_service import attach_review_photo, get_review_photo_storage, review_photo_content
 
 
 router = APIRouter(prefix="/api", tags=["Customer feedback"])
@@ -34,6 +40,8 @@ UserId = Annotated[int, Depends(get_current_user_id)]
 ResourceId = Annotated[int, Path(gt=0, le=2**63 - 1)]
 Offset = Annotated[int, Query(ge=0, le=2**63 - 1)]
 Limit = Annotated[int, Query(ge=1, le=100)]
+ReviewPhotoStorage = Annotated[PhotoStorage, Depends(get_review_photo_storage)]
+REVIEW_DETAILS = (selectinload(VendorReview.criterion_ratings), selectinload(VendorReview.photos))
 
 
 def owned_order(db: Session, order_id: int, customer: dict, *, lock: bool = False):
@@ -55,16 +63,96 @@ def create_review(order_id: ResourceId, body: ReviewCreate, customer: Customer, 
     order = owned_order(db, order_id, customer, lock=True)
     if order.status != OrderStatus.DELIVERED:
         raise HTTPException(409, detail="Değerlendirme için önce teslimi onaylayın.")
-    existing = db.scalar(select(VendorReview).where(VendorReview.order_id == order.id))
+    statement = select(VendorReview).options(*REVIEW_DETAILS).where(VendorReview.order_id == order.id)
+    existing = db.scalar(statement)
+    ratings = {item.criterion: item.rating for item in body.criterion_ratings}
     if existing:
-        if (existing.rating, existing.review_text) == (body.rating, body.review_text):
+        saved = {item.criterion: item.rating for item in existing.criterion_ratings}
+        if (existing.rating, existing.review_text, saved) == (body.rating, body.review_text, ratings):
             return existing
         raise HTTPException(409, detail="Bu sipariş daha önce değerlendirildi.")
-    review = VendorReview(order_id=order.id, customer_id=order.customer_id, vendor_id=order.vendor_id, **body.model_dump())
+    review = VendorReview(
+        order_id=order.id, customer_id=order.customer_id, vendor_id=order.vendor_id,
+        rating=body.rating, review_text=body.review_text,
+        criterion_ratings=[VendorReviewRating(criterion=criterion, rating=rating) for criterion, rating in ratings.items()],
+    )
     db.add(review)
     db.commit()
-    db.refresh(review)
-    return review
+    return db.scalar(statement)
+
+
+def upload_order_review_photo(
+    order_id: int, customer: dict, db: Session, file: UploadFile, storage: PhotoStorage,
+) -> tuple[int, bool]:
+    order = owned_order(db, order_id, customer)
+    review = db.scalar(select(VendorReview).where(VendorReview.order_id == order.id).with_for_update())
+    if review is None:
+        raise HTTPException(404, detail="Bu siparişin değerlendirmesi bulunamadı.")
+    require_review_vendor(db, review.vendor_id)
+    moderation = db.get(VendorReviewModeration, review.id)
+    if moderation is not None and moderation.hidden:
+        raise HTTPException(409, detail="Gizlenmiş değerlendirmeye fotoğraf eklenemez.")
+    return attach_review_photo(
+        db, review, file.file.read(MAX_PHOTO_BYTES + 1), file.content_type, file.filename or "", storage,
+    )
+
+
+@router.post(
+    "/orders/{order_id}/review/photos", response_model=ReviewPhotoRead, status_code=201,
+    responses={200: {"model": ReviewPhotoRead}},
+    openapi_extra={"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
+        "type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}},
+    }}}}},
+)
+async def upload_review_photo(
+    order_id: ResourceId, request: Request, response: Response, customer: Customer, db: Db, storage: ReviewPhotoStorage,
+):
+    try:
+        async with bounded_multipart(
+            request, limit=MAX_PHOTO_BYTES + 64 * 1024, max_fields=0, label="Değerlendirme fotoğrafı",
+        ) as bounded:
+            file = (await bounded.form()).get("file")
+            if not isinstance(file, UploadFile):
+                raise HTTPException(422, detail="Fotoğraf file alanında gönderilmelidir.")
+            photo_id, created = await run_in_threadpool(upload_order_review_photo, order_id, customer, db, file, storage)
+    except PhotoUploadError as error:
+        raise HTTPException(error.status_code, detail=str(error), headers=PRIVATE_HEADERS) from error
+    except HTTPException as error:
+        error.headers = {**(error.headers or {}), **PRIVATE_HEADERS}
+        raise
+    except IntegrityError as error:
+        raise HTTPException(409, detail="Değerlendirme fotoğrafı kaydedilemedi.", headers=PRIVATE_HEADERS) from error
+    except (DBAPIError, OSError) as error:
+        raise HTTPException(503, detail="Değerlendirme fotoğrafı şu anda kaydedilemiyor.", headers=PRIVATE_HEADERS) from error
+    if not created:
+        response.status_code = 200
+    response.headers.update(PRIVATE_HEADERS)
+    return ReviewPhotoRead(id=photo_id)
+
+
+def review_photo_response(photo_id: int, db: Session, storage: PhotoStorage, *, public: bool) -> Response:
+    try:
+        content, mime_type = review_photo_content(db, photo_id, storage, public=public)
+    except FileNotFoundError as error:
+        raise HTTPException(404, detail="Değerlendirme fotoğrafı bulunamadı.", headers=PRIVATE_HEADERS) from error
+    except (DBAPIError, OSError) as error:
+        raise HTTPException(503, detail="Değerlendirme fotoğrafı şu anda kullanılamıyor.", headers=PRIVATE_HEADERS) from error
+    return Response(content, media_type=mime_type, headers={
+        **PRIVATE_HEADERS, "X-Content-Type-Options": "nosniff",
+    })
+
+
+@router.get("/review-photos/{photo_id}/content", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
+def read_review_photo(photo_id: ResourceId, db: Db, storage: ReviewPhotoStorage):
+    return review_photo_response(photo_id, db, storage, public=True)
+
+
+@router.get(
+    "/admin/review-photos/{photo_id}/content", response_class=Response, dependencies=[Depends(active_admin)],
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+def read_admin_review_photo(photo_id: ResourceId, db: Db, storage: ReviewPhotoStorage):
+    return review_photo_response(photo_id, db, storage, public=False)
 
 
 def require_review_vendor(db: Session, vendor_id: int) -> None:
@@ -84,9 +172,10 @@ def lock_review(db: Session, review_id: int, vendor_id: int | None = None) -> Ve
 
 
 @router.get("/vendors/{vendor_id}/reviews", response_model=FeedbackPage[VendorReviewRead])
-def vendor_reviews(vendor_id: ResourceId, db: Db, offset: Offset = 0, limit: Limit = 25):
+def vendor_reviews(vendor_id: ResourceId, response: Response, db: Db, offset: Offset = 0, limit: Limit = 25):
     require_review_vendor(db, vendor_id)
-    statement = select(VendorReview).options(joinedload(VendorReview.reply)).where(
+    response.headers.update(PRIVATE_HEADERS)
+    statement = select(VendorReview).options(*REVIEW_DETAILS, joinedload(VendorReview.reply)).where(
         VendorReview.vendor_id == vendor_id, review_is_visible(),
     ).order_by(VendorReview.created_at.desc(), VendorReview.id.desc())
     return list_page(db, statement, offset, limit)
@@ -142,7 +231,7 @@ def report_review(vendor_id: ResourceId, review_id: ResourceId, body: ReviewRepo
 def admin_reviews(response: Response, db: Db, hidden: bool | None = None, offset: Offset = 0, limit: Limit = 25):
     response.headers["Cache-Control"] = "no-store"
     statement = select(VendorReview).options(
-        joinedload(VendorReview.reply), joinedload(VendorReview.moderation),
+        *REVIEW_DETAILS, joinedload(VendorReview.reply), joinedload(VendorReview.moderation),
     ).order_by(VendorReview.created_at.desc(), VendorReview.id.desc())
     if hidden is not None:
         statement = statement.where(~review_is_visible() if hidden else review_is_visible())

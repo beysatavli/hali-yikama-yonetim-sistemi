@@ -22,6 +22,13 @@ class VendorReview(BaseModel):
     review_note: str | None = None
 
 
+class VendorStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    status: Literal["approved", "suspended"]
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class VendorMinimumOrderUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

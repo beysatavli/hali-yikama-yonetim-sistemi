@@ -1,6 +1,17 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
+
+
+ManagedAccountRole = Literal["customer", "admin"]
+
+
+class AdminUserRoleChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    assigned: bool = Field(strict=True)
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class AdminUserRead(BaseModel):

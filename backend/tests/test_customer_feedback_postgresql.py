@@ -1,6 +1,8 @@
 from decimal import Decimal
+from io import BytesIO
 from uuid import UUID, uuid4
 
+from PIL import Image
 from sqlalchemy import select, text
 
 from app.models.admin_audit_log import AdminAuditLog
@@ -120,6 +122,7 @@ def test_review_reply_report_and_moderation_control_public_ratings(admin, facili
 
     initial = checked(pg_client.get(reviews))["items"][0]
     assert initial["reply"] is None
+    assert initial["criterion_ratings"] == [] and initial["photos"] == []
     assert "order_id" not in initial and "customer_id" not in initial
     assert pg_client.put(reply_path, headers=customer, json={"body": "Teşekkürler."}).status_code == 403
     assert pg_client.put(reply_path, headers=courier, json={"body": "Teşekkürler."}).status_code == 403
@@ -196,3 +199,87 @@ def test_review_reply_report_and_moderation_control_public_ratings(admin, facili
         assert [row.request_id for row in audit] == [
             UUID(response.headers["X-Request-ID"]) for response in (hide_response, close_response, restore_response)
         ]
+
+
+def review_image(color: str) -> bytes:
+    output = BytesIO()
+    exif = Image.Exif()
+    exif[270] = "Bilgi yayınlanmamalı"
+    Image.new("RGB", (16, 12), color).save(output, "JPEG", exif=exif)
+    return output.getvalue()
+
+
+def test_review_criteria_and_photo_publication_follow_moderation(
+    admin, facility, pg_client, pg_sessions, monkeypatch, tmp_path,
+):
+    monkeypatch.setenv("MEDIA_ROOT", str(tmp_path))
+    _, admin_token = admin
+    customer = headers(facility["customer"], "customer")
+    other = headers(facility["owner"], "customer")
+    order_id = facility["order"]
+    review_path = f"/api/orders/{order_id}/review"
+    upload_path = review_path + "/photos"
+    public_list = f"/api/vendors/{facility['vendor']}/reviews"
+    scores = [{"criterion": "staff", "rating": 4}, {"criterion": "cleaning_quality", "rating": 5}]
+    review_data = {"rating": 4, "review_text": "Halı temiz geldi.", "criterion_ratings": scores}
+
+    def upload(color, account=customer):
+        return pg_client.post(upload_path, headers=account, files={
+            "file": ("evde-cekilen.jpg", review_image(color), "image/jpeg"),
+        })
+
+    assert pg_client.post(review_path, headers=customer, json=review_data).status_code == 409
+    assert upload("red").status_code == 404
+    decide_quote(pg_client, facility)
+    apply(pg_sessions, provider_result(bind(pg_sessions, begin(pg_sessions, facility))))
+    with pg_sessions.begin() as session:
+        session.get(Order, order_id).status = "delivered"
+
+    for invalid in (
+        [scores[0], scores[0]], [{"criterion": "unknown", "rating": 4}],
+        [{"criterion": "staff", "rating": True}], [{"criterion": "staff", "rating": 6}],
+    ):
+        invalid_review = review_data | {"criterion_ratings": invalid}
+        assert pg_client.post(review_path, headers=customer, json=invalid_review).status_code == 422
+    assert pg_client.post(review_path, headers=other, json=review_data).status_code == 404
+    review = checked(pg_client.post(review_path, headers=customer, json=review_data), 201)
+    assert review["criterion_ratings"] == scores[::-1] and review["photos"] == []
+    same_review = review_data | {"criterion_ratings": scores[::-1]}
+    assert checked(pg_client.post(review_path, headers=customer, json=same_review), 201) == review
+    changed = review_data | {"criterion_ratings": [scores[0] | {"rating": 3}]}
+    assert pg_client.post(review_path, headers=customer, json=changed).status_code == 409
+
+    assert pg_client.post(upload_path).status_code == 401
+    assert upload("red", other).status_code == 404
+    assert pg_client.post(upload_path, headers=customer, files={"file": ("bad.jpg", b"bad", "image/jpeg")}).status_code == 422
+    photo = checked(upload("red"), 201)
+    assert checked(upload("red")) == photo
+    assert set(photo) == {"id", "content_url"}
+    content = pg_client.get(photo["content_url"])
+    assert content.status_code == 200 and content.headers["content-type"] == "image/jpeg"
+    assert content.headers["cache-control"] == "private, no-store"
+    with Image.open(BytesIO(content.content)) as image:
+        assert image.size == (16, 12) and not image.getexif()
+
+    for color in ("blue", "green", "yellow", "black"):
+        checked(upload(color), 201)
+    assert upload("white").status_code == 409
+    assert checked(upload("red")) == photo
+    assert len(list((tmp_path / "review-photos").glob("*.jpg"))) == 5
+    public = next(item for item in checked(pg_client.get(public_list))["items"] if item["id"] == review["id"])
+    assert public["criterion_ratings"] == review["criterion_ratings"]
+    assert len(public["photos"]) == 5 and public["photos"][0] == photo
+    assert "customer_id" not in public and "order_id" not in public
+
+    moderation = f"/api/admin/reviews/{review['id']}/moderation"
+    checked(pg_client.patch(moderation, headers=admin_token, json={"hidden": True, "reason": "Yorum incelemede."}))
+    assert all(item["id"] != review["id"] for item in checked(pg_client.get(public_list))["items"])
+    assert pg_client.get(photo["content_url"]).status_code == 404
+    assert upload("white").status_code == 409
+    admin_content = f"/api/admin/review-photos/{photo['id']}/content"
+    assert pg_client.get(admin_content, headers=customer).status_code == 403
+    assert pg_client.get(admin_content, headers=admin_token).content == content.content
+    admin_list = checked(pg_client.get("/api/admin/reviews", headers=admin_token, params={"hidden": True}))
+    assert next(item for item in admin_list["items"] if item["id"] == review["id"])["photos"][0] == photo
+    checked(pg_client.patch(moderation, headers=admin_token, json={"hidden": False, "reason": "İnceleme tamamlandı."}))
+    assert pg_client.get(photo["content_url"]).status_code == 200

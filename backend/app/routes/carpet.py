@@ -1,12 +1,15 @@
 from contextlib import contextmanager
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
 from app.database import get_db
+from app.routes.private_uploads import PRIVATE_HEADERS
 from app.schemas.carpet import CarpetCreate, CarpetStatusUpdate
+from app.schemas.carpet_maintenance_reminder import MaintenanceReminderRead, MaintenanceReminderWrite
+from app.services.carpet_maintenance_reminder_service import get_reminder, pause_reminder, save_reminder
 from app.services.carpet_service import CarpetService
 
 
@@ -46,6 +49,7 @@ def serialize_carpet(carpet):
         "width_m": float(carpet.width_m) if carpet.width_m is not None else None,
         "sqm": float(carpet.sqm) if carpet.sqm is not None else None,
         "color": carpet.color,
+        "texture": carpet.texture,
         "description": carpet.description,
         "is_active": carpet.is_active,
     }
@@ -116,3 +120,34 @@ def set_carpet_active(carpet_id: int, data: CarpetStatusUpdate,
         if carpet is None:
             raise HTTPException(404, detail="Halı bulunamadı.")
         return serialize_carpet(carpet)
+
+
+@router.get("/{carpet_id}/maintenance-reminder", response_model=MaintenanceReminderRead | None)
+def get_maintenance_reminder(
+    carpet_id: int, response: Response, user: dict = Depends(require_role("customer")),
+    session: Session = Depends(get_db),
+):
+    with carpet_errors(session):
+        reminder = get_reminder(session, user["user_id"], carpet_id)
+    response.headers.update(PRIVATE_HEADERS)
+    return reminder
+
+
+@router.put("/{carpet_id}/maintenance-reminder", response_model=MaintenanceReminderRead)
+def save_maintenance_reminder(
+    carpet_id: int, data: MaintenanceReminderWrite, response: Response,
+    user: dict = Depends(require_role("customer")), session: Session = Depends(get_db),
+):
+    with carpet_errors(session):
+        reminder = save_reminder(session, user["user_id"], carpet_id, data)
+    response.headers.update(PRIVATE_HEADERS)
+    return reminder
+
+
+@router.delete("/{carpet_id}/maintenance-reminder", status_code=204)
+def pause_maintenance_reminder(
+    carpet_id: int, user: dict = Depends(require_role("customer")), session: Session = Depends(get_db),
+):
+    with carpet_errors(session):
+        pause_reminder(session, user["user_id"], carpet_id)
+    return Response(status_code=204, headers=PRIVATE_HEADERS)
