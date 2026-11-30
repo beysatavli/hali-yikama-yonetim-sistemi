@@ -120,11 +120,14 @@ DECLARE
     previous_quote_type VARCHAR(20);
 BEGIN
     IF TG_OP = 'UPDATE'
-       AND OLD.status <> 'draft'
+       AND (OLD.status <> 'draft' OR EXISTS (
+           SELECT 1 FROM public.quotes child
+           WHERE child.previous_quote_id = OLD.id
+       ))
        AND (NEW.order_id, NEW.version_number, NEW.quote_type, NEW.previous_quote_id)
            IS DISTINCT FROM
            (OLD.order_id, OLD.version_number, OLD.quote_type, OLD.previous_quote_id) THEN
-        RAISE EXCEPTION 'Gönderilmiş teklifin revizyon zinciri değiştirilemez.';
+        RAISE EXCEPTION 'Kullanılan teklif revizyon zinciri değiştirilemez.';
     END IF;
 
     IF NEW.version_number = 1 THEN
