@@ -17,6 +17,7 @@ import '../models/ai_analysis.dart';
 import '../models/campaign.dart';
 import '../models/payment.dart';
 import '../models/reorder.dart';
+import '../models/reminder.dart';
 import '../models/app_notification.dart';
 import '../models/appointment.dart';
 import '../models/delivery_qr.dart';
@@ -559,6 +560,44 @@ class ApiService {
     return (data['history'] as List)
         .map((entry) => PassportEntry.fromJson(entry))
         .toList();
+  }
+
+  Future<MaintenanceReminder?> getReminder(int carpetId) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/carpets/$carpetId/maintenance-reminder'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Hatırlatma bilgisi yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data == null ? null : MaintenanceReminder.fromJson(data);
+  }
+
+  Future<MaintenanceReminder> saveReminder(int carpetId, int months) async {
+    final response = await _client.put(
+      Uri.parse('$baseUrl/api/carpets/$carpetId/maintenance-reminder'),
+      headers: _authHeaders,
+      body: jsonEncode({'interval_months': months}),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Hatırlatma kaydedilemedi.',
+      );
+    }
+    return MaintenanceReminder.fromJson(data);
+  }
+
+  Future<void> pauseReminder(int carpetId) async {
+    final response = await _client.delete(
+      Uri.parse('$baseUrl/api/carpets/$carpetId/maintenance-reminder'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 204) {
+      throw ApiException('Hatırlatma kapatılamadı.');
+    }
   }
 
   Future<void> loadStainTypes() async {

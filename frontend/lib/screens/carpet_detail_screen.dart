@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import 'carpet_form_screen.dart';
 import 'order_detail_screen.dart';
 import '../theme.dart';
+import '../widgets/reminder_card.dart';
 import '../widgets/soft.dart';
 
 class CarpetDetailScreen extends StatefulWidget {
@@ -163,6 +164,8 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        ReminderCard(carpetId: _carpet.id, archived: !_carpet.isActive),
         const SectionHeading('Yıkama geçmişi'),
         const SizedBox(height: 8),
         ..._buildHistory(),

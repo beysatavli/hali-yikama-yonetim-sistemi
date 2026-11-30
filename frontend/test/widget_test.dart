@@ -35,6 +35,7 @@ import 'package:frontend/models/ai_analysis.dart';
 import 'package:frontend/models/campaign.dart';
 import 'package:frontend/models/payment.dart';
 import 'package:frontend/models/reorder.dart';
+import 'package:frontend/models/reminder.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -921,5 +922,20 @@ void main() {
         {'criterion': 'staff', 'rating': 3},
       ],
     });
+  });
+
+  test('maintenance reminder reads its plan', () {
+    final reminder = MaintenanceReminder.fromJson({
+      'id': 1,
+      'carpet_id': 4,
+      'interval_months': 6,
+      'next_reminder_at': '2027-06-01T10:00:00+03:00',
+      'last_notification_id': null,
+      'is_active': true,
+      'updated_at': '2026-11-30T10:00:00+03:00',
+    });
+    expect(reminder.intervalMonths, 6);
+    expect(reminder.isActive, true);
+    expect(reminder.nextText, '1.6.2027');
   });
 }

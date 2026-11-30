@@ -119,4 +119,13 @@ void main() {
     expect(sent.url.path, '/api/orders/3/review/photos');
     expect(sent.headers['Authorization'], 'Bearer abc');
   });
+
+  test('a carpet without a reminder gives null', () async {
+    final service = ApiService(
+      client: MockClient((request) async => http.Response('null', 200)),
+    );
+    service.token = 'abc';
+
+    expect(await service.getReminder(4), null);
+  });
 }
