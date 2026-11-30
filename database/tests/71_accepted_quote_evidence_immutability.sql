@@ -79,6 +79,14 @@ BEGIN
     VALUES ('TEST-EVIDENCE-' || transaction_tag, customer_id, vendor_id)
     RETURNING id INTO test_order_id;
 
+    INSERT INTO public.order_media_consents (
+        order_id, customer_id, consent_type, decision,
+        consent_version, consent_text
+    ) VALUES (
+        test_order_id, customer_id, 'photo_storage', 'granted',
+        'test-v1', 'Test fotoğraf saklama izni'
+    );
+
     INSERT INTO public.carpets (
         customer_id, carpet_type_id, name, length_m, width_m
     )
@@ -273,4 +281,5 @@ END;
 $accepted_quote_evidence_tests$;
 
 ROLLBACK;
+
 
