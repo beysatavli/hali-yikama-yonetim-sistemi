@@ -1,0 +1,29 @@
+backend/node_modules/
+backend/.env
+backend/.venv/
+backend/__pycache__/
+backend/app/**/__pycache__/
+.DS_Store
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+.env
+
+# Local PDF deliverables; keep them out of GitHub.
+/output/pdf/
+
+# Yerel demo ve diğer dallardan kalan derleme çıktıları.
+.demo/
+.venv/
+node_modules/
+dist/
+/frontend/build/
+/frontend/.dart_tool/
+**/ephemeral/
+/frontend/android/local.properties
+/frontend/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+/frontend/ios/Flutter/Generated.xcconfig
+/frontend/ios/Flutter/flutter_export_environment.sh
+/frontend/ios/Runner/GeneratedPluginRegistrant.*

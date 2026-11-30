@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TABLE public.order_items
+ADD COLUMN IF NOT EXISTS stain_treatment_requested BOOLEAN NOT NULL DEFAULT FALSE;
+
+COMMIT;

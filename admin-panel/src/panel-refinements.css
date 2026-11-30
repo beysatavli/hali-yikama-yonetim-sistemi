@@ -1,0 +1,61 @@
+.main-content button,
+.sidebar button {
+  min-height: 44px;
+}
+
+.main-content button,
+.main-content .finance-tabs button {
+  padding: 8px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #1e3a5f;
+  font: inherit;
+  cursor: pointer;
+}
+
+.main-content button[aria-pressed="true"] {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: white;
+}
+
+.main-content button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.main-content :focus-visible, .sidebar :focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.api-table {
+  margin-block: 12px;
+}
+
+.api-table thead {
+  background: #f1f5f9;
+}
+
+.api-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.api-table th, .api-table td {
+  vertical-align: middle;
+}
+
+.api-detail fieldset {
+  min-width: 0;
+}
+
+.api-detail fieldset > label {
+  display: block;
+  margin-block: 10px;
+}
+
+.api-detail input:not([type="checkbox"]), .api-detail textarea {
+  max-width: 100%;
+  font: inherit;
+}

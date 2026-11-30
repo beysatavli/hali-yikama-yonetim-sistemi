@@ -1,0 +1,27 @@
+from enum import Enum
+
+
+class OrderStatus(str, Enum):
+    PENDING = "pending"
+    PICKUP_SCHEDULED = "pickup_scheduled"
+    PICKED_UP = "picked_up"
+    AT_FACILITY = "at_facility"
+    UNDER_INSPECTION = "under_inspection"
+    AWAITING_PRICE_APPROVAL = "awaiting_price_approval"
+    PRICE_REJECTED = "price_rejected"
+    RETURN_SCHEDULED = "return_scheduled"
+    RETURNING = "returning"
+    RETURNED = "returned"
+    AWAITING_PAYMENT = "awaiting_payment"
+    PAID = "paid"
+    WASHING = "washing"
+    STAIN_TREATMENT = "stain_treatment"
+    WASHED = "washed"
+    DRYING = "drying"
+    QUALITY_CONTROL = "quality_control"
+    REWORK = "rework"
+    PACKAGED = "packaged"
+    READY_FOR_DELIVERY = "ready_for_delivery"
+    OUT_FOR_DELIVERY = "out_for_delivery"
+    DELIVERED = "delivered"
+    CANCELLED = "cancelled"
