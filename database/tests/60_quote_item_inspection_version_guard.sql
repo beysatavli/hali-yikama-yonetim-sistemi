@@ -109,9 +109,13 @@ BEGIN
 
     -- Olumsuz: aynı halının ikinci kalemi farklı kontrol sürümüne bağlanamaz.
     INSERT INTO public.quotes (
-        order_id, created_by, version_number, quote_type
+        order_id, created_by, version_number, quote_type,
+        previous_quote_id, revision_reason
     )
-    VALUES (test_order_id, owner_id, 2, 'final')
+    VALUES (
+        test_order_id, owner_id, 2, 'final',
+        positive_quote_id, 'Farklı kontrol sürümü testi'
+    )
     RETURNING id INTO negative_quote_id;
 
     INSERT INTO public.quote_items (
@@ -149,3 +153,4 @@ END;
 $quote_item_inspection_version_tests$;
 
 ROLLBACK;
+
