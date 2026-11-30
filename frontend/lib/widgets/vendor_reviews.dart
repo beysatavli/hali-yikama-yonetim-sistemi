@@ -24,6 +24,49 @@ class _VendorReviewsState extends State<VendorReviews> {
     _reviewsFuture = api.getReviews(widget.vendorId);
   }
 
+  Future<void> _report(int reviewId) async {
+    final controller = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Değerlendirmeyi bildir'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Bu yorum neden uygunsuz?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Gönder'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (reason == null || reason.isEmpty || !mounted) return;
+
+    var message = 'Bildiriminiz yöneticilere iletildi.';
+    try {
+      await api.reportReview(widget.vendorId, reviewId, reason);
+    } on ApiException catch (e) {
+      message = e.message;
+    } catch (e) {
+      message = 'Sunucuya bağlanılamadı.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -59,6 +102,14 @@ class _VendorReviewsState extends State<VendorReviews> {
                           review.dateText,
                           style: const TextStyle(color: Colors.black54),
                         ),
+                        if (review.id != null)
+                          IconButton(
+                            onPressed: () => _report(review.id!),
+                            icon: const Icon(Icons.flag_outlined, size: 20),
+                            tooltip: 'Bildir',
+                            color: Colors.black45,
+                            visualDensity: VisualDensity.compact,
+                          ),
                       ],
                     ),
                     if (review.criteria.isNotEmpty) ...[

@@ -45,6 +45,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   bool _sameAddress = true;
   PriceEstimate? _estimate;
   String? _estimatedBody;
+  bool _termsAccepted = false;
   List<TimeSlot> _slots = [];
   int? _selectedSlotId;
   bool _loading = true;
@@ -159,6 +160,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   bool get _estimateIsCurrent =>
       _estimate != null && jsonEncode(_buildOrderBody()) == _estimatedBody;
 
+  bool get _termsOk => _estimate?.termsVersion == null || _termsAccepted;
+
   bool _checkForm() {
     if (!_formKey.currentState!.validate()) return false;
     if (_selectedIds.isEmpty) {
@@ -186,6 +189,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       setState(() {
         _estimate = estimate;
         _estimatedBody = jsonEncode(body);
+        _termsAccepted = false;
       });
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -197,7 +201,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   }
 
   Future<void> _send() async {
-    if (!_checkForm() || !_estimateIsCurrent) return;
+    if (!_checkForm() || !_estimateIsCurrent || !_termsOk) return;
     setState(() {
       _sending = true;
       _error = null;
@@ -207,6 +211,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final order = await api.createOrderWithEstimate(
         _buildOrderBody(),
         _estimate!.token,
+        _estimate!.termsVersion,
       );
       var message = 'Siparişiniz alındı! Saat talebiniz firmaya iletildi.';
       try {
@@ -420,9 +425,32 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
               carpetNames: [for (final carpet in _selectedCarpets) carpet.name],
             ),
             const SizedBox(height: 16),
+            if (_estimate!.termsText != null) ...[
+              SoftBox(
+                child: CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: AppColors.deep,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text(
+                    'Hizmet koşullarını okudum, kabul ediyorum.',
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      _estimate!.termsText!,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  value: _termsAccepted,
+                  onChanged: (checked) =>
+                      setState(() => _termsAccepted = checked == true),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
           ],
           FilledButton(
-            onPressed: _sending
+            onPressed: _sending || (_estimateIsCurrent && !_termsOk)
                 ? null
                 : (_estimateIsCurrent ? _send : _calculate),
             child: _sending

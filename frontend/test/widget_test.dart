@@ -974,4 +974,25 @@ void main() {
     );
     expect(newRequestKey() == key, false);
   });
+
+  test('estimate terms and review ids', () {
+    final estimate = PriceEstimate.fromJson({
+      'total_amount': '500.00',
+      'conditional_return_fee': '0.00',
+      'preview_token': 'abc',
+      'warnings': [],
+      'items': [],
+      'service_terms': {'version': 'estimate-2026-11-29', 'text': 'Koşullar'},
+    });
+    expect(estimate.termsVersion, 'estimate-2026-11-29');
+    expect(estimate.termsText, 'Koşullar');
+
+    final review = Review.fromJson({
+      'id': 12,
+      'rating': 4,
+      'review_text': null,
+      'created_at': '2026-11-20T10:00:00Z',
+    });
+    expect(review.id, 12);
+  });
 }

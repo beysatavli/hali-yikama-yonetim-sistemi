@@ -19,6 +19,7 @@ const complaintCategoryNames = {
 };
 
 class Review {
+  final int? id;
   final int rating;
   final String? text;
   final DateTime createdAt;
@@ -27,6 +28,7 @@ class Review {
   final List<int> photoIds;
 
   Review({
+    this.id,
     required this.rating,
     required this.text,
     required this.createdAt,
@@ -37,6 +39,7 @@ class Review {
 
   factory Review.fromJson(Map<String, dynamic> json) {
     return Review(
+      id: json['id'] as int?,
       rating: json['rating'] as int,
       text: json['review_text'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String).toLocal(),

@@ -520,11 +520,16 @@ class ApiService {
   Future<Order> createOrderWithEstimate(
     Map<String, dynamic> body,
     String previewToken,
+    String? termsVersion,
   ) async {
     final response = await _client.post(
       Uri.parse('$baseUrl/api/orders/with-estimate'),
       headers: _authHeaders,
-      body: jsonEncode({...body, 'preview_token': previewToken}),
+      body: jsonEncode({
+        ...body,
+        'preview_token': previewToken,
+        'terms_version': ?termsVersion,
+      }),
     );
     final data = jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode != 201) {
@@ -831,6 +836,11 @@ class ApiService {
       throw ApiException(detail is String ? detail : fallback);
     }
   }
+
+  Future<void> reportReview(int vendorId, int reviewId, String reason) =>
+      _postFeedback('/api/vendors/$vendorId/reviews/$reviewId/reports', {
+        'reason': reason,
+      }, 'Bildirim gönderilemedi.');
 
   Future<List<Complaint>> getComplaints(int orderId) async {
     final response = await _client.get(
