@@ -25,6 +25,7 @@ from app.models.vendor_stain_price import VendorStainPrice
 from app.schemas.system_parameter import PlatformSettings
 from app.services.order_policy_service import estimate_terms, record_terms
 from app.services.order_service import OrderService
+from app.services.subscription_usage_service import SubscriptionLimitReached
 from app.services.vendor_discovery_service import MAX_MONEY, area_query
 from app.services.system_parameter_service import ensure_order_intake_open, get_platform_settings
 
@@ -99,6 +100,8 @@ class OrderEstimateService:
         # This builds transient objects only; previews never insert orders/quotes.
         try:
             order = OrderService.prepare_order(session, user_id, data, lock_carpets=lock_carpets)
+        except SubscriptionLimitReached:
+            raise
         except ValueError as error:
             message = str(error)
             if message.startswith("Müşteri bulunamadı") or "müşteri rolüne" in message:

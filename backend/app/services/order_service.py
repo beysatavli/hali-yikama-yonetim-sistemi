@@ -20,6 +20,7 @@ from app.services.appointment_service import AppointmentService
 from app.services.order_policy_service import customer_order, has_accepted_terms
 from app.services.payment_service import PaymentService
 from app.services.quality_control_service import can_package, current_quality_results
+from app.services.subscription_usage_service import require_order_capacity
 from app.services.system_parameter_service import OrderEstimateRequired, ensure_order_intake_open, get_platform_settings
 
 
@@ -56,11 +57,13 @@ class OrderService:
         if not any(role.code == "customer" for role in customer.roles):
             raise ValueError("Bu kullanıcı müşteri rolüne sahip değil.")
 
-        # Keep the approved status stable until checkout commits, including across an admin suspension.
+        # Order creation and subscription changes share the vendor lock.
         vendor = session.get(Vendor, order_data["vendor_id"],
-                             populate_existing=lock_carpets, with_for_update={"read": True} if lock_carpets else None)
+                             populate_existing=lock_carpets, with_for_update=lock_carpets)
         if vendor is None or vendor.status != "approved" or vendor.deleted_at is not None:
             raise ValueError("Firma bulunamadı veya onaylı değil.")
+        if lock_carpets:
+            require_order_capacity(session, vendor.id)
 
         # Archive and checkout lock the same carpet rows in a stable order.
         # A concurrent archive either precedes this order or follows its commit.

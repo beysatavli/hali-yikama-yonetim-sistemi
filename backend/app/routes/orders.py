@@ -16,6 +16,7 @@ from app.services.demo_payment_service import settle_demo_payment
 from app.services.order_operations_service import list_operation_queue
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
+from app.services.subscription_usage_service import SubscriptionLimitReached
 from app.services.system_parameter_service import OrderEstimateRequired, OrderIntakePaused
 
 
@@ -93,7 +94,7 @@ def create_order(
         return serialize_order(order)
     except OrderIntakePaused as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
-    except OrderEstimateRequired as error:
+    except (OrderEstimateRequired, SubscriptionLimitReached) as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except ValueError as error:
         session.rollback()

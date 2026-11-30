@@ -2,7 +2,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.admin import active_admin
@@ -27,6 +27,7 @@ from app.services.road_matrix_service import RoutingError
 from app.services.address_service import AddressService
 from app.services.campaign_service import featured_campaign_exists
 from app.services.route_plan_service import plan_route
+from app.services.subscription_usage_service import sponsored_subscription_exists
 from app.services.vendor_comparison_service import compare_vendors
 from app.services.vendor_discovery_service import ServiceAreaService, VendorDiscoveryService, serialize_area, vendor_review_stats
 from app.services.vendor_service import VendorService
@@ -62,10 +63,14 @@ def serialize_public_vendor(vendor, average, review_count, is_featured):
 def public_vendor_query():
     reviews = vendor_review_stats()
     return (
-        select(Vendor, reviews.c.average_rating, func.coalesce(reviews.c.review_count, 0), featured_campaign_exists())
+        select(Vendor, reviews.c.average_rating, func.coalesce(reviews.c.review_count, 0), featured_vendor())
         .outerjoin(reviews, reviews.c.vendor_id == Vendor.id)
         .where(Vendor.status == "approved", Vendor.deleted_at.is_(None))
     )
+
+
+def featured_vendor():
+    return or_(featured_campaign_exists(), sponsored_subscription_exists())
 
 
 @router.get("/")
@@ -165,7 +170,7 @@ def compare_selected_vendors(
 def discovery_page(session: Session, filters: VendorSearch, *, recommend: bool = False, origin: Coordinates | None = None):
     rows, areas, has_more = VendorDiscoveryService.search(session, filters, recommend=recommend, origin=origin)
     featured_ids = set(session.scalars(select(Vendor.id).where(
-        Vendor.id.in_(areas), featured_campaign_exists(),
+        Vendor.id.in_(areas), featured_vendor(),
     ))) if areas else set()
     items = []
     for vendor, price, next_pickup, average, review_count, *recommendation in rows:

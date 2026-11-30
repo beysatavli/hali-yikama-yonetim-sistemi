@@ -751,6 +751,7 @@ firma sahibine açıktır.
 | Firma aboneliklerini incele | `GET /api/admin/vendor-subscriptions` |
 | Etkin paketleri listele | `GET /api/vendors/{vendor_id}/subscription-plans` |
 | Abonelik geçmişini oku veya abonelik başlat | `GET` veya `POST /api/vendors/{vendor_id}/subscriptions` |
+| Etkin paket ve kullanılan limitleri oku | `GET /api/vendors/{vendor_id}/subscription-usage` |
 | Aboneliği iptal et | `POST /api/vendors/{vendor_id}/subscriptions/{subscription_id}/cancel` |
 
 Başlatma isteğinde `plan_id` ve `billing_interval` (`monthly` veya `annual`)
@@ -761,5 +762,11 @@ Aynı açık abonelik yeniden istenirse API mevcut kaydı `200` ile döndürür.
 
 İptalde `{"at_period_end": true}` dönem sonunu, `{"at_period_end": false}`
 hemen iptali seçer. Yerel dönem bitince API geçmişte son durumu gösterir.
-Ödeme tahsilatı, yenileme ve paket limitlerinin uygulanması ticarileştirme
-aşamasında ele alınır.
+
+Admin ve firma panellerinde Abonelikler menüsü bu uçları kullanır. Bir paketin
+personel ve aylık sipariş limitleri, aktif veya deneme aboneliğinin mevcut
+döneminde uygulanır. Personel sayısı aktif üyelikleri, sipariş sayısı İstanbul
+takvim ayındaki oluşturulmuş siparişleri kapsar. Limit dolunca yeni kayıt
+isteği `409` döner. Boş limit veya etkin abonelik bulunmaması sınırsız kullanım
+anlamına gelir. Paketteki sponsorlu görünürlük etkin dönemde firma keşfinde
+gösterilir. Ücretli tahsilat ve yenileme sağlayıcı entegrasyonuna bağlıdır.

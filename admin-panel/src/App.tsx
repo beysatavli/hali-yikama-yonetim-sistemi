@@ -12,6 +12,7 @@ import IcerikYonetimi from './IcerikYonetimi'
 import Raporlar from './Raporlar'
 import KampanyaBildirimYonetimi from './KampanyaBildirimYonetimi'
 import SistemAyarlari from './SistemAyarlari'
+import AbonelikYonetimi from './AbonelikYonetimi'
 
 const overviewLabels = {
   total_vendors: 'Toplam Firma', total_users: 'Toplam Kullanıcı',
@@ -43,6 +44,7 @@ const pages = {
   'Raporlar': Raporlar,
   'Kampanyalar ve Bildirimler': KampanyaBildirimYonetimi,
   'Sistem Ayarları': SistemAyarlari,
+  'Abonelikler': AbonelikYonetimi,
 }
 
 export default function App() {
