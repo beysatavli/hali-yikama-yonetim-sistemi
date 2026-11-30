@@ -33,6 +33,8 @@ DECLARE
     stain_photo_link_id BIGINT;
     damage_photo_link_id BIGINT;
     mutation_sql TEXT;
+    expected_message TEXT;
+    rejection_message TEXT;
     rejected BOOLEAN;
     mutation_count INTEGER := 0;
 BEGIN
@@ -199,36 +201,37 @@ BEGIN
     ) VALUES (quote_id, test_order_id, customer_id, 'accepted', 0, 'TRY');
 
     -- Her işlem kabul edilmiş kanıta dokunmalı ve P0001 ile reddedilmelidir.
-    FOR mutation_sql IN
-        SELECT statement FROM (VALUES
-            (format('UPDATE public.carpet_photos SET caption = %L WHERE id = %s', 'düzenlendi', photo_1_id)),
-            (format('DELETE FROM public.carpet_photos WHERE id = %s', photo_1_id)),
-            (format('INSERT INTO public.carpet_photos (order_item_id, media_file_id, inspection_id, phase, caption) VALUES (%s, %s, %s, %L, %L)', order_item_id, media_file_3_id, accepted_inspection_id, 'inspection', 'yeni')),
-            (format('UPDATE public.carpet_stains SET description = %L WHERE id = %s', 'düzenlendi', stain_1_id)),
-            (format('DELETE FROM public.carpet_stains WHERE id = %s', stain_1_id)),
-            (format('INSERT INTO public.carpet_stains (order_item_id, stain_type_id, reported_by, source, inspection_id, quantity, severity, description) VALUES (%s, %s, %s, %L, %s, 1, %L, %L)', order_item_id, stain_type_id, owner_id, 'facility', accepted_inspection_id, 'light', 'yeni')),
-            (format('UPDATE public.carpet_damages SET description = %L WHERE id = %s', 'düzenlendi', damage_1_id)),
-            (format('DELETE FROM public.carpet_damages WHERE id = %s', damage_1_id)),
-            (format('INSERT INTO public.carpet_damages (order_item_id, reported_by, source, inspection_id, damage_type, severity, description) VALUES (%s, %s, %L, %s, %L, %L, %L)', order_item_id, owner_id, 'facility', accepted_inspection_id, 'tear', 'light', 'yeni')),
-            (format('UPDATE public.media_files SET original_name = %L WHERE id = %s', 'renamed.jpg', media_file_1_id)),
-            (format('DELETE FROM public.media_files WHERE id = %s', media_file_1_id)),
-            (format('UPDATE public.carpet_observation_photos SET linked_by = %s WHERE id = %s', customer_id, stain_photo_link_id)),
-            (format('DELETE FROM public.carpet_observation_photos WHERE id = %s', stain_photo_link_id)),
-            (format('INSERT INTO public.carpet_observation_photos (order_item_id, photo_id, stain_id, linked_by) VALUES (%s, %s, %s, %s)', order_item_id, photo_3_id, stain_2_id, owner_id)),
-            (format('UPDATE public.carpet_observation_photos SET linked_by = %s WHERE id = %s', customer_id, damage_photo_link_id)),
-            (format('DELETE FROM public.carpet_observation_photos WHERE id = %s', damage_photo_link_id)),
-            (format('INSERT INTO public.carpet_observation_photos (order_item_id, photo_id, damage_id, linked_by) VALUES (%s, %s, %s, %s)', order_item_id, photo_3_id, damage_2_id, owner_id))
-        ) AS mutations(statement)
+    FOR mutation_sql, expected_message IN
+        SELECT statement, expected FROM (VALUES
+            (format('UPDATE public.carpet_photos SET caption = %L WHERE id = %s', 'düzenlendi', photo_1_id), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('DELETE FROM public.carpet_photos WHERE id = %s', photo_1_id), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('INSERT INTO public.carpet_photos (order_item_id, media_file_id, inspection_id, phase, caption) VALUES (%s, %s, %s, %L, %L)', order_item_id, media_file_3_id, accepted_inspection_id, 'inspection', 'yeni'), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('UPDATE public.carpet_stains SET description = %L WHERE id = %s', 'düzenlendi', stain_1_id), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('DELETE FROM public.carpet_stains WHERE id = %s', stain_1_id), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('INSERT INTO public.carpet_stains (order_item_id, stain_type_id, reported_by, source, inspection_id, quantity, severity, description) VALUES (%s, %s, %s, %L, %s, 1, %L, %L)', order_item_id, stain_type_id, owner_id, 'facility', accepted_inspection_id, 'light', 'yeni'), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('UPDATE public.carpet_damages SET description = %L WHERE id = %s', 'düzenlendi', damage_1_id), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('DELETE FROM public.carpet_damages WHERE id = %s', damage_1_id), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('INSERT INTO public.carpet_damages (order_item_id, reported_by, source, inspection_id, damage_type, severity, description) VALUES (%s, %s, %L, %s, %L, %L, %L)', order_item_id, owner_id, 'facility', accepted_inspection_id, 'tear', 'light', 'yeni'), 'Kabul edilmiş teklifte kullanılan kontrol kanıtı değiştirilemez veya silinemez.'),
+            (format('UPDATE public.media_files SET original_name = %L WHERE id = %s', 'renamed.jpg', media_file_1_id), 'Kabul edilmiş teklifte kullanılan kanıt dosyasının kaydı değiştirilemez veya silinemez.'),
+            (format('DELETE FROM public.media_files WHERE id = %s', media_file_1_id), 'Kabul edilmiş teklifte kullanılan kanıt dosyasının kaydı değiştirilemez veya silinemez.'),
+            (format('UPDATE public.carpet_observation_photos SET linked_by = %s WHERE id = %s', customer_id, stain_photo_link_id), 'Kabul edilmiş teklifte kullanılan fotoğraf/leke/hasar bağlantısı değiştirilemez.'),
+            (format('DELETE FROM public.carpet_observation_photos WHERE id = %s', stain_photo_link_id), 'Kabul edilmiş teklifte kullanılan fotoğraf/leke/hasar bağlantısı değiştirilemez.'),
+            (format('INSERT INTO public.carpet_observation_photos (order_item_id, photo_id, stain_id, linked_by) VALUES (%s, %s, %s, %s)', order_item_id, photo_3_id, stain_2_id, owner_id), 'Kabul edilmiş teklifte kullanılan fotoğraf/leke/hasar bağlantısı değiştirilemez.'),
+            (format('UPDATE public.carpet_observation_photos SET linked_by = %s WHERE id = %s', customer_id, damage_photo_link_id), 'Kabul edilmiş teklifte kullanılan fotoğraf/leke/hasar bağlantısı değiştirilemez.'),
+            (format('DELETE FROM public.carpet_observation_photos WHERE id = %s', damage_photo_link_id), 'Kabul edilmiş teklifte kullanılan fotoğraf/leke/hasar bağlantısı değiştirilemez.'),
+            (format('INSERT INTO public.carpet_observation_photos (order_item_id, photo_id, damage_id, linked_by) VALUES (%s, %s, %s, %s)', order_item_id, photo_3_id, damage_2_id, owner_id), 'Kabul edilmiş teklifte kullanılan fotoğraf/leke/hasar bağlantısı değiştirilemez.')
+        ) AS mutations(statement, expected)
     LOOP
         rejected := FALSE;
         BEGIN
             EXECUTE mutation_sql;
         EXCEPTION WHEN SQLSTATE 'P0001' THEN
-            rejected := TRUE;
+            GET STACKED DIAGNOSTICS rejection_message = MESSAGE_TEXT;
+            rejected := rejection_message = expected_message;
         END;
 
         IF NOT rejected THEN
-            RAISE EXCEPTION 'Test başarısız: kabul edilmiş kanıt değişikliği engellenmedi: %', mutation_sql;
+            RAISE EXCEPTION 'Test başarısız: doğru kanıt koruması çalışmadı: %', mutation_sql;
         END IF;
         mutation_count := mutation_count + 1;
     END LOOP;
@@ -259,8 +262,8 @@ BEGIN
         order_item_id, photo_id, stain_id, linked_by
     ) VALUES (order_item_id, unrelated_photo_id, unrelated_stain_id, owner_id);
 
-    IF mutation_count <> 16 THEN
-        RAISE EXCEPTION 'Test başarısız: beklenen 16 olumsuz senaryonun % tanesi çalıştı.', mutation_count;
+    IF mutation_count <> 17 THEN
+        RAISE EXCEPTION 'Test başarısız: beklenen 17 olumsuz senaryonun % tanesi çalıştı.', mutation_count;
     END IF;
 
     RAISE NOTICE
