@@ -6,6 +6,7 @@ class Vendor {
   final String? email;
   final double minimumOrderAmount;
   final int? estimatedServiceDays;
+  final bool isFeatured;
 
   Vendor({
     required this.id,
@@ -15,6 +16,7 @@ class Vendor {
     this.email,
     required this.minimumOrderAmount,
     this.estimatedServiceDays,
+    this.isFeatured = false,
   });
 
   factory Vendor.fromJson(Map<String, dynamic> json) {
@@ -27,6 +29,7 @@ class Vendor {
       minimumOrderAmount: (json['minimum_order_amount'] as num)
           .toDouble(), //JSON doesn't seperate int and double
       estimatedServiceDays: json['estimated_service_days'] as int?,
+      isFeatured: json['is_featured'] as bool? ?? false,
     );
   }
 }

@@ -194,6 +194,8 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
                   'Tesiste ölçülen: ${entry.measuredSqm!.toStringAsFixed(2)} m²',
                 if (entry.stainCount > 0) '${entry.stainCount} leke bildirildi',
                 if (entry.price != null) 'Fiyat: ${formatPrice(entry.price!)}',
+                if (entry.paidAmount != null)
+                  'Ödendi: ${formatPrice(entry.paidAmount!)} (siparişin tamamı)',
               ].join('\n'),
             ),
             isThreeLine: true,

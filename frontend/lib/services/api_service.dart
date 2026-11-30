@@ -1095,6 +1095,18 @@ class ApiService {
     return CampaignPreview.fromJson(data);
   }
 
+  Future<void> payDemo(int orderId, String outcome, String key) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/orders/$orderId/payment/demo'),
+      headers: _authHeaders,
+      body: jsonEncode({'outcome': outcome, 'idempotency_key': key}),
+    );
+    if (response.statusCode != 200) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Ödeme yapılamadı.');
+    }
+  }
+
   Future<Payment?> getPayment(int orderId) async {
     final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/payment'),

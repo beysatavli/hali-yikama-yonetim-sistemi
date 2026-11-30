@@ -49,6 +49,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool _loading = true;
   bool _busy = false;
   bool _showAllHistory = false;
+  String? _paymentKey;
   String? _error;
 
   @override
@@ -156,6 +157,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   void _showMessage(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _payDemo(String outcome) async {
+    final key = _paymentKey ??= newRequestKey();
+    await _doAction(() async {
+      await api.payDemo(_order.id, outcome, key);
+      _paymentKey = null;
+    }, outcome == 'succeeded' ? 'Ödeme alındı.' : 'Ödeme başarısız oldu.');
   }
 
   Future<void> _confirmCancel(Appointment appointment) async {
@@ -500,6 +509,22 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         if (_payment != null) ...[
           const SizedBox(height: 16),
           _buildPayment(_payment!),
+        ],
+        if (!_loading && _order.status == 'awaiting_payment') ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _busy ? null : () => _payDemo('succeeded'),
+            icon: const Icon(Icons.credit_card),
+            label: const Text('Öde (demo)'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _payDemo('failed'),
+            child: const Text('Başarısız ödeme dene (demo)'),
+          ),
+          const SmallNote(
+            'Sunum için kurgusal ödeme. Kartınızdan para çekilmez.',
+          ),
         ],
         if (!_loading && _order.handoffType != null) ...[
           const SizedBox(height: 16),

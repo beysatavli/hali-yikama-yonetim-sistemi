@@ -5,6 +5,7 @@ import '../models/extra_service.dart';
 import '../models/feedback.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/featured_badge.dart';
 import '../widgets/notification_bell.dart';
 import '../widgets/soft.dart';
 import 'vendor_detail_screen.dart';
@@ -200,7 +201,16 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   return Card(
                     child: ListTile(
                       leading: const CircleAvatar(child: Icon(Icons.store)),
-                      title: Text(vendor.companyName),
+                      title: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(vendor.companyName),
+                          if (vendor.isFeatured) ...[
+                            const SizedBox(height: 4),
+                            const FeaturedBadge(),
+                          ],
+                        ],
+                      ),
                       subtitle: Text(vendor.description ?? ''),
                       trailing: Text(
                         'Min. ${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
@@ -258,14 +268,23 @@ class _VendorListScreenState extends State<VendorListScreen> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        vendor.companyName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vendor.companyName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (vendor.isFeatured) ...[
+                            const SizedBox(height: 4),
+                            const FeaturedBadge(),
+                          ],
+                        ],
                       ),
                     ),
                   ],

@@ -6,6 +6,7 @@ import '../models/vendor_search.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import 'vendor_detail_screen.dart';
+import '../widgets/featured_badge.dart';
 import '../widgets/soft.dart';
 
 class VendorSearchScreen extends StatefulWidget {
@@ -241,7 +242,16 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
   Widget _buildResult(VendorResult result) {
     return Card(
       child: ListTile(
-        title: Text(result.vendor.companyName, style: headingStyle),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(result.vendor.companyName, style: headingStyle),
+            if (result.vendor.isFeatured) ...[
+              const SizedBox(height: 4),
+              const FeaturedBadge(),
+            ],
+          ],
+        ),
         subtitle: Text(
           [result.detailText, result.ratingText, result.pickupText].join('\n'),
         ),

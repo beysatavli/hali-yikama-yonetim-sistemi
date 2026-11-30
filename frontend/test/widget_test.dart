@@ -938,4 +938,40 @@ void main() {
     expect(reminder.isActive, true);
     expect(reminder.nextText, '1.6.2027');
   });
+
+  test('featured firms, paid passport entries and payment keys', () {
+    final vendor = Vendor.fromJson({
+      'id': 2,
+      'company_name': 'Parlak Halı',
+      'phone_number': '05550000000',
+      'minimum_order_amount': 250,
+      'is_featured': true,
+    });
+    expect(vendor.isFeatured, true);
+
+    final entry = PassportEntry.fromJson({
+      'order_id': 7,
+      'vendor_id': 2,
+      'status': 'delivered',
+      'created_at': '2026-11-20T10:00:00Z',
+      'company_name': 'Parlak Halı',
+      'inspections': [],
+      'quotes': [],
+      'stains': [],
+      'order_payments': [
+        {'amount': '1200.00', 'currency': 'TRY', 'status': 'failed'},
+        {'amount': '1200.00', 'currency': 'TRY', 'status': 'succeeded'},
+      ],
+    });
+    expect(entry.paidAmount, 1200);
+
+    final key = newRequestKey();
+    expect(
+      RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      ).hasMatch(key),
+      true,
+    );
+    expect(newRequestKey() == key, false);
+  });
 }

@@ -4,6 +4,7 @@ import '../models/extra_service.dart';
 import '../models/vendor.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/featured_badge.dart';
 import '../widgets/campaign_list.dart';
 import '../widgets/vendor_reviews.dart';
 import 'order_form_screen.dart';
@@ -151,9 +152,21 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
               left: 20,
               right: 20,
               bottom: 16,
-              child: Text(
-                vendor.companyName,
-                style: serifStyle.copyWith(fontSize: 28, color: Colors.white),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (vendor.isFeatured) ...[
+                    const FeaturedBadge(),
+                    const SizedBox(height: 6),
+                  ],
+                  Text(
+                    vendor.companyName,
+                    style: serifStyle.copyWith(
+                      fontSize: 28,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
