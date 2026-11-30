@@ -7,6 +7,8 @@ yürütülür.
 
 **YM 341 Yazılım Tasarımı ve Mimarisi** dersi projesi.
 
+[Belge dizini](docs/README.md) · [UML ve ER diyagramları](docs/README.md#uml-ve-er-diyagramları)
+
 ## Mimari
 
 ```mermaid
