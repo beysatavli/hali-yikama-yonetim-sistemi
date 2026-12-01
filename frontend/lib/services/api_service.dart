@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user.dart';
 import '../models/vendor.dart';
+import '../models/vendor_compare.dart';
 import '../models/vendor_search.dart';
 import '../models/price.dart';
 import '../models/carpet.dart';
@@ -1074,6 +1075,32 @@ class ApiService {
     return (data['items'] as List)
         .map((item) => VendorResult.fromJson(item))
         .toList();
+  }
+
+  Future<VendorComparison> compareVendors(
+    List<int> vendorIds,
+    int districtId,
+    int carpetTypeId,
+    double area,
+  ) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/vendors/compare').replace(
+        queryParameters: {
+          'vendor_ids': [for (final id in vendorIds) '$id'],
+          'district_id': '$districtId',
+          'carpet_type_id': '$carpetTypeId',
+          'area_sqm': '$area',
+        },
+      ),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Firmalar karşılaştırılamadı.',
+      );
+    }
+    return VendorComparison.fromJson(data);
   }
 
   Future<List<Campaign>> getCampaigns(int vendorId) async {

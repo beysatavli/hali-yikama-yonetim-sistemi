@@ -5,6 +5,7 @@ import '../models/price.dart';
 import '../models/vendor_search.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import 'vendor_compare_screen.dart';
 import 'vendor_detail_screen.dart';
 import '../widgets/featured_badge.dart';
 import '../widgets/soft.dart';
@@ -25,6 +26,7 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
   List<Place> _districts = [];
   List<CarpetType> _types = [];
   List<VendorResult>? _results;
+  final Set<int> _compareIds = {};
   bool _loading = false;
   String? _error;
 
@@ -87,7 +89,15 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
       final results = _filters.sort == 'recommended' && district != null
           ? await api.recommendVendors(district.id, _filters.carpetType?.id)
           : await api.searchVendors(_filters.toQuery());
-      if (mounted) setState(() => _results = results);
+      if (mounted) {
+        setState(() {
+          _results = results;
+          // keep ticks only for firms that are still in the list
+          _compareIds.retainWhere(
+            (id) => results.any((result) => result.vendor.id == id),
+          );
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -97,12 +107,54 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
     }
   }
 
+  void _toggleCompare(int vendorId) {
+    setState(() {
+      if (!_compareIds.remove(vendorId) && _compareIds.length < 6) {
+        _compareIds.add(vendorId);
+      }
+    });
+  }
+
+  void _openCompare(List<VendorResult> results) {
+    final district = _filters.district;
+    final carpetType = _filters.carpetType;
+    if (district == null || carpetType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Karşılaştırmak için Filtreler\'den ilçe ve halı türü seçin.',
+          ),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VendorCompareScreen(
+          vendors: [
+            for (final result in results)
+              if (_compareIds.contains(result.vendor.id)) result,
+          ],
+          district: district,
+          carpetType: carpetType,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final results = _results ?? [];
 
     return FormPage(
       title: 'Firma ara',
+      bottomButton: _compareIds.length < 2
+          ? null
+          : FilledButton.icon(
+              onPressed: () => _openCompare(results),
+              icon: const Icon(Icons.compare_arrows),
+              label: Text('Karşılaştır (${_compareIds.length})'),
+            ),
       children: [
         const SizedBox(height: 16),
         TextField(
@@ -145,8 +197,14 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
           const PageMessage(child: CircularProgressIndicator())
         else if (_results != null && results.isEmpty)
           const PageMessage(child: Text('Bu filtrelere uygun firma yok.'))
-        else
+        else ...[
+          if (results.length > 1)
+            const SmallNote(
+              'Fiyatları karşılaştırmak için en az 2 firmayı işaretleyin.',
+            ),
+          const SizedBox(height: 8),
           for (final result in results) _buildResult(result),
+        ],
       ],
     );
   }
@@ -242,6 +300,11 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
   Widget _buildResult(VendorResult result) {
     return Card(
       child: ListTile(
+        leading: Checkbox(
+          value: _compareIds.contains(result.vendor.id),
+          activeColor: AppColors.deep,
+          onChanged: (_) => _toggleCompare(result.vendor.id),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

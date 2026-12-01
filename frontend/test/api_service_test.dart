@@ -146,6 +146,43 @@ void main() {
     );
   });
 
+  test('compare sends every firm and reads the totals', () async {
+    late http.Request sent;
+    final service = ApiService(
+      client: MockClient((request) async {
+        sent = request;
+        return jsonResponse({
+          'items': [
+            {
+              'vendor_id': 2,
+              'company_name': 'Parlak Halı',
+              'average_rating': 4.5,
+              'review_count': 3,
+              'estimated_service_days': 3,
+              'price_per_sqm': '100.00',
+              'pickup_fee': '50.00',
+              'delivery_fee': '50.00',
+              'minimum_order_amount': '300.00',
+              'estimated_total_amount': '700.00',
+              'below_minimum': false,
+              'campaigns': [],
+            },
+          ],
+          'unavailable_vendor_ids': [5],
+        }, 200);
+      }),
+    );
+
+    final result = await service.compareVendors([2, 5], 1, 3, 6);
+
+    expect(sent.url.path, '/api/vendors/compare');
+    expect(sent.url.queryParametersAll['vendor_ids'], ['2', '5']);
+    expect(sent.url.queryParameters['area_sqm'], '6.0');
+    expect(result.items.single.total, 700);
+    expect(result.items.single.detailLines[1], 'Alım + teslimat: 100 TL');
+    expect(result.unavailableIds, [5]);
+  });
+
   test('uploads and analysis get more time than reading', () {
     final client = TimeoutClient(http.Client());
     Duration limit(String method, String path) =>
