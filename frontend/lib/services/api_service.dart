@@ -28,6 +28,7 @@ import '../models/extra_service.dart';
 import '../models/feedback.dart';
 import '../models/passport.dart';
 import '../models/place.dart';
+import '../models/platform_settings.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
 import 'timeout_client.dart';
@@ -1075,6 +1076,18 @@ class ApiService {
     return (data['items'] as List)
         .map((item) => VendorResult.fromJson(item))
         .toList();
+  }
+
+  Future<PlatformSettings> getPlatformSettings() async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/platform/settings'),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Platform ayarları yüklenemedi.');
+    }
+    return PlatformSettings.fromJson(
+      jsonDecode(utf8.decode(response.bodyBytes)),
+    );
   }
 
   Future<VendorComparison> compareVendors(

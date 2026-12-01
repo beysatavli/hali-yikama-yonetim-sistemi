@@ -183,6 +183,29 @@ void main() {
     expect(result.unavailableIds, [5]);
   });
 
+    test('platform settings read support contacts and maintenance', () async {
+      late http.Request sent;
+      final service = ApiService(
+        client: MockClient((request) async {
+          sent = request;
+          return jsonResponse({
+            'platform_name': 'Halı Yıkama',
+            'support_email': 'destek@hali.test',
+            'support_phone': '',
+            'maintenance_mode': true,
+            'minimum_order_amount': '0.00',
+          }, 200);
+        }),
+      );
+
+      final settings = await service.getPlatformSettings();
+
+      expect(sent.url.path, '/api/platform/settings');
+      expect(settings.supportEmail, 'destek@hali.test');
+      expect(settings.supportPhone, '');
+      expect(settings.maintenance, true);
+    });
+
   test('uploads and analysis get more time than reading', () {
     final client = TimeoutClient(http.Client());
     Duration limit(String method, String path) =>

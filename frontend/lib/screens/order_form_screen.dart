@@ -49,6 +49,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   List<TimeSlot> _slots = [];
   int? _selectedSlotId;
   bool _loading = true;
+  bool _maintenance = false;
   bool _sending = false;
   String? _error;
 
@@ -65,6 +66,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final extras = await api.getExtraServices(widget.vendor.id);
       final addresses = await api.getAddresses();
       final prices = await api.getVendorPrices(widget.vendor.id);
+      final settings = await api.getPlatformSettings();
       if (mounted) {
         setState(() {
           _carpets = carpets;
@@ -73,6 +75,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           _addresses = addresses;
           _pickupId = addresses.firstOrNull?.id; // the default comes first
           _pricedTypeIds = {for (final price in prices) price.carpetTypeId};
+          _maintenance = settings.maintenance;
           _applyReorder();
         });
       }
@@ -372,6 +375,19 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         title: 'Sipariş ver',
         subtitle: widget.vendor.companyName,
         children: [
+          if (_maintenance)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3D6),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text(
+                'Platform bakımda. Şu an yeni sipariş alınmıyor, '
+                'lütfen daha sonra tekrar deneyin.',
+              ),
+            ),
           const SectionHeading('Halılar'),
           const SizedBox(height: 8),
           if (_loading)
@@ -451,7 +467,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             ],
           ],
           FilledButton(
-            onPressed: _sending || (_estimateIsCurrent && !_termsOk)
+            onPressed:
+                _sending || _maintenance || (_estimateIsCurrent && !_termsOk)
                 ? null
                 : (_estimateIsCurrent ? _send : _calculate),
             child: _sending
