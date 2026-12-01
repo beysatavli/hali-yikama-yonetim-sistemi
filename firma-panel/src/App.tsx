@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './pricingApi'
+import { LoadFeedback } from './OperationsFeedback'
 import type { Firma } from './pricingApi'
 import GirisEkrani from './GirisEkrani'
 import type { GirisKullanicisi } from './GirisEkrani'
@@ -86,6 +87,11 @@ function App() {
     }
   }, [firmaToken, vendorId, aktifSayfa])
   const statistics = useOperationsData(loadStatistics)
+  const signedIn = Boolean(oturum)
+  const platform = useOperationsData(useCallback(() => signedIn
+    ? api<{ maintenance_mode: boolean; minimum_order_amount: string | number }>('/api/platform/settings', '')
+    : Promise.resolve(null), [signedIn]))
+
   if (!oturum) {
     return (
       <GirisEkrani
@@ -175,6 +181,17 @@ function App() {
           <span>Firma Operasyon Yönetimi</span>
         </header>
 
+        {platform.data?.maintenance_mode && <p className="content-card" role="status">
+          Platform bakım modunda. Yeni sipariş alımı durduruldu. Mevcut sipariş ve ödeme işlemlerini sürdürebilirsiniz.
+        </p>}
+        {['Firma Ayarları', 'Halı ve Fiyat Yönetimi'].includes(aktifSayfa) && <section className="content-card" aria-label="Platform sipariş ayarları">
+          <h2>Platform Sipariş Ayarları</h2>
+          <LoadFeedback {...platform} />
+          <button disabled={platform.loading} onClick={platform.reload}>Platform Ayarlarını Yenile</button>
+          {platform.data && <p>Platform minimum sipariş tutarı {Number(platform.data.minimum_order_amount).toLocaleString('tr-TR', {
+            style: 'currency', currency: 'TRY',
+          })}. Firmanızın minimum tutarı ayrı uygulanır.</p>}
+        </section>}
         {aktifSayfa === 'Genel Bakış' ? (
           <>
             {statistics.loading && <p role="status">Sipariş sayıları yükleniyor...</p>}
@@ -242,7 +259,7 @@ function App() {
     </section>}
     <section className="content-card">
       {firmaYonetimYetkisi && <button onClick={() => setAktifSayfa('Halı ve Fiyat Yönetimi')}>Minimum Sipariş Tutarını Düzenle</button>}
-      <p>Firma hesabını kapatmak veya yeniden açmak için yönetim API’si gerekiyor.</p>
+      <p>Firmayı askıya alma ve yeniden etkinleştirme işlemlerini platform yöneticisi yürütür.</p>
     </section>
   </>
 ) : (

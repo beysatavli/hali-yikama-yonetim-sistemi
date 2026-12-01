@@ -2,7 +2,7 @@ export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000')
 
 export async function request<T>(path: string, token: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
-    method, headers: { Authorization: `Bearer ${token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   })
   if (!response.ok) {
@@ -18,5 +18,5 @@ export async function request<T>(path: string, token: string, method = 'GET', bo
     if (response.status === 401) message = 'Oturumunuz sona erdi. Çıkış yapıp yeniden giriş yapın.'
     throw new Error(message)
   }
-  return response.json()
+  return response.status === 204 ? undefined as T : response.json()
 }

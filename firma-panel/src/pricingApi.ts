@@ -25,11 +25,13 @@ export class ApiError extends Error {
 export async function api<T>(path: string, token: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     method, signal,
-    headers: { Authorization: `Bearer ${token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   })
   if (!response.ok) {
-    let message = `İşlem tamamlanamadı (${response.status}).`
+    let message = response.status === 409 ? 'İşlem güncel kayıtlarla çakışıyor. Verileri yenileyip tekrar deneyin.'
+      : response.status === 503 ? 'Hizmet geçici olarak kullanılamıyor. Bir süre sonra tekrar deneyin.'
+      : `İşlem tamamlanamadı (${response.status}).`
     try {
       const error = await response.json()
       if (typeof error.detail === 'string') message = error.detail
