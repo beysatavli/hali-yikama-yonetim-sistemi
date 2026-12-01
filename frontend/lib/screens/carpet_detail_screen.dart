@@ -97,6 +97,11 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Sunucuya bağlanılamadı.')));
     }
   }
 
@@ -105,8 +110,8 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
       MaterialPageRoute(builder: (_) => CarpetFormScreen(carpet: _carpet)),
     );
     if (updated == null) return;
-    setState(() => _carpet = updated);
     if (!mounted) return;
+    setState(() => _carpet = updated);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Halı bilgileri güncellendi.')),
     );

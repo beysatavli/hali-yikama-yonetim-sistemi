@@ -113,9 +113,9 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
       if (!mounted) return;
       Navigator.of(context).pop(saved);
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

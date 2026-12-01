@@ -59,9 +59,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         (route) => false,
       );
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }

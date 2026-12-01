@@ -29,6 +29,7 @@ import '../models/passport.dart';
 import '../models/place.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
+import 'timeout_client.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -45,7 +46,8 @@ class ApiService {
   );
   final http.Client _client;
 
-  ApiService({http.Client? client}) : _client = client ?? http.Client();
+  ApiService({http.Client? client})
+    : _client = TimeoutClient(client ?? http.Client());
 
   String? token;
 

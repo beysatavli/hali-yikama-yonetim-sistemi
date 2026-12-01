@@ -192,9 +192,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         _termsAccepted = false;
       });
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -225,12 +225,13 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           .showSnackBar(SnackBar(content: Text(message)));
       Navigator.of(context).pop();
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = '${e.message} Fiyatı tekrar hesaplayın.';
         _estimate = null;
       });
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }

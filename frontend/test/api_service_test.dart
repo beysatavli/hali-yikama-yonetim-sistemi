@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/services/api_service.dart';
+import 'package:frontend/services/timeout_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -127,5 +129,30 @@ void main() {
     service.token = 'abc';
 
     expect(await service.getReminder(4), null);
+  });
+
+  test('a request that takes too long is stopped', () {
+    final client = TimeoutClient(
+      MockClient((request) async {
+        await Future.delayed(const Duration(milliseconds: 200));
+        return http.Response('[]', 200);
+      }),
+      limit: const Duration(milliseconds: 20),
+    );
+
+    expect(
+      client.get(Uri.parse('http://test/api/vendors/')),
+      throwsA(isA<TimeoutException>()),
+    );
+  });
+
+  test('uploads and analysis get more time than reading', () {
+    final client = TimeoutClient(http.Client());
+    Duration limit(String method, String path) =>
+        client.limitFor(http.Request(method, Uri.parse('http://test$path')));
+
+    expect(limit('GET', '/api/orders/1').inSeconds, 15);
+    expect(limit('POST', '/api/orders/preview').inSeconds, 30);
+    expect(limit('POST', '/api/evidence/photos/1/analyses').inSeconds, 90);
   });
 }
