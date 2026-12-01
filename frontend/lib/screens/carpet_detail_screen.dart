@@ -4,11 +4,12 @@ import '../models/carpet.dart';
 import '../models/passport.dart';
 import '../models/quote.dart' show formatNumber, formatPrice;
 import '../services/api_service.dart';
-import 'carpet_form_screen.dart';
-import 'order_detail_screen.dart';
 import '../theme.dart';
 import '../widgets/reminder_card.dart';
 import '../widgets/soft.dart';
+import 'carpet_ai_screen.dart';
+import 'carpet_form_screen.dart';
+import 'order_detail_screen.dart';
 
 class CarpetDetailScreen extends StatefulWidget {
   final Carpet carpet;
@@ -117,6 +118,14 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
     );
   }
 
+  Future<void> _openAi() async {
+    final updated = await Navigator.of(context).push<Carpet>(
+      MaterialPageRoute(builder: (_) => CarpetAiScreen(carpet: _carpet)),
+    );
+    if (updated == null || !mounted) return;
+    setState(() => _carpet = updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     final typeId = _carpet.carpetTypeId;
@@ -169,6 +178,14 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
             ],
           ),
         ),
+        if (_carpet.isActive) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _openAi,
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('Fotoğrafla tanıt (yapay zekâ)'),
+          ),
+        ],
         const SizedBox(height: 12),
         ReminderCard(carpetId: _carpet.id, archived: !_carpet.isActive),
         const SectionHeading('Yıkama geçmişi'),

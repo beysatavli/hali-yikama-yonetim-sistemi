@@ -183,28 +183,28 @@ void main() {
     expect(result.unavailableIds, [5]);
   });
 
-    test('platform settings read support contacts and maintenance', () async {
-      late http.Request sent;
-      final service = ApiService(
-        client: MockClient((request) async {
-          sent = request;
-          return jsonResponse({
-            'platform_name': 'Halı Yıkama',
-            'support_email': 'destek@hali.test',
-            'support_phone': '',
-            'maintenance_mode': true,
-            'minimum_order_amount': '0.00',
-          }, 200);
-        }),
-      );
+  test('platform settings read support contacts and maintenance', () async {
+    late http.Request sent;
+    final service = ApiService(
+      client: MockClient((request) async {
+        sent = request;
+        return jsonResponse({
+          'platform_name': 'Halı Yıkama',
+          'support_email': 'destek@hali.test',
+          'support_phone': '',
+          'maintenance_mode': true,
+          'minimum_order_amount': '0.00',
+        }, 200);
+      }),
+    );
 
-      final settings = await service.getPlatformSettings();
+    final settings = await service.getPlatformSettings();
 
-      expect(sent.url.path, '/api/platform/settings');
-      expect(settings.supportEmail, 'destek@hali.test');
-      expect(settings.supportPhone, '');
-      expect(settings.maintenance, true);
-    });
+    expect(sent.url.path, '/api/platform/settings');
+    expect(settings.supportEmail, 'destek@hali.test');
+    expect(settings.supportPhone, '');
+    expect(settings.maintenance, true);
+  });
 
   test('uploads and analysis get more time than reading', () {
     final client = TimeoutClient(http.Client());
@@ -214,5 +214,48 @@ void main() {
     expect(limit('GET', '/api/orders/1').inSeconds, 15);
     expect(limit('POST', '/api/orders/preview').inSeconds, 30);
     expect(limit('POST', '/api/evidence/photos/1/analyses').inSeconds, 90);
+  });
+
+  test('carpet photos ask for consent and upload without an order', () async {
+    final sent = <http.BaseRequest>[];
+    final service = ApiService(
+      client: MockClient((request) async {
+        sent.add(request);
+        if (request.method == 'GET') {
+          return jsonResponse({
+            'carpet_id': 4,
+            'consent_version': '1',
+            'consent_text': 'Fotoğrafları saklayabiliriz.',
+            'decision': null,
+            'recorded_at': null,
+          }, 200);
+        }
+        if (request.method == 'PUT') {
+          return jsonResponse({
+            'carpet_id': 4,
+            'consent_version': '1',
+            'consent_text': 'Fotoğrafları saklayabiliriz.',
+            'decision': 'granted',
+            'recorded_at': '2026-12-01T20:00:00Z',
+          }, 200);
+        }
+        return jsonResponse({'id': 31, 'carpet_id': 4}, 201);
+      }),
+    );
+    service.token = 'abc';
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, ...List.filled(10, 0)]);
+
+    final consent = await service.getCarpetConsent(4, 'ai');
+    await service.grantCarpetConsent(4, 'ai', consent.version);
+    final photoId = await service.uploadCarpetPhoto(4, jpeg);
+
+    expect(consent.granted, false);
+    expect(sent[0].url.path, '/api/evidence/carpet/4/ai-consent');
+    expect(jsonDecode((sent[1] as http.Request).body), {
+      'decision': 'granted',
+      'consent_version': '1',
+    });
+    expect(sent[2].url.path, '/api/evidence/carpet/4/photos');
+    expect(photoId, 31);
   });
 }

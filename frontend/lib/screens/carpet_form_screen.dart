@@ -6,6 +6,7 @@ import '../models/price.dart';
 import '../models/quote.dart' show formatNumber;
 import '../services/api_service.dart';
 import '../widgets/soft.dart';
+import 'carpet_ai_screen.dart';
 
 class CarpetFormScreen extends StatefulWidget {
   final Carpet? carpet;
@@ -80,7 +81,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
     return null;
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool withPhoto = false}) async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -111,6 +112,14 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
         );
       }
       if (!mounted) return;
+      if (withPhoto) {
+        final filled = await Navigator.of(context).push<Carpet>(
+          MaterialPageRoute(builder: (_) => CarpetAiScreen(carpet: saved)),
+        );
+        if (!mounted) return;
+        Navigator.of(context).pop(filled ?? saved);
+        return;
+      }
       Navigator.of(context).pop(saved);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -249,6 +258,18 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                         )
                       : const Text('Kaydet'),
                 ),
+                if (widget.carpet == null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : () => _save(withPhoto: true),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Kaydet ve fotoğrafla doldur'),
+                  ),
+                  const SmallNote(
+                    'Yalnızca adı yazmanız yeterli. Türü, dokuyu ve lekeleri '
+                    'yapay zekâ fotoğraftan tahmin eder.',
+                  ),
+                ],
               ],
             ),
           ),

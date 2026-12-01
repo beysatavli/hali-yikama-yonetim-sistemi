@@ -11,6 +11,7 @@ import '../models/vendor_compare.dart';
 import '../models/vendor_search.dart';
 import '../models/price.dart';
 import '../models/carpet.dart';
+import '../models/carpet_consent.dart';
 import '../models/order.dart';
 import '../models/order_policy.dart';
 import '../models/address.dart';
@@ -680,6 +681,63 @@ class ApiService {
     }
   }
 
+  // kind is 'photo' or 'ai'
+  Future<CarpetConsent> getCarpetConsent(int carpetId, String kind) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/evidence/carpet/$carpetId/$kind-consent'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('İzin metni yüklenemedi.');
+    }
+    return CarpetConsent.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<void> grantCarpetConsent(
+    int carpetId,
+    String kind,
+    String version,
+  ) async {
+    final response = await _client.put(
+      Uri.parse('$baseUrl/api/evidence/carpet/$carpetId/$kind-consent'),
+      headers: _authHeaders,
+      body: jsonEncode({'decision': 'granted', 'consent_version': version}),
+    );
+    if (response.statusCode != 200) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'İzin kaydedilemedi.');
+    }
+  }
+
+  Future<int> uploadCarpetPhoto(int carpetId, Uint8List bytes) async {
+    final mimeType = imageMimeType(bytes);
+    if (mimeType == null) {
+      throw ApiException('Sadece JPEG, PNG veya WebP fotoğraf yüklenebilir.');
+    }
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/evidence/carpet/$carpetId/photos'),
+    );
+    request.headers.addAll(photoHeaders);
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: 'hali.${mimeType.split('/').last}',
+        contentType: MediaType.parse(mimeType),
+      ),
+    );
+    final response = await http.Response.fromStream(
+      await _client.send(request),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
+    }
+    return data['id'] as int;
+  }
+
   Future<OrderPolicies> getPolicies(int orderId) async {
     final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/policies'),
@@ -1022,25 +1080,32 @@ class ApiService {
     return AiAnalysis.fromJson(data);
   }
 
-  Future<void> applyAnalysisToCarpet(
+  Future<Carpet> applyAnalysisToCarpet(
     int photoId,
     int analysisId, {
     int? carpetTypeId,
     String? texture,
+    bool? hasStains,
   }) async {
     final response = await _client.put(
       Uri.parse(
         '$baseUrl/api/evidence/photos/$photoId/analyses/$analysisId/carpet-profile',
       ),
       headers: _authHeaders,
-      body: jsonEncode({'carpet_type_id': ?carpetTypeId, 'texture': ?texture}),
+      body: jsonEncode({
+        'carpet_type_id': ?carpetTypeId,
+        'texture': ?texture,
+        'has_stains': ?hasStains,
+      }),
     );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode != 200) {
-      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      final detail = data['detail'];
       throw ApiException(
         detail is String ? detail : 'Halı kartı güncellenemedi.',
       );
     }
+    return Carpet.fromJson(data);
   }
 
   Future<List<StatusChange>> getOrderHistory(int orderId) async {
