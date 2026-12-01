@@ -25,13 +25,13 @@ class _VendorReviewsState extends State<VendorReviews> {
   }
 
   Future<void> _report(int reviewId) async {
-    final controller = TextEditingController();
+    var typed = '';
     final reason = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Değerlendirmeyi bildir'),
         content: TextField(
-          controller: controller,
+          onChanged: (value) => typed = value,
           autofocus: true,
           maxLines: 3,
           decoration: const InputDecoration(
@@ -44,14 +44,12 @@ class _VendorReviewsState extends State<VendorReviews> {
             child: const Text('Vazgeç'),
           ),
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, controller.text.trim()),
+            onPressed: () => Navigator.pop(dialogContext, typed.trim()),
             child: const Text('Gönder'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (reason == null || reason.isEmpty || !mounted) return;
 
     var message = 'Bildiriminiz yöneticilere iletildi.';
