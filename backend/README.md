@@ -34,6 +34,9 @@ Uvicorn günlüklerine yazar. Tanımlanamayan uçlar ortak bir etiketle kaydedil
 Yeni yerel demo verisinde Moda Halı Bakım öne çıkar, `DEMO10` kodu %10 indirim
 sağlar ve Kahve lekesi için adet tarifesi bulunur. Destek bilgileri kurgusaldır
 ve bakım modu başlangıçta kapalıdır. Yeniden kurulum mevcut ayarları korur.
+Kadıköy fiyat karşılaştırmasında Moda Halı Bakım ve Cadde Halı Bakım seçilebilir.
+6 m² yün halı için ilk firma 840 TL, ikinci firma alım ve teslim ücretleri
+dahil 790 TL ön fiyat gösterir.
 
 ## Alımda halı adedi doğrulaması
 

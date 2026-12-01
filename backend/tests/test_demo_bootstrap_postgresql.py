@@ -6,17 +6,47 @@ import pytest
 from sqlalchemy import select, text
 
 from app.models.appointment import Appointment
+from app.models.carpet_type import CarpetType
 from app.models.customer_feedback import UserNotification
+from app.models.location import District
 from app.models.notification_delivery import NotificationDelivery, UserNotificationChannel
 from app.models.order import Order
 from app.models.transport_task import TransportTask
 from app.models.user import User
-from app.scripts import bootstrap_demo
+from app.models.vendor import Vendor
+from app.scripts import bootstrap_demo, seed_demo
 from app.services.transport_task_service import TransportTaskService
+from test_appointments_postgresql import pg_client  # noqa: F401
 from test_transport_postgresql import pg_logistics, pg_sessions, task_data  # noqa: F401
 
 
 FULL_SCHEMA = len(bootstrap_demo.schema_files())
+
+
+def test_demo_seed_provides_two_comparable_vendors(pg_sessions, pg_client, monkeypatch):
+    monkeypatch.setattr(seed_demo, "SessionLocal", pg_sessions)
+    monkeypatch.setattr(seed_demo, "require_demo_database", lambda: None)
+    seed_demo.seed_demo()
+    seed_demo.seed_demo()
+
+    with pg_sessions() as session:
+        vendor_ids = session.scalars(select(Vendor.id).where(
+            Vendor.company_name.in_(("Moda Halı Bakım", "Cadde Halı Bakım")),
+        )).all()
+        district_id = session.scalar(select(District.id).where(District.name == "Kadıköy"))
+        carpet_type_id = session.scalar(select(CarpetType.id).where(CarpetType.code == "wool"))
+
+    assert len(vendor_ids) == 2
+    response = pg_client.get("/api/vendors/compare", params={
+        "vendor_ids": vendor_ids, "district_id": district_id, "carpet_type_id": carpet_type_id, "area_sqm": 6,
+    })
+    assert response.status_code == 200, response.text
+    comparison = response.json()
+    assert not comparison["unavailable_vendor_ids"]
+    assert {item["company_name"]: item["estimated_total_amount"] for item in comparison["items"]} == {
+        "Moda Halı Bakım": "840.00",
+        "Cadde Halı Bakım": "790.00",
+    }
 
 
 @pytest.mark.parametrize(
