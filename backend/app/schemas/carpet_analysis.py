@@ -92,6 +92,7 @@ class CarpetAnalysisCorrection(BaseModel):
 
     carpet_type_id: int | None = Field(default=None, gt=0, le=2**63 - 1, strict=True)
     texture: Texture | None = None
+    has_stains: bool | None = Field(default=None, strict=True)
     width_m: CardDimension | None = None
     length_m: CardDimension | None = None
 
@@ -111,7 +112,8 @@ class CarpetAnalysisRead(BaseModel):
 
     id: int
     photo_id: int
-    order_item_id: int
+    order_item_id: int | None
+    carpet_id: int
     model_name: str
     model_version: str
     status: Literal["succeeded", "failed"]

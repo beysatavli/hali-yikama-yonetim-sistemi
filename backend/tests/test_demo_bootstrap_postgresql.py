@@ -16,9 +16,13 @@ from app.services.transport_task_service import TransportTaskService
 from test_transport_postgresql import pg_logistics, pg_sessions, task_data  # noqa: F401
 
 
+FULL_SCHEMA = len(bootstrap_demo.schema_files())
+
+
 @pytest.mark.parametrize(
     ("pg_sessions", "old_step"),
-    [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67), (68, 68), (75, 75), (76, 76)],
+    [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67), (68, 68), (75, 75), (76, 76),
+     (FULL_SCHEMA, FULL_SCHEMA)],
     indirect=["pg_sessions"],
 )
 def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, pg_logistics, monkeypatch, old_step):
@@ -26,6 +30,8 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
     schema_files = bootstrap_demo.schema_files()
     old_files = schema_files[:old_step]
     old_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in old_files}
+    if bootstrap_demo.CARPET_PROFILE_MEDIA_SQL in old_files:
+        old_hashes[bootstrap_demo.CARPET_PROFILE_MEDIA_SQL.name] = bootstrap_demo.ORIGINAL_CARPET_PROFILE_MEDIA_SHA256
     numbered_notification_file = 60 <= old_step <= 61
     if 60 <= old_step <= 71:
         # SQL 60 ve 61 kurulumları bildirim dosyasını numaralı adla kaydetti.

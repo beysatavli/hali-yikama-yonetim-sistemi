@@ -22,8 +22,15 @@ AFTER_PHOTO_STATUSES = {
     "washed", "drying", "quality_control", "rework", "packaged",
     "ready_for_delivery", "out_for_delivery", "delivered",
 }
-CARPET_PHOTO_CONSENT_VERSION = "1"
-CARPET_PHOTO_CONSENT_TEXT = "Yüklediğim fotoğrafların Halılarım bölümünde saklanmasına izin veriyorum."
+CARPET_CONSENTS = {
+    "photo_storage": ("1", "Yüklediğim fotoğrafların Halılarım bölümünde saklanmasına izin veriyorum."),
+    "ai_analysis": (
+        "1",
+        "Halı kartımdaki fotoğrafın tür, doku, leke ve hasar tahmini için analiz edilmesine ve "
+        "bu amaçla yapılandırılan analiz hizmetine iletilmesine izin veriyorum. "
+        "İznimi geri çektiğimde bu halı için yeni analiz başlatılmaz.",
+    ),
+}
 
 
 class EvidenceService:
@@ -76,48 +83,51 @@ class EvidenceService:
         return carpet
 
     @staticmethod
-    def _latest_photo_consent(session: Session, user_id: int, carpet_id: int):
+    def latest_carpet_consent(session: Session, user_id: int, carpet_id: int, consent_type: str):
         return session.scalar(
             select(CarpetMediaConsent)
             .where(CarpetMediaConsent.carpet_id == carpet_id, CarpetMediaConsent.customer_id == user_id,
-                   CarpetMediaConsent.consent_type == "photo_storage")
+                   CarpetMediaConsent.consent_type == consent_type)
             .order_by(CarpetMediaConsent.recorded_at.desc(), CarpetMediaConsent.id.desc())
             .limit(1)
         )
 
     @staticmethod
-    def _photo_consent_response(carpet_id: int, consent: CarpetMediaConsent | None):
+    def _carpet_consent_response(carpet_id: int, consent_type: str, consent: CarpetMediaConsent | None):
+        version, text = CARPET_CONSENTS[consent_type]
         return CarpetPhotoConsentResponse(
             carpet_id=carpet_id,
-            consent_version=CARPET_PHOTO_CONSENT_VERSION,
-            consent_text=CARPET_PHOTO_CONSENT_TEXT,
+            consent_version=version,
+            consent_text=text,
             decision=consent.decision if consent else None,
             recorded_at=consent.recorded_at if consent else None,
         )
 
     @staticmethod
-    def get_carpet_photo_consent(session: Session, user_id: int, carpet_id: int):
+    def get_carpet_consent(session: Session, user_id: int, carpet_id: int, consent_type: str):
         EvidenceService._owned_carpet(session, user_id, carpet_id)
-        consent = EvidenceService._latest_photo_consent(session, user_id, carpet_id)
-        return EvidenceService._photo_consent_response(carpet_id, consent)
+        consent = EvidenceService.latest_carpet_consent(session, user_id, carpet_id, consent_type)
+        return EvidenceService._carpet_consent_response(carpet_id, consent_type, consent)
 
     @staticmethod
-    def set_carpet_photo_consent(session: Session, user_id: int, carpet_id: int, data: CarpetPhotoConsentUpdate):
+    def set_carpet_consent(session: Session, user_id: int, carpet_id: int, consent_type: str,
+                           data: CarpetPhotoConsentUpdate):
         EvidenceService._owned_carpet(session, user_id, carpet_id, lock=True)
-        if data.consent_version != CARPET_PHOTO_CONSENT_VERSION:
-            raise ValueError("Fotoğraf saklama izninin güncel metnini alın.")
-        consent = EvidenceService._latest_photo_consent(session, user_id, carpet_id)
+        version, text = CARPET_CONSENTS[consent_type]
+        if data.consent_version != version:
+            raise ValueError("İznin güncel metnini alın.")
+        consent = EvidenceService.latest_carpet_consent(session, user_id, carpet_id, consent_type)
         if consent is None or (consent.decision, consent.consent_version) != (data.decision, data.consent_version):
             consent = CarpetMediaConsent(
-                carpet_id=carpet_id, customer_id=user_id, consent_type="photo_storage", decision=data.decision,
-                consent_version=CARPET_PHOTO_CONSENT_VERSION, consent_text=CARPET_PHOTO_CONSENT_TEXT,
+                carpet_id=carpet_id, customer_id=user_id, consent_type=consent_type, decision=data.decision,
+                consent_version=version, consent_text=text,
             )
             session.add(consent)
             session.flush()
-            response = EvidenceService._photo_consent_response(carpet_id, consent)
+            response = EvidenceService._carpet_consent_response(carpet_id, consent_type, consent)
             session.commit()
             return response
-        return EvidenceService._photo_consent_response(carpet_id, consent)
+        return EvidenceService._carpet_consent_response(carpet_id, consent_type, consent)
 
     @staticmethod
     def list_carpet_photos(session: Session, user_id: int, carpet_id: int):
@@ -134,7 +144,7 @@ class EvidenceService:
                             content: bytes, content_type: str, original_name: str, storage: PhotoStorage):
         # Serialize consent changes and duplicate uploads on the carpet row.
         EvidenceService._owned_carpet(session, user_id, carpet_id, lock=True)
-        consent = EvidenceService._latest_photo_consent(session, user_id, carpet_id)
+        consent = EvidenceService.latest_carpet_consent(session, user_id, carpet_id, "photo_storage")
         if consent is None or consent.decision != "granted":
             raise PermissionError("Fotoğraf saklamak için halı sahibinin izni gerekir.")
         metadata, extension = validate_photo(content, content_type, original_name)
@@ -193,18 +203,15 @@ class EvidenceService:
 
     @staticmethod
     def get_photo(session: Session, user_id: int, photo_id: int):
-        photo, media = EvidenceService._get_photo_record(session, user_id, photo_id)
-        if photo.order_item_id is None:
-            EvidenceService._owned_carpet(session, user_id, photo.carpet_id)
-        else:
-            evidence_context(session, user_id, photo.order_item_id)
+        photo, media, _ = EvidenceService.get_photo_context(session, user_id, photo_id)
         return photo, media
 
     @staticmethod
     def get_photo_context(session: Session, user_id: int, photo_id: int, *, lock: bool = False):
         photo, media = EvidenceService._get_photo_record(session, user_id, photo_id)
         if photo.order_item_id is None:
-            raise LookupError("Sipariş fotoğrafı bulunamadı.")
+            carpet = EvidenceService._owned_carpet(session, user_id, photo.carpet_id, lock=lock)
+            return photo, media, carpet
         _, order, _ = evidence_context(session, user_id, photo.order_item_id, lock=lock)
         return photo, media, order
 

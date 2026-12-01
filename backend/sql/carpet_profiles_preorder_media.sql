@@ -102,10 +102,31 @@ EXECUTE FUNCTION public.resolve_carpet_photo_carpet_id();
 ALTER TABLE public.ai_analyses
     ADD COLUMN carpet_id BIGINT;
 
-UPDATE public.ai_analyses AS aa
-SET carpet_id = oi.carpet_id
-FROM public.order_items AS oi
-WHERE oi.id = aa.order_item_id;
+-- Backfill only the new relation. The history guard still protects the analysis itself.
+DO $$
+DECLARE
+    guard_enabled BOOLEAN;
+BEGIN
+    SELECT tgenabled = 'O'
+    INTO guard_enabled
+    FROM pg_trigger
+    WHERE tgrelid = 'public.ai_analyses'::regclass
+      AND tgname = 'ai_analyses_history_trigger';
+
+    IF guard_enabled THEN
+        ALTER TABLE public.ai_analyses DISABLE TRIGGER ai_analyses_history_trigger;
+    END IF;
+
+    UPDATE public.ai_analyses AS aa
+    SET carpet_id = oi.carpet_id
+    FROM public.order_items AS oi
+    WHERE oi.id = aa.order_item_id;
+
+    IF guard_enabled THEN
+        ALTER TABLE public.ai_analyses ENABLE TRIGGER ai_analyses_history_trigger;
+    END IF;
+END;
+$$;
 
 ALTER TABLE public.ai_analyses
     ALTER COLUMN carpet_id SET NOT NULL,

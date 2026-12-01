@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
 from app.models.carpet import Carpet
 from app.models.carpet_type import CarpetType
@@ -28,11 +28,12 @@ def facility(pg_booking, pg_sessions):
         data['type'] = carpet_type.id
         items = []
         for name in ['Salon', 'Koridor']:
-            carpet = Carpet(customer_id=data['customer'], name=name, carpet_type_id=carpet_type.id,
-                            length_m=Decimal('2'), width_m=Decimal('3'))
-            session.add(carpet)
-            session.flush()
-            item = OrderItem(order_id=order.id, customer_id=data['customer'], carpet_id=carpet.id,
+            # This fixture also runs before SQL 76 in the schema upgrade test.
+            carpet_id = session.scalar(insert(Carpet.__table__).values(
+                customer_id=data['customer'], name=name, carpet_type_id=carpet_type.id,
+                length_m=Decimal('2'), width_m=Decimal('3'),
+            ).returning(Carpet.id))
+            item = OrderItem(order_id=order.id, customer_id=data['customer'], carpet_id=carpet_id,
                              declared_name=name, declared_carpet_type_id=carpet_type.id,
                              declared_length_m=Decimal('2'), declared_width_m=Decimal('3'))
             session.add(item)

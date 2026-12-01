@@ -51,6 +51,7 @@ class CarpetService:
             color=carpet_data.color,
             texture=carpet_data.texture,
             description=carpet_data.description,
+            has_stains=carpet_data.has_stains,
         )
 
         return CarpetRepository.create(session, carpet)
@@ -76,6 +77,8 @@ class CarpetService:
         if "texture" in carpet_data.model_fields_set:
             carpet.texture = carpet_data.texture
         carpet.description = carpet_data.description
+        if "has_stains" in carpet_data.model_fields_set:
+            carpet.has_stains = carpet_data.has_stains
 
         return CarpetRepository.update(session, carpet)
 

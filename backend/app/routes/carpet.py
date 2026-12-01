@@ -51,6 +51,7 @@ def serialize_carpet(carpet):
         "color": carpet.color,
         "texture": carpet.texture,
         "description": carpet.description,
+        "has_stains": carpet.has_stains,
         "is_active": carpet.is_active,
     }
 

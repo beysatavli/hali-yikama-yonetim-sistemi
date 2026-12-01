@@ -12,6 +12,7 @@ class CarpetCreate(BaseModel):
     color: str | None = Field(default=None, max_length=100)
     texture: Texture | None = None
     description: str | None = None
+    has_stains: bool | None = Field(default=None, strict=True)
     length_m: Decimal | None = Field(default=None, gt=0, max_digits=8, decimal_places=3)
     width_m: Decimal | None = Field(default=None, gt=0, max_digits=8, decimal_places=3)
 
