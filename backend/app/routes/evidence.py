@@ -19,7 +19,8 @@ from app.schemas.carpet_analysis import (
     CarpetAnalysisCorrection, CarpetAnalysisPage, CarpetAnalysisRead, MeasurementRead, ReferenceMeasurement,
 )
 from app.schemas.evidence import (
-    DamageCreate, EvidenceStainCreate, ObservationPhotoCreate, PhotoCreate, PhotoPhase,
+    CarpetPhotoConsentResponse, CarpetPhotoConsentUpdate, CarpetPhotoResponse, DamageCreate,
+    EvidenceStainCreate, ObservationPhotoCreate, PhotoCreate, PhotoPhase,
 )
 from app.services.evidence_service import EvidenceService
 from app.services.carpet_analysis_provider import AnalysisUnavailable, analysis_photo
@@ -91,6 +92,10 @@ def serialize_photo(photo, media):
     }
 
 
+def serialize_carpet_photo(photo, media):
+    return {**serialize_photo(photo, media), "carpet_id": photo.carpet_id}
+
+
 def photo_content_response(photo, media, storage: PhotoStorage) -> Response:
     return Response(storage.read(media), media_type=media.mime_type, headers={
         **PRIVATE_HEADERS,
@@ -152,6 +157,60 @@ def list_evidence(item_id: int, user_id: int = Depends(get_current_user_id), ses
         photos, stains, damages, links = EvidenceService.list_evidence(session, user_id, item_id)
         return serialize_item_evidence(session, photos, stains, damages, links)
     except Exception as error:
+        raise translate_error(error)
+
+
+@router.get("/carpet/{carpet_id}/photo-consent", response_model=CarpetPhotoConsentResponse)
+def get_carpet_photo_consent(carpet_id: int, user_id: int = Depends(get_current_user_id),
+                             session: Session = Depends(get_db)):
+    """Halı kartındaki fotoğraf saklama kararını ve güncel izin metnini döndürür."""
+    try:
+        return EvidenceService.get_carpet_photo_consent(session, user_id, carpet_id)
+    except Exception as error:
+        raise translate_error(error)
+
+
+@router.put("/carpet/{carpet_id}/photo-consent", response_model=CarpetPhotoConsentResponse)
+def set_carpet_photo_consent(carpet_id: int, data: CarpetPhotoConsentUpdate,
+                             user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db)):
+    """Halı kartı için fotoğraf saklama iznini verir veya geri çeker."""
+    try:
+        return EvidenceService.set_carpet_photo_consent(session, user_id, carpet_id, data)
+    except Exception as error:
+        session.rollback()
+        raise translate_error(error)
+
+
+@router.get("/carpet/{carpet_id}/photos", response_model=list[CarpetPhotoResponse])
+def list_carpet_photos(carpet_id: int, user_id: int = Depends(get_current_user_id),
+                       session: Session = Depends(get_db)):
+    """Halı sahibinin halı kartına yüklediği fotoğrafları listeler."""
+    try:
+        photos = EvidenceService.list_carpet_photos(session, user_id, carpet_id)
+        return [serialize_carpet_photo(photo, media) for photo, media in photos]
+    except Exception as error:
+        raise translate_error(error)
+
+
+@router.post("/carpet/{carpet_id}/photos", status_code=201, response_model=CarpetPhotoResponse)
+def upload_carpet_photo(
+    carpet_id: int,
+    file: Annotated[UploadFile, File()],
+    caption: Annotated[str | None, Form(max_length=2000)] = None,
+    captured_at: Annotated[AwareDatetime | None, Form()] = None,
+    user_id: int = Depends(get_current_user_id),
+    session: Session = Depends(get_db),
+    storage: PhotoStorage = Depends(get_photo_storage),
+):
+    """Bir fotoğrafı doğrudan müşterinin halı kartına kaydeder."""
+    try:
+        photo, media = EvidenceService.upload_carpet_photo(
+            session, user_id, carpet_id, {"caption": caption, "captured_at": captured_at},
+            file.file.read(MAX_PHOTO_BYTES + 1), file.content_type, file.filename or "", storage,
+        )
+        return serialize_carpet_photo(photo, media)
+    except Exception as error:
+        session.rollback()
         raise translate_error(error)
 
 

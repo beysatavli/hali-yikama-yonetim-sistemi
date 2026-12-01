@@ -25,6 +25,7 @@ PICKUP_COUNTS_SQL = APP_SQL_ROOT / "pickup_item_counts.sql"
 CARPET_TEXTURE_SQL = APP_SQL_ROOT / "carpet_texture.sql"
 STAIN_TREATMENT_SQL = APP_SQL_ROOT / "order_item_stain_treatment.sql"
 VENDOR_FACILITY_LOCATIONS_SQL = APP_SQL_ROOT / "vendor_facility_locations.sql"
+CARPET_PROFILE_MEDIA_SQL = APP_SQL_ROOT / "carpet_profiles_preorder_media.sql"
 
 
 def schema_files():
@@ -36,12 +37,14 @@ def schema_files():
             f"Gamze'nin en az SQL 01–{MINIMUM_UPSTREAM_SQL_STEPS} içeren sıralı dizinini BACKEND_SQL_DIR ile belirtin. "
             "Kurulum adımları backend/README.md dosyasındadır."
         )
+    has_upstream_carpet_media = any(path.name.endswith("_carpet_profiles_preorder_media.sql") for path in files)
     return [
         *files[:BASE_PRESENTATION_SQL_STEPS],
         NOTIFICATIONS_SQL, CAMPAIGN_QUOTE_SQL, VENDOR_REVIEW_MODERATION_SQL,
         NOTIFICATION_DELIVERY_SQL, WORKFLOW_NOTIFICATIONS_SQL,
         *files[BASE_PRESENTATION_SQL_STEPS:],
         PICKUP_COUNTS_SQL, CARPET_TEXTURE_SQL, STAIN_TREATMENT_SQL, VENDOR_FACILITY_LOCATIONS_SQL,
+        *([] if has_upstream_carpet_media else [CARPET_PROFILE_MEDIA_SQL]),
     ]
 
 

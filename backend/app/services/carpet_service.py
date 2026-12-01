@@ -24,9 +24,11 @@ class CarpetService:
         session: Session,
         carpet_id: int,
         customer_id: int,
+        *,
+        lock: bool = False,
     ):
         CarpetService._require_customer(session, customer_id)
-        carpet = CarpetRepository.get_by_id(session, carpet_id)
+        carpet = CarpetRepository.get_by_id(session, carpet_id, lock=lock)
 
         if carpet is None or carpet.customer_id != customer_id:
             return None

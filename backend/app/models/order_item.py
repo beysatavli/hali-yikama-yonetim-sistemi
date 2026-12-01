@@ -28,6 +28,7 @@ class OrderItem(Base):
         ),
         UniqueConstraint("order_id", "carpet_id", name="order_items_order_carpet_unique"),
         UniqueConstraint("id", "order_id", name="order_items_id_order_unique"),
+        UniqueConstraint("id", "carpet_id", name="order_items_id_carpet_unique"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
