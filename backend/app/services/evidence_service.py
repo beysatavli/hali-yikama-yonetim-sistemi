@@ -1,17 +1,20 @@
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.evidence_access import (
     evidence_context, observation_context, require_customer_report, require_inspection_evidence,
 )
+from app.models.carpet import Carpet
 from app.models.carpet_inspection import CarpetInspection
 from app.models.carpet_stain import CarpetStain
-from app.models.evidence import CarpetDamage, CarpetObservationPhoto, CarpetPhoto, MediaFile
+from app.models.evidence import CarpetDamage, CarpetMediaConsent, CarpetObservationPhoto, CarpetPhoto, MediaFile
 from app.models.quote import Quote
 from app.models.quote_item import QuoteItem
 from app.models.stain_type import StainType
-from app.services.photo_storage import PhotoStorage, validate_photo
+from app.schemas.evidence import CarpetPhotoConsentResponse, CarpetPhotoConsentUpdate
+from app.services.carpet_service import CarpetService
 from app.services.order_policy_service import photo_storage_consent
+from app.services.photo_storage import PhotoStorage, validate_photo
 from app.services.stain_service import StainService
 
 
@@ -19,24 +22,23 @@ AFTER_PHOTO_STATUSES = {
     "washed", "drying", "quality_control", "rework", "packaged",
     "ready_for_delivery", "out_for_delivery", "delivered",
 }
+CARPET_PHOTO_CONSENT_VERSION = "1"
+CARPET_PHOTO_CONSENT_TEXT = "Yüklediğim fotoğrafların Halılarım bölümünde saklanmasına izin veriyorum."
 
 
 class EvidenceService:
     @staticmethod
-    def upload_photo(session: Session, user_id: int, item_id: int, data: dict,
-                     content: bytes, content_type: str, original_name: str, storage: PhotoStorage):
-        item, order, actor = evidence_context(session, user_id, item_id, lock=True)
-        metadata, extension = validate_photo(content, content_type, original_name)
-        # The order lock also serializes identical retries and quote publication.
+    def _find_photo_retry(session: Session, user_id: int, photo: CarpetPhoto, metadata: dict, storage: PhotoStorage):
         existing = session.execute(
             select(CarpetPhoto, MediaFile)
             .join(MediaFile, MediaFile.id == CarpetPhoto.media_file_id)
             .where(
-                CarpetPhoto.order_item_id == item.id,
-                CarpetPhoto.phase == data["phase"],
-                CarpetPhoto.inspection_id == data.get("inspection_id"),
-                CarpetPhoto.caption == data.get("caption"),
-                CarpetPhoto.captured_at == data.get("captured_at"),
+                CarpetPhoto.carpet_id == photo.carpet_id,
+                CarpetPhoto.order_item_id == photo.order_item_id,
+                CarpetPhoto.phase == photo.phase,
+                CarpetPhoto.inspection_id == photo.inspection_id,
+                CarpetPhoto.caption == photo.caption,
+                CarpetPhoto.captured_at == photo.captured_at,
                 MediaFile.sha256 == metadata["sha256"],
                 MediaFile.uploaded_by == user_id,
                 MediaFile.original_name == metadata["original_name"],
@@ -45,6 +47,112 @@ class EvidenceService:
         ).first()
         if existing is not None:
             storage.read(existing[1])
+        return existing
+
+    @staticmethod
+    def _save_photo(session: Session, user_id: int, photo: CarpetPhoto,
+                    content: bytes, metadata: dict, extension: str, storage: PhotoStorage):
+        key = storage.write(content, extension)
+        try:
+            media = MediaFile(uploaded_by=user_id, storage_bucket=storage.bucket, storage_key=key, **metadata)
+            session.add(media)
+            session.flush()
+            photo.media_file_id = media.id
+            session.add(photo)
+            session.flush()
+        except Exception:
+            session.rollback()
+            storage.remove(key)
+            raise
+        # A retry can find the committed row if the commit response is lost.
+        session.commit()
+        return photo, media
+
+    @staticmethod
+    def _owned_carpet(session: Session, user_id: int, carpet_id: int, *, lock: bool = False):
+        carpet = CarpetService.get_carpet_by_id(session, carpet_id, user_id, lock=lock)
+        if carpet is None:
+            raise LookupError("Halı bulunamadı.")
+        return carpet
+
+    @staticmethod
+    def _latest_photo_consent(session: Session, user_id: int, carpet_id: int):
+        return session.scalar(
+            select(CarpetMediaConsent)
+            .where(CarpetMediaConsent.carpet_id == carpet_id, CarpetMediaConsent.customer_id == user_id,
+                   CarpetMediaConsent.consent_type == "photo_storage")
+            .order_by(CarpetMediaConsent.recorded_at.desc(), CarpetMediaConsent.id.desc())
+            .limit(1)
+        )
+
+    @staticmethod
+    def _photo_consent_response(carpet_id: int, consent: CarpetMediaConsent | None):
+        return CarpetPhotoConsentResponse(
+            carpet_id=carpet_id,
+            consent_version=CARPET_PHOTO_CONSENT_VERSION,
+            consent_text=CARPET_PHOTO_CONSENT_TEXT,
+            decision=consent.decision if consent else None,
+            recorded_at=consent.recorded_at if consent else None,
+        )
+
+    @staticmethod
+    def get_carpet_photo_consent(session: Session, user_id: int, carpet_id: int):
+        EvidenceService._owned_carpet(session, user_id, carpet_id)
+        consent = EvidenceService._latest_photo_consent(session, user_id, carpet_id)
+        return EvidenceService._photo_consent_response(carpet_id, consent)
+
+    @staticmethod
+    def set_carpet_photo_consent(session: Session, user_id: int, carpet_id: int, data: CarpetPhotoConsentUpdate):
+        EvidenceService._owned_carpet(session, user_id, carpet_id, lock=True)
+        if data.consent_version != CARPET_PHOTO_CONSENT_VERSION:
+            raise ValueError("Fotoğraf saklama izninin güncel metnini alın.")
+        consent = EvidenceService._latest_photo_consent(session, user_id, carpet_id)
+        if consent is None or (consent.decision, consent.consent_version) != (data.decision, data.consent_version):
+            consent = CarpetMediaConsent(
+                carpet_id=carpet_id, customer_id=user_id, consent_type="photo_storage", decision=data.decision,
+                consent_version=CARPET_PHOTO_CONSENT_VERSION, consent_text=CARPET_PHOTO_CONSENT_TEXT,
+            )
+            session.add(consent)
+            session.flush()
+            response = EvidenceService._photo_consent_response(carpet_id, consent)
+            session.commit()
+            return response
+        return EvidenceService._photo_consent_response(carpet_id, consent)
+
+    @staticmethod
+    def list_carpet_photos(session: Session, user_id: int, carpet_id: int):
+        EvidenceService._owned_carpet(session, user_id, carpet_id)
+        return session.execute(
+            select(CarpetPhoto, MediaFile)
+            .join(MediaFile, MediaFile.id == CarpetPhoto.media_file_id)
+            .where(CarpetPhoto.carpet_id == carpet_id, CarpetPhoto.order_item_id.is_(None))
+            .order_by(CarpetPhoto.id)
+        ).all()
+
+    @staticmethod
+    def upload_carpet_photo(session: Session, user_id: int, carpet_id: int, data: dict,
+                            content: bytes, content_type: str, original_name: str, storage: PhotoStorage):
+        # Serialize consent changes and duplicate uploads on the carpet row.
+        EvidenceService._owned_carpet(session, user_id, carpet_id, lock=True)
+        consent = EvidenceService._latest_photo_consent(session, user_id, carpet_id)
+        if consent is None or consent.decision != "granted":
+            raise PermissionError("Fotoğraf saklamak için halı sahibinin izni gerekir.")
+        metadata, extension = validate_photo(content, content_type, original_name)
+        photo = CarpetPhoto(carpet_id=carpet_id, phase="customer", **data)
+        existing = EvidenceService._find_photo_retry(session, user_id, photo, metadata, storage)
+        if existing is not None:
+            return existing
+        return EvidenceService._save_photo(session, user_id, photo, content, metadata, extension, storage)
+
+    @staticmethod
+    def upload_photo(session: Session, user_id: int, item_id: int, data: dict,
+                     content: bytes, content_type: str, original_name: str, storage: PhotoStorage):
+        item, order, actor = evidence_context(session, user_id, item_id, lock=True)
+        metadata, extension = validate_photo(content, content_type, original_name)
+        photo = CarpetPhoto(order_item_id=item.id, carpet_id=item.carpet_id, **data)
+        # The order lock also serializes identical retries and quote publication.
+        existing = EvidenceService._find_photo_retry(session, user_id, photo, metadata, storage)
+        if existing is not None:
             return existing
 
         if data["phase"] == "customer":
@@ -66,38 +174,37 @@ class EvidenceService:
         if photo_storage_consent(session, order) != "granted":
             raise ValueError("Yeni fotoğraf için müşterinin fotoğraf saklama izni gereklidir.")
 
-        key = storage.write(content, extension)
-        try:
-            media = MediaFile(uploaded_by=user_id, storage_bucket=storage.bucket, storage_key=key, **metadata)
-            session.add(media)
-            session.flush()
-            photo = CarpetPhoto(order_item_id=item.id, media_file_id=media.id, **data)
-            session.add(photo)
-            session.flush()
-        except Exception:
-            session.rollback()
-            storage.remove(key)
-            raise
-        # Keep the file if commit acknowledgement is lost. A retry can find the
-        # committed row by its context and SHA-256 instead of losing its evidence.
-        session.commit()
-        return photo, media
+        return EvidenceService._save_photo(session, user_id, photo, content, metadata, extension, storage)
+
+    @staticmethod
+    def _get_photo_record(session: Session, user_id: int, photo_id: int):
+        result = session.execute(
+            select(CarpetPhoto, MediaFile)
+            .join(MediaFile, MediaFile.id == CarpetPhoto.media_file_id)
+            .join(Carpet, Carpet.id == CarpetPhoto.carpet_id)
+            .where(
+                CarpetPhoto.id == photo_id,
+                or_(CarpetPhoto.order_item_id.is_not(None), Carpet.customer_id == user_id),
+            )
+        ).first()
+        if result is None:
+            raise LookupError("Fotoğraf bulunamadı.")
+        return result
 
     @staticmethod
     def get_photo(session: Session, user_id: int, photo_id: int):
-        photo, media, _ = EvidenceService.get_photo_context(session, user_id, photo_id)
+        photo, media = EvidenceService._get_photo_record(session, user_id, photo_id)
+        if photo.order_item_id is None:
+            EvidenceService._owned_carpet(session, user_id, photo.carpet_id)
+        else:
+            evidence_context(session, user_id, photo.order_item_id)
         return photo, media
 
     @staticmethod
     def get_photo_context(session: Session, user_id: int, photo_id: int, *, lock: bool = False):
-        result = session.execute(
-            select(CarpetPhoto, MediaFile)
-            .join(MediaFile, MediaFile.id == CarpetPhoto.media_file_id)
-            .where(CarpetPhoto.id == photo_id)
-        ).first()
-        if result is None:
-            raise LookupError("Fotoğraf bulunamadı.")
-        photo, media = result
+        photo, media = EvidenceService._get_photo_record(session, user_id, photo_id)
+        if photo.order_item_id is None:
+            raise LookupError("Sipariş fotoğrafı bulunamadı.")
         _, order, _ = evidence_context(session, user_id, photo.order_item_id, lock=lock)
         return photo, media, order
 
@@ -179,7 +286,7 @@ class EvidenceService:
     @staticmethod
     def link_photo(session: Session, user_id: int, photo_id: int, data: dict):
         photo = session.get(CarpetPhoto, photo_id)
-        if photo is None:
+        if photo is None or photo.order_item_id is None:
             raise LookupError("Fotoğraf bulunamadı.")
         _, order, actor = evidence_context(session, user_id, photo.order_item_id, lock=True)
         model = CarpetStain if data.get("stain_id") is not None else CarpetDamage
