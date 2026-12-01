@@ -10,6 +10,11 @@ from app.database import DATABASE_URL, SessionLocal
 from app.demo_environment import is_demo_database
 from app.models import Carpet, CarpetType, Role, User, Vendor, VendorServiceModel, VendorStaff, VendorStaffRole, VendorTimeSlot, Vehicle
 from app.models import City, District, VendorServiceArea
+from app.models.campaign import Campaign
+from app.models.stain_type import StainType
+from app.models.system_parameter import SystemParameter
+from app.models.vendor_stain_price import VendorStainPrice
+from app.services.system_parameter_service import PLATFORM_PARAMETERS
 from app.services.user_service import password_hash
 
 
@@ -27,6 +32,42 @@ def require_demo_database():
     url = make_url(DATABASE_URL)
     if not is_demo_database(url):
         raise RuntimeError("Demo verileri yalnızca DEMO_MODE=1 ve yerel hali_yikama_demo veritabanında kurulabilir.")
+
+
+def seed_demo_presentation_data(session, vendor_id: int, admin_id: int):
+    now = datetime.now(timezone.utc)
+    if session.scalar(select(Campaign.id).where(
+        Campaign.vendor_id == vendor_id, Campaign.campaign_type == "featured_vendor",
+        Campaign.name == "Demo öne çıkan firma",
+    )) is None:
+        session.add(Campaign(
+            vendor_id=vendor_id, created_by=admin_id, campaign_type="featured_vendor", name="Demo öne çıkan firma",
+            status="active", starts_at=now - timedelta(days=1), ends_at=now + timedelta(days=90),
+        ))
+    if session.scalar(select(Campaign.id).where(Campaign.campaign_code == "DEMO10")) is None:
+        session.add(Campaign(
+            vendor_id=vendor_id, created_by=admin_id, campaign_type="discount", name="Demo %10 indirim",
+            campaign_code="DEMO10", discount_type="percentage", discount_value=Decimal("10"),
+            status="active", starts_at=now - timedelta(days=1), ends_at=now + timedelta(days=90),
+        ))
+    coffee = session.scalar(select(StainType.id).where(StainType.code == "coffee", StainType.is_active.is_(True)))
+    if coffee is not None and session.scalar(select(VendorStainPrice.id).where(
+        VendorStainPrice.vendor_id == vendor_id, VendorStainPrice.stain_type_id == coffee,
+    )) is None:
+        session.add(VendorStainPrice(
+            vendor_id=vendor_id, stain_type_id=coffee, unit_price=Decimal("45"), pricing_unit="per_stain",
+        ))
+
+    for key, value in {
+        "platform.maintenance_mode": False,
+        "platform.support_phone": "5552000099",
+        "platform.support_email": "destek@hali-demo.invalid",
+    }.items():
+        if session.scalar(select(SystemParameter.id).where(SystemParameter.parameter_key == key)) is None:
+            _, value_type, category = PLATFORM_PARAMETERS[key]
+            session.add(SystemParameter(
+                parameter_key=key, parameter_value=value, value_type=value_type, category=category, updated_by=admin_id,
+            ))
 
 
 def seed_demo():
@@ -91,6 +132,7 @@ def seed_demo():
                 VendorTimeSlot.starts_at == start, VendorTimeSlot.ends_at == end,
             )) is None:
                 session.add(VendorTimeSlot(vendor_id=vendor.id, slot_type="pickup", starts_at=start, ends_at=end, max_appointments=10))
+        seed_demo_presentation_data(session, vendor.id, admin.id)
         session.commit()
         print("Demo verileri hazır. Mevcut kayıtlar ve parolalar korundu.")
         for phone, name, _ in ACCOUNTS:

@@ -3,6 +3,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.request_logging import RequestLoggingMiddleware
 from app.routes.admin_audit_logs import router as admin_audit_logs_router
 from app.routes.admin_catalog import router as admin_catalog_router
 from app.routes.admin_finance import router as admin_finance_router
@@ -74,6 +75,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RequestLoggingMiddleware)
 
 app.include_router(users_router)
 app.include_router(admin_audit_logs_router)
