@@ -37,6 +37,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   final Set<int> _selectedIds = {};
   final Map<int, List<StainDraft>> _stainDrafts = {};
   final Map<int, Set<int>> _extrasByCarpet = {};
+  final Set<int> _treatmentIds = {};
   List<ExtraService> _extraServices = [];
   Set<int> _pricedTypeIds = {};
   List<Address> _addresses = [];
@@ -155,6 +156,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
               for (final stain in _stainDrafts[carpet.id] ?? <StainDraft>[])
                 stain.toJson(),
             ],
+            if (_treatmentIds.contains(carpet.id) &&
+                (_stainDrafts[carpet.id] ?? []).isNotEmpty)
+              'stain_treatment_requested': true,
           },
       ],
     };
@@ -349,6 +353,24 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   icon: const Icon(Icons.close, size: 18),
                 ),
               ],
+            ),
+          if (drafts.isNotEmpty)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Leke çıkarma işlemi istiyorum'),
+              subtitle: const Text(
+                'Firmanın leke fiyatı ön fiyata eklenir. '
+                'Lekenin tamamen çıkması garanti edilemez.',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: _treatmentIds.contains(carpet.id),
+              onChanged: (on) => setState(() {
+                if (on) {
+                  _treatmentIds.add(carpet.id);
+                } else {
+                  _treatmentIds.remove(carpet.id);
+                }
+              }),
             ),
           TextButton.icon(
             onPressed: _sending ? null : () => _addStainDraft(carpet),

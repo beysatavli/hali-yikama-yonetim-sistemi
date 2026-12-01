@@ -995,4 +995,28 @@ void main() {
     });
     expect(review.id, 12);
   });
+
+  test('order items read the tracking code and stain treatment', () {
+    final item = OrderItem.fromJson({
+      'id': 5,
+      'carpet_id': 2,
+      'declared_name': 'Salon',
+      'tracking_code': '3f2a9c1e-7b4d-4e2a-9f10-2c6d8e5a1b03',
+      'stain_treatment_requested': true,
+    });
+    expect(item.stainTreatment, true);
+    expect(item.shortCode, '3F2A9C1E');
+    expect(
+      item.trackingQr,
+      'hali-yikama:order-item:3f2a9c1e-7b4d-4e2a-9f10-2c6d8e5a1b03',
+    );
+
+    final old = OrderItem.fromJson({
+      'id': 6,
+      'carpet_id': 3,
+      'declared_name': 'Hol',
+    });
+    expect(old.trackingCode, null);
+    expect(old.stainTreatment, false);
+  });
 }

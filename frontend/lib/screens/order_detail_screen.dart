@@ -23,6 +23,7 @@ import 'quote_evidence_screen.dart';
 import 'review_form_screen.dart';
 import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
+import '../widgets/tracking_qr_dialog.dart';
 import '../widgets/soft.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -678,8 +679,22 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       padding: const EdgeInsets.only(top: 4),
                       child: Text('${stain.typeName}  •  ${stain.detailText}'),
                     ),
+                  if (item.stainTreatment)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Leke çıkarma işlemi istendi.',
+                        style: TextStyle(color: AppColors.deep),
+                      ),
+                    ),
                   Wrap(
                     children: [
+                      if (item.trackingCode != null)
+                        TextButton.icon(
+                          onPressed: () => showTrackingQr(context, item),
+                          icon: const Icon(Icons.qr_code_2),
+                          label: const Text('Takip kodu'),
+                        ),
                       TextButton.icon(
                         onPressed: () => _openEvidence(item),
                         icon: const Icon(Icons.photo_library_outlined),
