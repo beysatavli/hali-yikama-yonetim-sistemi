@@ -117,10 +117,15 @@ PREORDER_MEDIA_STEP = next(
 
 
 @pytest.mark.parametrize("pg_sessions", [PREORDER_MEDIA_STEP], indirect=True)
-def test_preorder_migration_backfills_accepted_quote_photo(pg_sessions, pg_client, facility, media_store):
+def test_preorder_migration_backfills_accepted_quote_photo_and_analysis(pg_sessions, pg_client, facility, media_store):
     inspections = inspect(pg_client, facility)
     inspection = inspections[0]
     item_id = inspection["order_item_id"]
+    assert pg_client.put(
+        f"/api/orders/{facility['order']}/ai-consent",
+        headers=headers(facility["customer"], "customer"),
+        json={"version": POLICY_VERSION, "decision": "granted"},
+    ).status_code == 204
     with pg_sessions() as session:
         carpet_id = session.get(OrderItem, item_id).carpet_id
         media = MediaFile(uploaded_by=facility["owner"], storage_bucket="test", storage_key="old-photo",
@@ -131,6 +136,10 @@ def test_preorder_migration_backfills_accepted_quote_photo(pg_sessions, pg_clien
             "INSERT INTO carpet_photos (order_item_id, media_file_id, phase, inspection_id, caption) "
             "VALUES (:item, :media, 'inspection', :inspection, 'Kabul edilen kanıt') RETURNING id"
         ), {"item": item_id, "media": media.id, "inspection": inspection["id"]})
+        analysis_id = session.scalar(text(
+            "INSERT INTO ai_analyses (order_item_id, photo_id, requested_by, model_name, model_version, status) "
+            "VALUES (:item, :photo, :customer, 'old-model', '1', 'succeeded') RETURNING id"
+        ), {"item": item_id, "photo": photo_id, "customer": facility["customer"]})
         session.commit()
 
     quote = offer(pg_client, facility, inspections)
@@ -146,6 +155,14 @@ def test_preorder_migration_backfills_accepted_quote_photo(pg_sessions, pg_clien
     with pg_sessions() as session:
         photo = session.get(CarpetPhoto, photo_id)
         assert (photo.carpet_id, photo.order_item_id, photo.caption) == (carpet_id, item_id, "Kabul edilen kanıt")
+        analysis = session.execute(text(
+            "SELECT carpet_id, order_item_id, model_name FROM ai_analyses WHERE id = :analysis_id"
+        ), {"analysis_id": analysis_id}).one()
+        assert analysis == (carpet_id, item_id, "old-model")
+        with pytest.raises(DBAPIError, match="AI analiz kaydı değiştirilemez"), session.begin_nested():
+            session.execute(text(
+                "UPDATE ai_analyses SET model_name = 'modified' WHERE id = :analysis_id"
+            ), {"analysis_id": analysis_id})
         photo.caption = "Sonradan değişiklik"
         with pytest.raises(DBAPIError, match="kontrol kanıtı değiştirilemez"):
             session.flush()

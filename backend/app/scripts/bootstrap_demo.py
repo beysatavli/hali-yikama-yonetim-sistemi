@@ -26,6 +26,8 @@ CARPET_TEXTURE_SQL = APP_SQL_ROOT / "carpet_texture.sql"
 STAIN_TREATMENT_SQL = APP_SQL_ROOT / "order_item_stain_treatment.sql"
 VENDOR_FACILITY_LOCATIONS_SQL = APP_SQL_ROOT / "vendor_facility_locations.sql"
 CARPET_PROFILE_MEDIA_SQL = APP_SQL_ROOT / "carpet_profiles_preorder_media.sql"
+ORIGINAL_CARPET_PROFILE_MEDIA_SHA256 = "60650ca670ea8e38174caafd8af274ac19cc053efab8763bd46321be8143d0bb"
+REVISED_CARPET_PROFILE_MEDIA_SHA256 = "59e0e169d761027cd3012b59b35718d085cef3e570bfe79da092e502a5831d80"
 
 
 def schema_files():
@@ -66,7 +68,11 @@ def bootstrap():
             digest = hashlib.sha256(source).hexdigest()
             installed = connection.execute("SELECT sha256 FROM demo_schema_state WHERE filename = %s", (path.name,)).fetchone()
             if installed:
-                if installed[0] != digest:
+                # The revised backfill creates the same schema as the already-applied PR #66 script.
+                equivalent_carpet_media = path == CARPET_PROFILE_MEDIA_SQL and (installed[0], digest) == (
+                    ORIGINAL_CARPET_PROFILE_MEDIA_SHA256, REVISED_CARPET_PROFILE_MEDIA_SHA256,
+                )
+                if installed[0] != digest and not equivalent_carpet_media:
                     raise RuntimeError(f"Kurulu ilk kurulum SQL'i değişmiş: {path.name}. Demo verileri korunarak işlem durduruldu.")
                 continue
             connection.execute(source.decode("utf-8"))
