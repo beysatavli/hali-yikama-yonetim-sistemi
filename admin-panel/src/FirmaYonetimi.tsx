@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { request } from './api'
 import { LoadState } from './AdminListControls'
 import { useAdminData } from './adminData'
@@ -14,6 +14,10 @@ type Firma = {
 
 
 function FirmaYonetimi({ token }: { token: string }) {
+  const [gerekce, setGerekce] = useState('')
+  const [durumHatasi, setDurumHatasi] = useState('')
+  const [durumMesaji, setDurumMesaji] = useState('')
+  const [durumFormu, setDurumFormu] = useState(false)
   const [hata, setHata] = useState('')
   const [islem, setIslem] = useState<number | null>(null)
   const [firmalar, setFirmalar] = useState<Firma[]>([])
@@ -77,6 +81,24 @@ function FirmaYonetimi({ token }: { token: string }) {
     setHata(error instanceof Error ? error.message : 'Firma durumu güncellenemedi.')
   } finally { setIslem(null) }
 }
+
+  async function firmaDurumunuKaydet(event: FormEvent) {
+    event.preventDefault()
+    if (!seciliFirma || islem !== null || !gerekce.trim()) return
+    const { id, durum } = seciliFirma
+    if (durum !== 'Onaylandı' && durum !== 'Askıya Alındı') return
+    const status = durum === 'Onaylandı' ? 'suspended' : 'approved'
+    setIslem(id); setDurumHatasi(''); setDurumMesaji('')
+    try {
+      const result = await request<{ status: string }>(`/api/vendors/${id}/status`, token, 'PATCH', { status, reason: gerekce.trim() })
+      const next = result.status === 'suspended' ? 'Askıya Alındı' : 'Onaylandı'
+      setFirmalar(previous => previous.map(firma => firma.id === id ? { ...firma, durum: next } : firma))
+      setSeciliFirma(previous => previous?.id === id ? { ...previous, durum: next } : previous)
+      setDurumFormu(false); setGerekce(''); setDurumMesaji('Firma durumu kaydedildi.')
+    } catch (error) {
+      setDurumHatasi(error instanceof Error ? error.message : 'Firma durumu güncellenemedi.')
+    } finally { setIslem(null) }
+  }
 
   const owner = useAdminData<{ full_name: string }>(seciliFirma?.ownerId ? '/api/admin/users/' + seciliFirma.ownerId : null, token)
   const filtrelenmisFirmalar = firmalar.filter((firma) => {
@@ -144,6 +166,7 @@ function FirmaYonetimi({ token }: { token: string }) {
           <option value="Beklemede">Beklemede</option>
           <option value="Onaylandı">Onaylandı</option>
           <option value="Reddedildi">Reddedildi</option>
+          <option value="Askıya Alındı">Askıya Alındı</option>
         </select>
       </div>
 
@@ -216,7 +239,7 @@ function FirmaYonetimi({ token }: { token: string }) {
                     }}
                   >
                     <button
-                      onClick={() => setSeciliFirma(firma)}
+                      onClick={() => { setSeciliFirma(firma); setDurumFormu(false); setGerekce(''); setDurumHatasi(''); setDurumMesaji('') }}
                     >
                       Detay
                     </button>
@@ -259,7 +282,7 @@ function FirmaYonetimi({ token }: { token: string }) {
       {seciliFirma && (
         <div
           role="presentation"
-          onClick={() => setSeciliFirma(null)}
+          onClick={() => { if (islem === null) setSeciliFirma(null) }}
           style={{
             position: 'fixed',
             inset: 0,
@@ -282,6 +305,8 @@ function FirmaYonetimi({ token }: { token: string }) {
               borderRadius: 15,
               width: '100%',
               maxWidth: 450,
+              maxHeight: '90vh',
+              overflowY: 'auto',
               boxShadow: '0 15px 40px rgba(0,0,0,0.15)',
             }}
           >
@@ -292,9 +317,24 @@ function FirmaYonetimi({ token }: { token: string }) {
             <LoadState {...owner} retry={owner.reload} />
             <p><strong>Telefon:</strong> {seciliFirma.telefon}</p>
             <p><strong>Durum:</strong> {seciliFirma.durum}</p>
+            {durumMesaji && <p role="status">{durumMesaji}</p>}
+            {(seciliFirma.durum === 'Onaylandı' || seciliFirma.durum === 'Askıya Alındı') && (
+              durumFormu ? <form className="api-decision" onSubmit={firmaDurumunuKaydet}>
+                <label>Gerekçe <textarea required maxLength={500} value={gerekce} disabled={islem !== null}
+                  onChange={event => setGerekce(event.target.value)} /></label>
+                {durumHatasi && <p role="alert">{durumHatasi}</p>}
+                <div className="management-actions">
+                  <button disabled={islem !== null || !gerekce.trim()}>Durumu Kaydet</button>
+                  <button type="button" disabled={islem !== null} onClick={() => { setDurumFormu(false); setGerekce(''); setDurumHatasi('') }}>Vazgeç</button>
+                </div>
+              </form> : <button disabled={islem !== null} onClick={() => { setDurumFormu(true); setDurumMesaji('') }}>
+                {seciliFirma.durum === 'Onaylandı' ? 'Firmayı Askıya Al' : 'Firmayı Yeniden Etkinleştir'}
+              </button>
+            )}
+
 
             <button
-              onClick={() => setSeciliFirma(null)}
+              onClick={() => { if (islem === null) setSeciliFirma(null) }}
               style={{
                 marginTop: 15,
                 background: '#2563eb',

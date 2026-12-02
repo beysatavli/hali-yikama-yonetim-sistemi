@@ -291,10 +291,10 @@ function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: numbe
         background: '#f8fafc',
         borderRadius: 12,
       }}>
-        <h3>Minimum Sipariş Tutarı</h3>
+        <h3>Firma Minimum Sipariş Tutarı</h3>
 
         <p>
-          Bilgilendirme amaçlı minimum sipariş tutarı.
+          Firmanızın kendi minimum sipariş tutarı.
         </p>
 
         <input

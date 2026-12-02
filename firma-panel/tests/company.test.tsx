@@ -15,6 +15,7 @@ beforeEach(() => {
   loginRoles = ['vendor_owner']
   firms = [{ id: 7, company_name: 'Firma A', owner_user_id: 10 }]; failed = false
   fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith('/api/platform/settings')) return new Response(JSON.stringify({ maintenance_mode: false, minimum_order_amount: '250.50' }))
     if (url.endsWith('/api/vendors/accessible')) return new Response(JSON.stringify(failed ? { detail: 'Erişim hatası' } : firms), { status: failed ? 403 : 200 })
     if (url.includes('/api/vendor-staff/me?')) return new Response(JSON.stringify(loginRoles.includes('operations_staff')
       ? [{ vendor_id: 7, is_active: true, joined_at: '2020-01-01T00:00:00Z', left_at: null,
@@ -85,4 +86,18 @@ it('bir firmadaki sahipliği ve diğer firmadaki operasyon rolünü ayrı uygula
   expect(screen.getByRole('button', { name: 'Randevular' })).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Firma seçimi'), { target: { value: '12' } })
   expect(screen.getByRole('button', { name: 'Ödemeler' })).toBeTruthy()
+})
+
+it('bakım sırasında mevcut sipariş ve ödeme ekranlarını açık tutar, platform minimumunu ayrı gösterir', async () => {
+  const original = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation(async (url: string) => url.endsWith('/api/platform/settings')
+    ? new Response(JSON.stringify({ maintenance_mode: true, minimum_order_amount: '250.50' })) : original(url))
+  render(<App />)
+  fireEvent.click(screen.getByText('Test Giriş'))
+  await screen.findByText(/Platform bakım modunda/)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ödemeler' }).disabled).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Sipariş Yönetimi' }))
+  expect(await screen.findByText('Sipariş firması: 7')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Halı ve Fiyat Yönetimi' }))
+  expect(await screen.findByText(/Platform minimum sipariş tutarı.*250,50/)).toBeTruthy()
 })

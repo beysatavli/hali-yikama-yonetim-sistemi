@@ -162,3 +162,8 @@ describe('fiyat ekranı', () => {
     expect(result.rows[0].return_fee).toBe(10)
   })
 })
+
+it.each([[409, /çakışıyor/], [503, /geçici olarak/]])('HTTP %s yanıtını anlaşılır biçimde bildirir', async (status, expected) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })))
+  await expect(api('/api/platform/settings', '')).rejects.toThrow(expected)
+})
