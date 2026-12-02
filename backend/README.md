@@ -29,6 +29,16 @@ OpenAPI sözleşmesi `/docs` adresindedir. Müşteri teslim onayı normal sipari
 `delivered`, ret sonrası geri teslimi `returned` durumuna taşır. Komisyon ve
 hakediş API uçları yöneticiye okuma erişimi sağlar.
 
+API istek günlüğü HTTP yöntemini, uç şablonunu, durum kodunu ve süreyi
+Uvicorn günlüklerine yazar. Tanımlanamayan uçlar ortak bir etiketle kaydedilir.
+
+Yeni yerel demo verisinde Moda Halı Bakım öne çıkar, `DEMO10` kodu %10 indirim
+sağlar ve Kahve lekesi için adet tarifesi bulunur. Destek bilgileri kurgusaldır
+ve bakım modu başlangıçta kapalıdır. Yeniden kurulum mevcut ayarları korur.
+Kadıköy fiyat karşılaştırmasında Moda Halı Bakım ve Cadde Halı Bakım seçilebilir.
+6 m² yün halı için ilk firma 840 TL, ikinci firma alım ve teslim ücretleri
+dahil 790 TL ön fiyat gösterir.
+
 ## Alımda halı adedi doğrulaması
 
 Kurye ekranı önce `GET /api/transport-tasks/{task_id}/context` yanıtındaki
