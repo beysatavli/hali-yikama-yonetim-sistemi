@@ -100,7 +100,11 @@ class OrderService:
                         if item_data.get("declared_width_m") is not None
                         else carpet.width_m
                     ),
-                    declared_has_stains=item_data.get("declared_has_stains"),
+                    declared_has_stains=(
+                        item_data["declared_has_stains"]
+                        if item_data.get("declared_has_stains") is not None
+                        else carpet.has_stains
+                    ),
                     declared_condition_description=item_data.get(
                         "declared_condition_description"
                     ),

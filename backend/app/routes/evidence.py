@@ -165,7 +165,7 @@ def get_carpet_photo_consent(carpet_id: int, user_id: int = Depends(get_current_
                              session: Session = Depends(get_db)):
     """Halı kartındaki fotoğraf saklama kararını ve güncel izin metnini döndürür."""
     try:
-        return EvidenceService.get_carpet_photo_consent(session, user_id, carpet_id)
+        return EvidenceService.get_carpet_consent(session, user_id, carpet_id, "photo_storage")
     except Exception as error:
         raise translate_error(error)
 
@@ -175,7 +175,28 @@ def set_carpet_photo_consent(carpet_id: int, data: CarpetPhotoConsentUpdate,
                              user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db)):
     """Halı kartı için fotoğraf saklama iznini verir veya geri çeker."""
     try:
-        return EvidenceService.set_carpet_photo_consent(session, user_id, carpet_id, data)
+        return EvidenceService.set_carpet_consent(session, user_id, carpet_id, "photo_storage", data)
+    except Exception as error:
+        session.rollback()
+        raise translate_error(error)
+
+
+@router.get("/carpet/{carpet_id}/ai-consent", response_model=CarpetPhotoConsentResponse)
+def get_carpet_ai_consent(carpet_id: int, user_id: int = Depends(get_current_user_id),
+                          session: Session = Depends(get_db)):
+    """Halı kartı için güncel AI izin metnini ve müşterinin son kararını döndürür."""
+    try:
+        return EvidenceService.get_carpet_consent(session, user_id, carpet_id, "ai_analysis")
+    except Exception as error:
+        raise translate_error(error)
+
+
+@router.put("/carpet/{carpet_id}/ai-consent", response_model=CarpetPhotoConsentResponse)
+def set_carpet_ai_consent(carpet_id: int, data: CarpetPhotoConsentUpdate,
+                          user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db)):
+    """Halı kartının fotoğraflarına özel AI iznini verir veya geri çeker."""
+    try:
+        return EvidenceService.set_carpet_consent(session, user_id, carpet_id, "ai_analysis", data)
     except Exception as error:
         session.rollback()
         raise translate_error(error)
