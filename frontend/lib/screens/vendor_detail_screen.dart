@@ -247,19 +247,14 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     return FutureBuilder<List<ServiceArea>>(
       future: _areasFuture,
       builder: (context, snapshot) {
-        var text = 'Hizmet bölgesi yükleniyor...';
-        if (snapshot.hasError) {
-          text = 'Hizmet bölgesi belirtilmemiş.';
+        var text = 'Konum yükleniyor...';
+        if (snapshot.hasError || (snapshot.hasData && snapshot.data!.isEmpty)) {
+          text = 'Konum belirtilmemiş.';
         } else if (snapshot.hasData) {
-          final byCity = <String, List<String>>{};
-          for (final area in snapshot.data!) {
-            byCity.putIfAbsent(area.cityName, () => []).add(area.districtName);
-          }
-          text = byCity.isEmpty
-              ? 'Hizmet bölgesi belirtilmemiş.'
-              : byCity.entries
-                    .map((e) => '${e.key}: ${e.value.join(', ')}')
-                    .join('\n');
+          // TODO: the backend doesn't store where a firm is based yet,
+          // so this shows the first service area as a stand-in
+          final area = snapshot.data!.first;
+          text = '${area.districtName} / ${area.cityName}';
         }
         return _buildIconRow(Icons.location_on_outlined, text);
       },
