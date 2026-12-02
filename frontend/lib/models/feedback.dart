@@ -1,3 +1,13 @@
+import 'dart:typed_data';
+
+const reviewCriterionNames = {
+  'cleaning_quality': 'Temizlik',
+  'stain_removal': 'Leke çıkarma',
+  'staff': 'Personel',
+  'on_time_delivery': 'Zamanında teslim',
+  'price_performance': 'Fiyat / performans',
+};
+
 const complaintCategoryNames = {
   'cleaning_quality': 'Temizlik kalitesi',
   'carpet_damage': 'Halıda hasar',
@@ -9,29 +19,48 @@ const complaintCategoryNames = {
 };
 
 class Review {
+  final int? id;
   final int rating;
   final String? text;
   final DateTime createdAt;
   final String? reply;
+  final Map<String, int> criteria;
+  final List<int> photoIds;
 
   Review({
+    this.id,
     required this.rating,
     required this.text,
     required this.createdAt,
     required this.reply,
+    this.criteria = const {},
+    this.photoIds = const [],
   });
 
   factory Review.fromJson(Map<String, dynamic> json) {
     return Review(
+      id: json['id'] as int?,
       rating: json['rating'] as int,
       text: json['review_text'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
       reply: (json['reply'] as Map<String, dynamic>?)?['body'] as String?,
+      criteria: {
+        for (final item in json['criterion_ratings'] as List? ?? [])
+          item['criterion'] as String: item['rating'] as int,
+      },
+      photoIds: [
+        for (final photo in json['photos'] as List? ?? []) photo['id'] as int,
+      ],
     );
   }
 
   String get dateText =>
       '${createdAt.day}.${createdAt.month}.${createdAt.year}';
+
+  String get criteriaText => [
+    for (final entry in criteria.entries)
+      '${reviewCriterionNames[entry.key] ?? entry.key} ${entry.value}/5',
+  ].join('  •  ');
 }
 
 double? averageRating(List<Review> reviews) {
@@ -43,10 +72,24 @@ double? averageRating(List<Review> reviews) {
 class ReviewDraft {
   final int rating;
   final String? text;
+  final Map<String, int> criteria;
+  final List<Uint8List> photos;
 
-  ReviewDraft({required this.rating, required this.text});
+  ReviewDraft({
+    required this.rating,
+    required this.text,
+    this.criteria = const {},
+    this.photos = const [],
+  });
 
-  Map<String, dynamic> toJson() => {'rating': rating, 'review_text': ?text};
+  Map<String, dynamic> toJson() => {
+    'rating': rating,
+    'review_text': ?text,
+    'criterion_ratings': [
+      for (final entry in criteria.entries)
+        {'criterion': entry.key, 'rating': entry.value},
+    ],
+  };
 }
 
 class ComplaintDraft {

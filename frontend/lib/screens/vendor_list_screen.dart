@@ -5,7 +5,9 @@ import '../models/extra_service.dart';
 import '../models/feedback.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/featured_badge.dart';
 import '../widgets/notification_bell.dart';
+import '../widgets/soft.dart';
 import 'vendor_detail_screen.dart';
 import 'vendor_search_screen.dart';
 
@@ -26,6 +28,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
   bool _collapsed = false; // true once the photo has scrolled away
   final _extrasFutures = <int, Future<List<ExtraService>>>{};
   final _reviewsFutures = <int, Future<List<Review>>>{};
+  final _areasFutures = <int, Future<List<ServiceArea>>>{};
   late Future<List<Vendor>> _vendorsFuture; // late promises dart "I'll give this value before it's used just not on this line". gets its value in initState
 
   @override
@@ -34,7 +37,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
     super.initState();
     _vendorsFuture = _api.getVendors(); // getVendors is called here instead of build, so that it doesn't send a new request everytime the screen redraws
     _scrollController.addListener(() {
-      final collapsed = _scrollController.offset > 300 - kToolbarHeight - 40;
+      final collapsed = _scrollController.offset > 90;
       if (collapsed != _collapsed) setState(() => _collapsed = collapsed);
     });
   }
@@ -85,22 +88,26 @@ class _VendorListScreenState extends State<VendorListScreen> {
             SliverAppBar(
               pinned: true, // the bar stays at the top when collapsed
               expandedHeight: 200, // height of the photo area when fully open
+              toolbarHeight: 72,
+              centerTitle: false,
+              titleSpacing: 20,
               backgroundColor: AppColors.appBar,
               foregroundColor: AppColors.appBarText,
               actions: const [
                 Padding(
-                  padding: EdgeInsets.only(right: 8),
+                  padding: EdgeInsets.only(right: 20),
                   child: NotificationBell(),
                 ),
               ],
               title: AnimatedOpacity(
                 opacity: _collapsed ? 1 : 0,
                 duration: const Duration(milliseconds: 50),
-                child: const Text(
+                child: Text(
                   'Firmalar',
-                  style: TextStyle(
+                  style: serifStyle.copyWith(
+                    fontSize: 32,
+                    fontWeight: FontWeight.normal,
                     color: AppColors.appBarText,
-                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
@@ -110,18 +117,7 @@ class _VendorListScreenState extends State<VendorListScreen> {
                   fit: BoxFit.cover,
                 ),
               ),
-              bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(25),
-                child: Container(
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).scaffoldBackgroundColor,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(32),
-                    ),
-                  ),
-                ),
-              ),
+              bottom: const SheetEdge(),
             ),
             SliverToBoxAdapter(
               child: Column(
@@ -198,32 +194,191 @@ class _VendorListScreenState extends State<VendorListScreen> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
               sliver: SliverList.builder(
                 itemCount: vendors.length,
                 itemBuilder: (context, index) {
-                  final vendor = vendors[index];
-                  return Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.store)),
-                      title: Text(vendor.companyName),
-                      subtitle: Text(vendor.description ?? ''),
-                      trailing: Text(
-                        'Min. ${vendor.minimumOrderAmount.toStringAsFixed(0)} TL',
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => VendorDetailScreen(vendor: vendor),
-                        ),
-                      ),
-                    ),
-                  );
+                  return _buildVendorCard(vendors[index]);
                 },
               ),
             ),
           ],
         );
       }),
+    );
+  }
+
+  // photo on top with the rating, white box over its bottom edge
+  Widget _buildVendorCard(Vendor vendor) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: GestureDetector(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => VendorDetailScreen(vendor: vendor)),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 140,
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
+                // TODO: later load the company's own photo with Image.network
+                child: Image.asset(
+                  'assets/images/vendor_header.jpg',
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            Positioned(top: 12, right: 12, child: _buildRatingPill(vendor)),
+            Padding(
+              padding: const EdgeInsets.only(top: 100),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: AppColors.avatar,
+                          child: Text(
+                            vendor.companyName[0],
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                vendor.companyName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              if (vendor.isFeatured) ...[
+                                const SizedBox(height: 4),
+                                const FeaturedBadge(),
+                              ],
+                              if (vendor.description != null)
+                                Text(
+                                  vendor.description!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.black54),
+                                ),
+                              const SizedBox(height: 4),
+                              _buildLocation(vendor),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildExtras(vendor),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRatingPill(Vendor vendor) {
+    final future = _reviewsFutures.putIfAbsent(
+      vendor.id,
+      () => _api.getReviews(vendor.id),
+    );
+
+    return FutureBuilder<List<Review>>(
+      future: future,
+      builder: (context, snapshot) {
+        final reviews = snapshot.data ?? [];
+        final average = averageRating(reviews);
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                average == null ? Icons.star_outline : Icons.star,
+                size: 16,
+                color: AppColors.deep,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                average == null
+                    ? 'Yeni'
+                    : '${average.toStringAsFixed(1)} (${reviews.length} yorum)',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // district / city, the first service area stands in for the firm's location
+  Widget _buildLocation(Vendor vendor) {
+    final future = _areasFutures.putIfAbsent(
+      vendor.id,
+      () => _api.getServiceAreas(vendor.id),
+    );
+
+    return FutureBuilder<List<ServiceArea>>(
+      future: future,
+      builder: (context, snapshot) {
+        final areas = snapshot.data ?? [];
+        if (areas.isEmpty) return const SizedBox.shrink();
+        return Row(
+          children: [
+            const Icon(
+              Icons.location_on_outlined,
+              size: 16,
+              color: AppColors.deep,
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                '${areas.first.districtName} / ${areas.first.cityName}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -264,14 +419,23 @@ class _VendorListScreenState extends State<VendorListScreen> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        vendor.companyName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vendor.companyName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (vendor.isFeatured) ...[
+                            const SizedBox(height: 4),
+                            const FeaturedBadge(),
+                          ],
+                        ],
                       ),
                     ),
                   ],

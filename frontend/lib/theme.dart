@@ -2,13 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 class AppColors {
   // ---------- BASE COLORS ----------
-  static const brand = Color.fromARGB(255, 115, 178, 224);
+  static const brand = Color.fromARGB(255, 97, 167, 189);
   //static const brand = Color.fromARGB(255, 145, 163, 149);
-  static const pageBackground = Color.fromARGB(255, 230, 235, 235);
+  static const pageBackground = Color.fromARGB(255, 232, 239, 247);
   //static const pageBackground = Color.fromARGB(255, 234, 226, 222);
   static const surface = Color(0x99FFFFFF); // see-through white
   static const shadow = Color(0x33000000);
   static const error = Colors.red;
+  static const deep = Color.fromARGB(
+    255,
+    31,
+    99,
+    173,
+  ); // darker blue for main buttons
 
   // ---------- APP BAR ----------
   static const appBar = brand;
@@ -37,13 +43,15 @@ class AppColors {
   static const star = brand;
 
   // ---------- BUTTONS ----------
-  static const button = brand;
+  static const button = deep;
   static const secondaryButton = surface;
   static const secondaryButtonText = brand;
 
   // ---------- TEXT FIELDS ----------
   static const fieldBackground = surface;
   static const fieldFocus = brand; // ring around the active field
+  static const sectionField = Colors.white; // flat fields in section cards
+  static const screenTitle = Color(0xFF1F2A33);
 
   // ---------- CHIPS, PILLS, DOTS ----------
   static const chipBackground = surface;
@@ -54,27 +62,32 @@ class AppColors {
 
 class SoftShadowBorder extends UnderlineInputBorder {
   final Color lineColor;
+  final bool hasShadow;
 
-  const SoftShadowBorder({this.lineColor = Colors.transparent})
-    : super(
-        borderSide: BorderSide.none,
-        borderRadius: const BorderRadius.all(Radius.circular(24)),
-      );
+  const SoftShadowBorder({
+    this.lineColor = Colors.transparent,
+    this.hasShadow = true,
+  }) : super(
+         borderSide: BorderSide.none,
+         borderRadius: const BorderRadius.all(Radius.circular(24)),
+       );
 
   @override
   SoftShadowBorder copyWith({
     BorderSide? borderSide,
     BorderRadius? borderRadius,
   }) {
-    return SoftShadowBorder(lineColor: lineColor);
+    return SoftShadowBorder(lineColor: lineColor, hasShadow: hasShadow);
   }
 
   @override
   bool operator ==(Object other) =>
-      other is SoftShadowBorder && other.lineColor == lineColor;
+      other is SoftShadowBorder &&
+      other.lineColor == lineColor &&
+      other.hasShadow == hasShadow;
 
   @override
-  int get hashCode => lineColor.hashCode;
+  int get hashCode => Object.hash(lineColor, hasShadow);
 
   @override
   ShapeBorder? lerpFrom(ShapeBorder? a, double t) => this;
@@ -93,12 +106,14 @@ class SoftShadowBorder extends UnderlineInputBorder {
   }) {
     final shape = borderRadius.toRRect(rect);
 
-    canvas.drawRRect(
-      shape,
-      Paint()
-        ..color = AppColors.shadow
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 10),
-    );
+    if (hasShadow) {
+      canvas.drawRRect(
+        shape,
+        Paint()
+          ..color = AppColors.shadow
+          ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 10),
+      );
+    }
 
     if (lineColor.a > 0) {
       canvas.drawDRRect(shape, shape.deflate(1.5), Paint()..color = lineColor);
@@ -132,7 +147,7 @@ ThemeData buildTheme() {
       elevation: 8,
       shadowColor: AppColors.shadow,
       margin: const EdgeInsets.symmetric(vertical: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
     ),
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,
@@ -156,7 +171,7 @@ ThemeData buildTheme() {
         backgroundColor: AppColors.button,
         minimumSize: const Size.fromHeight(52),
         shape: pill,
-        elevation: 6,
+        elevation: 0,
         shadowColor: AppColors.shadow,
         textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
       ),
@@ -182,6 +197,14 @@ ThemeData buildTheme() {
           return const IconThemeData(color: AppColors.navSelectedIcon);
         }
         return const IconThemeData(color: AppColors.navIcon);
+      }),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontSize: 12,
+          fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+          color: selected ? AppColors.brand : AppColors.navIcon,
+        );
       }),
     ),
   );

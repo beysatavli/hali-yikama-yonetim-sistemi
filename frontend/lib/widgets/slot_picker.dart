@@ -32,12 +32,12 @@ class SlotPicker extends StatelessWidget {
           ChoiceChip(
             label: Text('${slot.dayText}  ${slot.hourText}'),
             labelStyle: TextStyle(
-              color: slot.id == selectedId ? Colors.white : AppColors.selected,
+              color: slot.id == selectedId ? Colors.white : AppColors.deep,
               fontWeight: FontWeight.w600,
             ),
             selected: slot.id == selectedId,
-            selectedColor: AppColors.selected,
-            backgroundColor: AppColors.slotBackground,
+            selectedColor: AppColors.deep,
+            backgroundColor: Colors.white,
             showCheckmark: false,
             onSelected: (_) => onSelected(slot.id),
           ),

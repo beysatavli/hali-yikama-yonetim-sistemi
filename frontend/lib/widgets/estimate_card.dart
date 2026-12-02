@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/estimate.dart';
 import '../models/quote.dart';
-import '../theme.dart';
+import 'soft.dart';
 
 class EstimateCard extends StatelessWidget {
   final PriceEstimate estimate;
@@ -22,10 +22,7 @@ class EstimateCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Ön Fiyat',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
+            const Text('Ön Fiyat', style: headingStyle),
             const SizedBox(height: 12),
             for (final line in estimate.lines)
               Padding(
@@ -61,14 +58,7 @@ class EstimateCard extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
-                Text(
-                  formatPrice(estimate.total),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.highlight,
-                  ),
-                ),
+                Text(formatPrice(estimate.total), style: headingStyle),
               ],
             ),
             const SizedBox(height: 8),

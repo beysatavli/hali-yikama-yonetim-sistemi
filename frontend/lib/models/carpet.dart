@@ -6,6 +6,7 @@ class Carpet {
   final double? lengthM;
   final double? sqm;
   final String? color;
+  final String? texture;
   final bool isActive;
 
   Carpet({
@@ -16,6 +17,7 @@ class Carpet {
     this.lengthM,
     this.sqm,
     this.color,
+    this.texture,
     this.isActive = true,
   });
 
@@ -29,6 +31,7 @@ class Carpet {
           ?.toDouble(), //optional, null aware call
       sqm: (json['sqm'] as num?)?.toDouble(), //optional, null aware call
       color: json['color'] as String?, //optional
+      texture: json['texture'] as String?,
       isActive: json['is_active'] as bool? ?? true,
     );
   }

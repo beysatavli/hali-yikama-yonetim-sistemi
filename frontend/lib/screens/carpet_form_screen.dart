@@ -5,6 +5,8 @@ import '../models/carpet.dart';
 import '../models/price.dart';
 import '../models/quote.dart' show formatNumber;
 import '../services/api_service.dart';
+import '../widgets/soft.dart';
+import 'carpet_ai_screen.dart';
 
 class CarpetFormScreen extends StatefulWidget {
   final Carpet? carpet;
@@ -79,7 +81,7 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
     return null;
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool withPhoto = false}) async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -110,12 +112,19 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
         );
       }
       if (!mounted) return;
+      if (withPhoto) {
+        final filled = await Navigator.of(context).push<Carpet>(
+          MaterialPageRoute(builder: (_) => CarpetAiScreen(carpet: saved)),
+        );
+        if (!mounted) return;
+        Navigator.of(context).pop(filled ?? saved);
+        return;
+      }
       Navigator.of(context).pop(saved);
-      Navigator.of(context).pop(true);
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -135,98 +144,160 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
     final sqm = _sqm;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.carpet == null ? 'Halı Ekle' : 'Halıyı Düzenle'),
-        bottom: const SheetEdge(),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+      appBar: const PlainAppBar(),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: FlatFields(
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextFormField(
-                  controller: _nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Halı adı (ör. Salon halısı)',
-                    prefixIcon: Icon(Icons.label_outline),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Bir isim girin.';
-                    }
-                    return null;
-                  },
+                ScreenTitle(
+                  widget.carpet == null ? 'Yeni halı' : 'Halıyı düzenle',
                 ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<int>(
-                  key: ValueKey(_types.length),
-                  initialValue: _types.any((t) => t.id == _selectedTypeId)
-                      ? _selectedTypeId
-                      : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Halı Türü',
-                    prefixIcon: Icon(Icons.category_outlined),
+                const SizedBox(height: 20),
+                const NumberedHeading(1, 'Halı Bilgileri'),
+                if (widget.carpet == null) ...[
+                  const SizedBox(height: 14),
+                  DashedBox(
+                    onTap: _saving ? null : () => _save(withPhoto: true),
+                    child: Column(
+                      children: [
+                        const Icon(
+                          Icons.photo_camera_outlined,
+                          size: 30,
+                          color: AppColors.deep,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Halı Fotoğrafı Ekle',
+                          style: headingStyle.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.deep,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Adı yazın, türünü ve lekeleri yapay zekâ doldursun',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ],
+                    ),
                   ),
-                  items: [
-                    for (final type in _types)
-                      DropdownMenuItem(value: type.id, child: Text(type.name)),
-                  ],
-                  onChanged: (value) {
-                    setState(() => _selectedTypeId = value);
-                  },
+                ],
+                LabeledField(
+                  label: 'Halı adı',
+                  child: TextFormField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(
+                      hintText: 'ör. Salon halısı',
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Bir isim girin.';
+                      }
+                      return null;
+                    },
+                  ),
                 ),
-                const SizedBox(height: 16),
+                LabeledField(
+                  label: 'Halı türü',
+                  child: DropdownButtonFormField<int>(
+                    key: ValueKey(_types.length),
+                    initialValue: _types.any((t) => t.id == _selectedTypeId)
+                        ? _selectedTypeId
+                        : null,
+                    hint: const Text('Seçin'),
+                    borderRadius: BorderRadius.circular(18),
+                    items: [
+                      for (final type in _types)
+                        DropdownMenuItem(
+                          value: type.id,
+                          child: Text(type.name),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      setState(() => _selectedTypeId = value);
+                    },
+                  ),
+                ),
+                LabeledField(
+                  label: 'Renk (isteğe bağlı)',
+                  child: TextFormField(controller: _colorController),
+                ),
+                const SizedBox(height: 24),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Halı Ölçüleri ',
+                        style: headingStyle.copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const TextSpan(
+                        text: '(isteğe bağlı)',
+                        style: TextStyle(fontSize: 14, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: TextFormField(
-                        controller: _widthController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                      child: LabeledField(
+                        label: 'En (m)',
+                        child: TextFormField(
+                          key: const Key('width'),
+                          controller: _widthController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(hintText: '0,00'),
+                          validator: _validateSize,
+                          onChanged: (_) => setState(() {}),
                         ),
-                        decoration: const InputDecoration(labelText: 'En (m)'),
-                        validator: _validateSize,
-                        onChanged: (_) => setState(() {}),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: TextFormField(
-                        controller: _lengthController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                      child: LabeledField(
+                        label: 'Boy (m)',
+                        child: TextFormField(
+                          key: const Key('length'),
+                          controller: _lengthController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(hintText: '0,00'),
+                          validator: _validateSize,
+                          onChanged: (_) => setState(() {}),
                         ),
-                        decoration: const InputDecoration(labelText: 'Boy (m)'),
-                        validator: _validateSize,
-                        onChanged: (_) => setState(() {}),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  sqm == null
-                      ? 'Alan: en ve boy girince hesaplanır'
-                      : 'Alan: ${sqm.toStringAsFixed(2)} m²',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _colorController,
-                  decoration: const InputDecoration(
-                    labelText: 'Renk (isteğe bağlı)',
-                    prefixIcon: Icon(Icons.palette_outlined),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 12, 6, 0),
+                  child: Text(
+                    sqm == null
+                        ? 'Alan: – m²'
+                        : 'Alan: ${sqm.toStringAsFixed(2)} m²',
+                    style: headingStyle.copyWith(fontSize: 18),
                   ),
                 ),
-                const SizedBox(height: 16),
-                if (_error != null)
-                  Text(_error!, style: const TextStyle(color: Colors.red)),
-
-                const SizedBox(height: 16),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_error!, style: const TextStyle(color: AppColors.error)),
+                ],
+                const SizedBox(height: 24),
                 FilledButton(
                   onPressed: _saving ? null : _save,
                   child: _saving

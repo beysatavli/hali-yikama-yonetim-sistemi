@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/stain.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/soft.dart';
 
 class StainFormScreen extends StatefulWidget {
   final String carpetName;
@@ -64,27 +65,24 @@ class _StainFormScreenState extends State<StainFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Leke Bildir'),
-        bottom: const SheetEdge(),
-      ), //widget app bar
-      body: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            Text(
-              widget.carpetName,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-            if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            DropdownButtonFormField<StainType>(
+    return Form(
+      key: _formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      child: FormPage(
+        title: 'Leke bildir',
+        subtitle: widget.carpetName,
+        children: [
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: AppColors.error)),
+          ],
+          LabeledField(
+            label: 'Leke türü',
+            child: DropdownButtonFormField<StainType>(
               initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Leke türü'),
+              isExpanded: true,
+              hint: const Text('Seçin'),
+              borderRadius: BorderRadius.circular(18),
               items: [
                 for (final type in stainTypes)
                   DropdownMenuItem(value: type, child: Text(type.name)),
@@ -93,72 +91,54 @@ class _StainFormScreenState extends State<StainFormScreen> {
               validator: (value) =>
                   value == null ? 'Bir leke türü seçin.' : null,
             ),
-            if (_type?.requiresDescription ?? false) ...[
-              const SizedBox(height: 15),
-              TextFormField(
+          ),
+          if (_type?.requiresDescription ?? false)
+            LabeledField(
+              label: 'Leke adı',
+              child: TextFormField(
                 controller: _customNameController,
-                decoration: const InputDecoration(labelText: 'Leke adı'),
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Leke adını yazın.' : null,
               ),
-            ],
-            const SizedBox(height: 20),
-            const Text('Kaç tane?'),
-            Row(
+            ),
+          const SizedBox(height: 20),
+          SoftBox(
+            child: Row(
               children: [
+                const Expanded(child: Text('Kaç tane?')),
                 IconButton(
                   onPressed: _quantity > 1
                       ? () => setState(() => _quantity--)
                       : null,
                   icon: const Icon(Icons.remove_circle_outline),
                 ),
-                Text('$_quantity', style: const TextStyle(fontSize: 18)),
+                Text('$_quantity', style: serifStyle.copyWith(fontSize: 20)),
                 IconButton(
                   onPressed: () => setState(() => _quantity++),
                   icon: const Icon(Icons.add_circle_outline),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            const Text('Ne kadar belirgin? (isteğe bağlı)'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final entry in severityNames.entries)
-                  ChoiceChip(
-                    label: Text(entry.value),
-                    selected: _severity == entry.key,
-                    labelStyle: TextStyle(
-                      color: _severity == entry.key
-                          ? Colors.white
-                          : AppColors.selected,
-                    ),
-                    selectedColor: AppColors.selected,
-                    showCheckmark: false,
-                    onSelected: (selected) =>
-                        setState(() => _severity = selected ? entry.key : null),
-                  ),
-              ],
+          ),
+          LabeledField(
+            label: 'Ne kadar belirgin? (isteğe bağlı)',
+            child: SoftChoices(
+              options: severityNames,
+              selected: _severity,
+              onChanged: (value) => setState(() => _severity = value),
             ),
-            const SizedBox(height: 20),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'Nerede? (isteğe bağlı)',
+            child: TextFormField(
               controller: _positionController,
-              decoration: const InputDecoration(
-                labelText: 'Nerede? (isteğe bağlı)',
-                hintText: 'örnek: sol köşe',
-              ),
+              decoration: const InputDecoration(hintText: 'örnek: sol köşe'),
             ),
-            const SizedBox(height: 30),
-            FilledButton(onPressed: _save, child: const Text('Kaydet')),
-            const SizedBox(height: 8),
-            const Text(
-              'Kaydedilen leke bilgisi sonradan değiştirilemez.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: _save, child: const Text('Kaydet')),
+          const SmallNote('Kaydedilen leke bilgisi sonradan değiştirilemez.'),
+        ],
       ),
     );
   }
