@@ -24,6 +24,7 @@ import 'review_form_screen.dart';
 import 'stain_form_screen.dart';
 import '../widgets/slot_picker.dart';
 import '../widgets/tracking_qr_dialog.dart';
+import '../widgets/order_chain.dart';
 import '../widgets/soft.dart';
 
 class OrderDetailScreen extends StatefulWidget {
@@ -474,8 +475,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       subtitle: '${_order.itemCount} halı  •  ${_order.dateText}',
       onRefresh: _load,
       children: [
-        if (_history.isNotEmpty) ...[
+        if (OrderChain.appliesTo(_order.status)) ...[
           const SizedBox(height: 16),
+          OrderChain(status: _order.status),
+        ],
+        if (_history.isNotEmpty) ...[
+          const SizedBox(height: 8),
           _buildHistory(),
         ],
         if (_quote != null) ...[

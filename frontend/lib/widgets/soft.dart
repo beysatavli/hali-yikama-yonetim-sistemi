@@ -396,3 +396,89 @@ class PageMessage extends StatelessWidget {
     );
   }
 }
+
+// section heading with a number in a round badge: (1) Halı Bilgileri
+class NumberedHeading extends StatelessWidget {
+  final int number;
+  final String text;
+
+  const NumberedHeading(this.number, this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 13,
+          backgroundColor: AppColors.deep,
+          child: Text(
+            '$number',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(text, style: headingStyle.copyWith(fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+}
+
+// tappable box with a dashed outline, for "add a photo"
+class DashedBox extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+
+  const DashedBox({super.key, required this.child, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: CustomPaint(
+        painter: _DashedPainter(AppColors.deep.withValues(alpha: 0.5)),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+          decoration: BoxDecoration(
+            color: AppColors.deep.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedPainter extends CustomPainter {
+  final Color color;
+
+  _DashedPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final outline = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(20)),
+      );
+    for (final line in outline.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < line.length) {
+        canvas.drawPath(line.extractPath(distance, distance + 6), paint);
+        distance += 10; // 6 drawn, 4 empty
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedPainter old) => old.color != color;
+}

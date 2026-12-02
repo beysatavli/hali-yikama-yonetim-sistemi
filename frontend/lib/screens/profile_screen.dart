@@ -15,6 +15,7 @@ import 'profile_edit_screen.dart';
 // MOVED from home_screen.dart lines 13–18
 typedef ProfileSummary = ({
   int carpets,
+  int addresses,
   int orders,
   List<Order> active,
   Map<int, String> vendorNames,
@@ -49,8 +50,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final carpets = await api.getMyCarpets();
     final orders = await api.getMyOrders();
     final vendors = await api.getVendors();
+    final addresses = await api.getAddresses();
     return (
       carpets: carpets.length,
+      addresses: addresses.length,
       orders: orders.length,
       active: orders.where((order) => !order.isFinished).toList(),
       vendorNames: {
@@ -70,6 +73,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _openAddresses() async {
     await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const AddressListScreen()));
+    if (!mounted) return;
+    setState(() => _summary = _loadSummary()); // the count may have changed
   }
 
   Future<void> _editProfile() async {
@@ -173,10 +178,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 Card(
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildStat(count(summary?.carpets), 'Kayıtlı Halılar', 1),
-                      Container(width: 1, height: 40, color: Colors.black12),
-                      _buildStat(count(summary?.orders), 'Sipariş', 2),
+                      _buildStat(
+                        count(summary?.carpets),
+                        'Kayıtlı Halılar',
+                        () => widget.onOpenTab(1),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 40,
+                        margin: const EdgeInsets.only(top: 16),
+                        color: Colors.black12,
+                      ),
+                      _buildStat(
+                        count(summary?.addresses),
+                        'Kayıtlı Adreslerim',
+                        _openAddresses,
+                      ),
                     ],
                   ),
                 ),
@@ -192,19 +211,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Card(
           child: Column(
             children: [
-              _buildInfoRow(Icons.phone_outlined, 'Telefon', user.phoneNumber),
-              const Divider(height: 1, indent: 72, endIndent: 16),
-              _buildInfoRow(Icons.mail_outline, 'E-posta', user.email ?? '-'),
-              const Divider(height: 1, indent: 72, endIndent: 16),
-              _buildActionRow(
-                Icons.location_on_outlined,
-                'Adreslerim',
-                _openAddresses,
+              _buildInfoRow(
+                Icons.phone_outlined,
+                'Telefon',
+                user.phoneNumber,
+                _editProfile,
               ),
               const Divider(height: 1, indent: 72, endIndent: 16),
-              _buildActionRow(
-                Icons.edit_outlined,
-                'Bilgilerimi düzenle',
+              _buildInfoRow(
+                Icons.mail_outline,
+                'E-posta',
+                user.email ?? '-',
                 _editProfile,
               ),
               const Divider(height: 1, indent: 72, endIndent: 16),
@@ -229,13 +246,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildStat(String value, String label, int tab) {
+  Widget _buildStat(String value, String label, VoidCallback onTap) {
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () => widget.onOpenTab(tab),
+        onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4),
           child: Column(
             children: [
               Text(
@@ -250,7 +267,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(label, style: const TextStyle(color: Colors.black54)),
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.black54,
+                      ),
+                    ),
+                  ),
                   const Icon(
                     Icons.chevron_right,
                     size: 18,
@@ -270,11 +296,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-            child: Text(
-              'Devam eden siparişler (${orders.length})',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+          InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => widget.onOpenTab(2),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Devam eden siparişler (${orders.length})',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
             ),
           ),
           if (orders.isEmpty)
@@ -310,7 +347,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildInfoRow(IconData icon, String label, String value) {
+  Widget _buildInfoRow(
+    IconData icon,
+    String label,
+    String value,
+    VoidCallback onEdit,
+  ) {
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: AppColors.iconCircle.withValues(alpha: 0.15),
@@ -323,6 +365,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       subtitle: Text(
         value,
         style: const TextStyle(fontSize: 16, color: Colors.black87),
+      ),
+      trailing: IconButton(
+        onPressed: onEdit,
+        tooltip: 'Düzenle',
+        icon: const Icon(Icons.edit_outlined, color: AppColors.deep),
       ),
     );
   }

@@ -157,7 +157,38 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                 ScreenTitle(
                   widget.carpet == null ? 'Yeni halı' : 'Halıyı düzenle',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 20),
+                const NumberedHeading(1, 'Halı Bilgileri'),
+                if (widget.carpet == null) ...[
+                  const SizedBox(height: 14),
+                  DashedBox(
+                    onTap: _saving ? null : () => _save(withPhoto: true),
+                    child: Column(
+                      children: [
+                        const Icon(
+                          Icons.photo_camera_outlined,
+                          size: 30,
+                          color: AppColors.deep,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Halı Fotoğrafı Ekle',
+                          style: headingStyle.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.deep,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Adı yazın, türünü ve lekeleri yapay zekâ doldursun',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 LabeledField(
                   label: 'Halı adı',
                   child: TextFormField(
@@ -198,6 +229,25 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                   label: 'Renk (isteğe bağlı)',
                   child: TextFormField(controller: _colorController),
                 ),
+                const SizedBox(height: 24),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Halı Ölçüleri ',
+                        style: headingStyle.copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const TextSpan(
+                        text: '(isteğe bağlı)',
+                        style: TextStyle(fontSize: 14, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -235,12 +285,12 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                   ],
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 20, 6, 0),
+                  padding: const EdgeInsets.fromLTRB(6, 12, 6, 0),
                   child: Text(
                     sqm == null
                         ? 'Alan: – m²'
                         : 'Alan: ${sqm.toStringAsFixed(2)} m²',
-                    style: serifStyle.copyWith(fontSize: 22),
+                    style: headingStyle.copyWith(fontSize: 18),
                   ),
                 ),
                 if (_error != null) ...[
@@ -258,18 +308,6 @@ class _CarpetFormScreenState extends State<CarpetFormScreen> {
                         )
                       : const Text('Kaydet'),
                 ),
-                if (widget.carpet == null) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _saving ? null : () => _save(withPhoto: true),
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Kaydet ve fotoğrafla doldur'),
-                  ),
-                  const SmallNote(
-                    'Yalnızca adı yazmanız yeterli. Türü, dokuyu ve lekeleri '
-                    'yapay zekâ fotoğraftan tahmin eder.',
-                  ),
-                ],
               ],
             ),
           ),
