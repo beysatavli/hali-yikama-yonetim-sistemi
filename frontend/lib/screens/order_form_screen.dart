@@ -15,6 +15,7 @@ import '../models/vendor.dart';
 import '../services/api_service.dart';
 import '../widgets/estimate_card.dart';
 import '../widgets/slot_picker.dart';
+import '../widgets/soft.dart';
 import 'address_form_screen.dart';
 import 'stain_form_screen.dart';
 
@@ -36,6 +37,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   final Set<int> _selectedIds = {};
   final Map<int, List<StainDraft>> _stainDrafts = {};
   final Map<int, Set<int>> _extrasByCarpet = {};
+  final Set<int> _treatmentIds = {};
   List<ExtraService> _extraServices = [];
   Set<int> _pricedTypeIds = {};
   List<Address> _addresses = [];
@@ -44,9 +46,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   bool _sameAddress = true;
   PriceEstimate? _estimate;
   String? _estimatedBody;
+  bool _termsAccepted = false;
   List<TimeSlot> _slots = [];
   int? _selectedSlotId;
   bool _loading = true;
+  bool _maintenance = false;
   bool _sending = false;
   String? _error;
 
@@ -63,6 +67,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final extras = await api.getExtraServices(widget.vendor.id);
       final addresses = await api.getAddresses();
       final prices = await api.getVendorPrices(widget.vendor.id);
+      final settings = await api.getPlatformSettings();
       if (mounted) {
         setState(() {
           _carpets = carpets;
@@ -71,6 +76,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           _addresses = addresses;
           _pickupId = addresses.firstOrNull?.id; // the default comes first
           _pricedTypeIds = {for (final price in prices) price.carpetTypeId};
+          _maintenance = settings.maintenance;
           _applyReorder();
         });
       }
@@ -150,6 +156,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
               for (final stain in _stainDrafts[carpet.id] ?? <StainDraft>[])
                 stain.toJson(),
             ],
+            if (_treatmentIds.contains(carpet.id) &&
+                (_stainDrafts[carpet.id] ?? []).isNotEmpty)
+              'stain_treatment_requested': true,
           },
       ],
     };
@@ -157,6 +166,8 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   bool get _estimateIsCurrent =>
       _estimate != null && jsonEncode(_buildOrderBody()) == _estimatedBody;
+
+  bool get _termsOk => _estimate?.termsVersion == null || _termsAccepted;
 
   bool _checkForm() {
     if (!_formKey.currentState!.validate()) return false;
@@ -185,18 +196,19 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       setState(() {
         _estimate = estimate;
         _estimatedBody = jsonEncode(body);
+        _termsAccepted = false;
       });
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
   Future<void> _send() async {
-    if (!_checkForm() || !_estimateIsCurrent) return;
+    if (!_checkForm() || !_estimateIsCurrent || !_termsOk) return;
     setState(() {
       _sending = true;
       _error = null;
@@ -206,6 +218,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final order = await api.createOrderWithEstimate(
         _buildOrderBody(),
         _estimate!.token,
+        _estimate!.termsVersion,
       );
       var message = 'Siparişiniz alındı! Saat talebiniz firmaya iletildi.';
       try {
@@ -219,12 +232,13 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           .showSnackBar(SnackBar(content: Text(message)));
       Navigator.of(context).pop();
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = '${e.message} Fiyatı tekrar hesaplayın.';
         _estimate = null;
       });
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -243,7 +257,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   Widget _buildExtraServices(Carpet carpet) {
     final chosen = _extrasByCarpet[carpet.id] ?? <int>{};
     return Padding(
-      padding: const EdgeInsets.only(left: 16),
+      padding: EdgeInsets.zero,
       child: Wrap(
         spacing: 8,
         runSpacing: 4,
@@ -251,6 +265,14 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           for (final service in _extraServices)
             FilterChip(
               label: Text('${service.name} (${service.priceText})'),
+              labelStyle: TextStyle(
+                color: chosen.contains(service.id)
+                    ? Colors.white
+                    : AppColors.deep,
+              ),
+              backgroundColor: AppColors.pageBackground,
+              selectedColor: AppColors.deep,
+              checkmarkColor: Colors.white,
               selected: chosen.contains(service.id),
               onSelected: (selected) => setState(() {
                 final set = _extrasByCarpet.putIfAbsent(carpet.id, () => {});
@@ -274,23 +296,25 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<int>(
-          key: ValueKey('$label-$selectedId-${_addresses.length}'),
-          initialValue: selectedId,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Kayıtlı adres'),
-          items: [
-            for (final address in _addresses)
-              DropdownMenuItem(value: address.id, child: Text(address.title)),
-          ],
-          onChanged: onChanged,
-          validator: (value) => value == null ? 'Bir adres seçin.' : null,
+        LabeledField(
+          label: label,
+          child: DropdownButtonFormField<int>(
+            key: ValueKey('$label-$selectedId-${_addresses.length}'),
+            initialValue: selectedId,
+            isExpanded: true,
+            hint: const Text('Kayıtlı adres seçin'),
+            borderRadius: BorderRadius.circular(18),
+            items: [
+              for (final address in _addresses)
+                DropdownMenuItem(value: address.id, child: Text(address.title)),
+            ],
+            onChanged: onChanged,
+            validator: (value) => value == null ? 'Bir adres seçin.' : null,
+          ),
         ),
         if (_addressById(selectedId) != null)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
             child: Text(
               _addressById(selectedId)!.fullText,
               style: const TextStyle(color: Colors.black54),
@@ -311,7 +335,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   Widget _buildStainDrafts(Carpet carpet) {
     final drafts = _stainDrafts[carpet.id] ?? [];
     return Padding(
-      padding: const EdgeInsets.only(left: 16, bottom: 8),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -329,6 +353,24 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   icon: const Icon(Icons.close, size: 18),
                 ),
               ],
+            ),
+          if (drafts.isNotEmpty)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Leke çıkarma işlemi istiyorum'),
+              subtitle: const Text(
+                'Firmanın leke fiyatı ön fiyata eklenir. '
+                'Lekenin tamamen çıkması garanti edilemez.',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: _treatmentIds.contains(carpet.id),
+              onChanged: (on) => setState(() {
+                if (on) {
+                  _treatmentIds.add(carpet.id);
+                } else {
+                  _treatmentIds.remove(carpet.id);
+                }
+              }),
             ),
           TextButton.icon(
             onPressed: _sending ? null : () => _addStainDraft(carpet),
@@ -348,139 +390,158 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Sipariş Ver'),
-        bottom: const SheetEdge(),
-      ), //widget app bar
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            onChanged: () => setState(() {}),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  widget.vendor.companyName,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Yıkanacak halılar',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (_carpets.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Önce Halılarım sekmesinden halı ekleyin.'),
-                  )
-                else
-                  for (final carpet in _carpets) ...[
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(carpet.name),
-                      subtitle: Text(
-                        _carpetProblem(carpet) ??
-                            '${carpet.sqm!.toStringAsFixed(2)} m²',
-                      ),
-                      value: _selectedIds.contains(carpet.id),
-                      onChanged: _carpetProblem(carpet) != null
-                          ? null
-                          : (checked) {
-                              setState(() {
-                                if (checked == true) {
-                                  _selectedIds.add(carpet.id);
-                                } else {
-                                  _selectedIds.remove(carpet.id);
-                                }
-                              });
-                            },
-                    ),
-                    if (_selectedIds.contains(carpet.id)) ...[
-                      _buildExtraServices(carpet),
-                      _buildStainDrafts(carpet),
-                    ],
-                  ],
-                const SizedBox(height: 16),
-                const Text(
-                  'Alım saati',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                if (!_loading)
-                  SlotPicker(
-                    slots: _slots,
-                    selectedId: _selectedSlotId,
-                    onSelected: (id) => setState(() => _selectedSlotId = id),
-                  ),
-                const SizedBox(height: 16),
-                _buildAddressPicker(
-                  'Alım adresi',
-                  _pickupId,
-                  (id) => setState(() => _pickupId = id),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Aynı adrese teslim edilsin'),
-                  value: _sameAddress,
-                  onChanged: (value) => setState(() => _sameAddress = value),
-                ),
-                if (!_sameAddress)
-                  _buildAddressPicker(
-                    'Teslimat adresi',
-                    _deliveryId,
-                    (id) => setState(() => _deliveryId = id),
-                  ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _noteController,
-                  decoration: const InputDecoration(
-                    labelText: 'Firmaya not (isteğe bağlı)',
-                    prefixIcon: Icon(Icons.edit_note),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (_error != null)
-                  Text(_error!, style: const TextStyle(color: Colors.red)),
-                const SizedBox(height: 16),
-                if (_estimateIsCurrent) ...[
-                  EstimateCard(
-                    estimate: _estimate!,
-                    carpetNames: [
-                      for (final carpet in _selectedCarpets) carpet.name,
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                FilledButton(
-                  onPressed: _sending
-                      ? null
-                      : (_estimateIsCurrent ? _send : _calculate),
-                  child: _sending
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          _estimateIsCurrent
-                              ? 'Siparişi Onayla (${formatPrice(_estimate!.total)})'
-                              : 'Fiyatı Hesapla (${_selectedIds.length} halı)',
-                        ),
-                ),
-              ],
+    return Form(
+      key: _formKey,
+      onChanged: () => setState(() {}),
+      child: FormPage(
+        title: 'Sipariş ver',
+        subtitle: widget.vendor.companyName,
+        children: [
+          if (_maintenance)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3D6),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text(
+                'Platform bakımda. Şu an yeni sipariş alınmıyor, '
+                'lütfen daha sonra tekrar deneyin.',
+              ),
+            ),
+          const SectionHeading('Halılar'),
+          const SizedBox(height: 8),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_carpets.isEmpty)
+            const Text('Önce Halılarım sekmesinden halı ekleyin.')
+          else
+            for (final carpet in _carpets) _buildCarpet(carpet),
+          const SectionHeading('Alım saati'),
+          const SizedBox(height: 12),
+          if (!_loading)
+            SlotPicker(
+              slots: _slots,
+              selectedId: _selectedSlotId,
+              onSelected: (id) => setState(() => _selectedSlotId = id),
+            ),
+          const SectionHeading('Adres'),
+          _buildAddressPicker(
+            'Alım adresi',
+            _pickupId,
+            (id) => setState(() => _pickupId = id),
+          ),
+          SoftBox(
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Aynı adrese teslim edilsin'),
+              value: _sameAddress,
+              onChanged: (value) => setState(() => _sameAddress = value),
             ),
           ),
+          if (!_sameAddress)
+            _buildAddressPicker(
+              'Teslimat adresi',
+              _deliveryId,
+              (id) => setState(() => _deliveryId = id),
+            ),
+          LabeledField(
+            label: 'Firmaya not (isteğe bağlı)',
+            child: TextFormField(controller: _noteController),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: AppColors.error)),
+          ],
+          const SizedBox(height: 24),
+          if (_estimateIsCurrent) ...[
+            EstimateCard(
+              estimate: _estimate!,
+              carpetNames: [for (final carpet in _selectedCarpets) carpet.name],
+            ),
+            const SizedBox(height: 16),
+            if (_estimate!.termsText != null) ...[
+              SoftBox(
+                child: CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: AppColors.deep,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text(
+                    'Hizmet koşullarını okudum, kabul ediyorum.',
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      _estimate!.termsText!,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  value: _termsAccepted,
+                  onChanged: (checked) =>
+                      setState(() => _termsAccepted = checked == true),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ],
+          FilledButton(
+            onPressed:
+                _sending || _maintenance || (_estimateIsCurrent && !_termsOk)
+                ? null
+                : (_estimateIsCurrent ? _send : _calculate),
+            child: _sending
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(
+                    _estimateIsCurrent
+                        ? 'Siparişi Onayla (${formatPrice(_estimate!.total)})'
+                        : 'Fiyatı Hesapla (${_selectedIds.length} halı)',
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // one carpet: checkbox, and when ticked its extra services and stains
+  Widget _buildCarpet(Carpet carpet) {
+    final problem = _carpetProblem(carpet);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SoftBox(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              activeColor: AppColors.deep,
+              title: Text(carpet.name),
+              subtitle: Text(problem ?? '${carpet.sqm!.toStringAsFixed(2)} m²'),
+              value: _selectedIds.contains(carpet.id),
+              onChanged: problem != null
+                  ? null
+                  : (checked) {
+                      setState(() {
+                        if (checked == true) {
+                          _selectedIds.add(carpet.id);
+                        } else {
+                          _selectedIds.remove(carpet.id);
+                        }
+                      });
+                    },
+            ),
+            if (_selectedIds.contains(carpet.id)) ...[
+              _buildExtraServices(carpet),
+              _buildStainDrafts(carpet),
+            ],
+          ],
         ),
       ),
     );

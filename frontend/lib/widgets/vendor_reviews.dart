@@ -4,6 +4,7 @@ import '../models/feedback.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import 'star_row.dart';
+import 'soft.dart';
 
 class VendorReviews extends StatefulWidget {
   final int vendorId;
@@ -23,6 +24,47 @@ class _VendorReviewsState extends State<VendorReviews> {
     _reviewsFuture = api.getReviews(widget.vendorId);
   }
 
+  Future<void> _report(int reviewId) async {
+    var typed = '';
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Değerlendirmeyi bildir'),
+        content: TextField(
+          onChanged: (value) => typed = value,
+          autofocus: true,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Bu yorum neden uygunsuz?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, typed.trim()),
+            child: const Text('Gönder'),
+          ),
+        ],
+      ),
+    );
+    if (reason == null || reason.isEmpty || !mounted) return;
+
+    var message = 'Bildiriminiz yöneticilere iletildi.';
+    try {
+      await api.reportReview(widget.vendorId, reviewId, reason);
+    } on ApiException catch (e) {
+      message = e.message;
+    } catch (e) {
+      message = 'Sunucuya bağlanılamadı.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -35,14 +77,7 @@ class _VendorReviewsState extends State<VendorReviews> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Değerlendirmeler',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.title,
-                  ),
-                ),
+                const Text('Değerlendirmeler', style: headingStyle),
                 const SizedBox(height: 8),
                 if (snapshot.hasError)
                   const Text('Değerlendirmeler yüklenemedi.')
@@ -65,11 +100,48 @@ class _VendorReviewsState extends State<VendorReviews> {
                           review.dateText,
                           style: const TextStyle(color: Colors.black54),
                         ),
+                        if (review.id != null)
+                          IconButton(
+                            onPressed: () => _report(review.id!),
+                            icon: const Icon(Icons.flag_outlined, size: 20),
+                            tooltip: 'Bildir',
+                            color: Colors.black45,
+                            visualDensity: VisualDensity.compact,
+                          ),
                       ],
                     ),
+                    if (review.criteria.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        review.criteriaText,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ],
                     if (review.text != null) ...[
                       const SizedBox(height: 4),
                       Text(review.text!),
+                    ],
+                    if (review.photoIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final id in review.photoIds)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                api.reviewPhotoUrl(id),
+                                width: 64,
+                                height: 64,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                     if (review.reply != null) ...[
                       const SizedBox(height: 8),
@@ -77,7 +149,7 @@ class _VendorReviewsState extends State<VendorReviews> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: AppColors.tag.withValues(alpha: 0.08),
+                          color: AppColors.pageBackground,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Column(

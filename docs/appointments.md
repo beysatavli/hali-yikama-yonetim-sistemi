@@ -144,8 +144,9 @@ not korunur; `null` gönderilirse yeni not boş bırakılır.
 
 Geçmiş sipariş listesinde saklanır. Şemada ayrı alternatif-zinciri alanı veya
 tüm durum değişikliklerini kaydeden genel audit trail bulunmaz; bu modül bunları
-eklemez. Sipariş, teklif ve ödeme durumlarını da otomatik değiştirmez. Randevu
-onayı müşteri fiyat onayı veya ödeme kabulü değildir.
+eklemez. Geri teslim randevusu karşılıklı onaylandığında sipariş
+`return_scheduled` olur. Başlamadan iptal edilir veya başka saat önerilirse
+sipariş `price_rejected` aşamasına döner.
 
 ## Listeleme ve hata sözleşmesi
 

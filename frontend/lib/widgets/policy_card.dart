@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/order_policy.dart';
 import '../theme.dart';
+import 'soft.dart';
 
 class PolicyCard extends StatelessWidget {
   final OrderPolicies policies;
@@ -27,10 +28,7 @@ class PolicyCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Hizmet Koşulları',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
+            const Text('Hizmet Koşulları', style: headingStyle),
             const SizedBox(height: 8),
             Text(policies.termsText),
             const SizedBox(height: 12),

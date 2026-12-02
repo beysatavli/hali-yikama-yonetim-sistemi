@@ -1,68 +1,296 @@
-import OrderHistory from './OrderHistory'
 import { useState } from 'react'
-import { LoadState, PageNav } from './AdminListControls'
-import { dateTime, money, orderLabels, pagePath, useAdminData, type Page } from './adminData'
 
-type Order = {
-  id: number; order_number: string; customer_name: string; vendor_name: string; status: string
-  carpet_count: number; amount: string | null; currency: string | null; created_at: string
-  payment_status: string | null; payment_verified: boolean
-}
-type OrderDetail = Order & { carpets: { id: number; declared_name: string; declared_sqm: string | null }[] }
-const paymentLabels: Record<string, string> = {
-  pending: 'Bekliyor', processing: 'İşleniyor', failed: 'Başarısız', cancelled: 'İptal edildi',
-}
-function OrderDetails({ token, id, close }: { token: string; id: number; close: () => void }) {
-  const detail = useAdminData<OrderDetail>('/api/admin/orders/' + id, token)
-  return <section className="api-detail" aria-label="Sipariş ayrıntısı">
-    <button onClick={close}>Ayrıntıyı Kapat</button>
-    <LoadState {...detail} retry={detail.reload} />
-    {detail.data && <>
-      <h3>{detail.data.order_number}</h3>
-      {detail.data.carpets.length > 0 && <ul>{detail.data.carpets.map((carpet) => <li key={carpet.id}>
-        {carpet.declared_name}{carpet.declared_sqm === null ? '' : ' · ' + carpet.declared_sqm + ' m²'}
-      </li>)}</ul>}
-      <OrderHistory token={token} id={id} />
-    </>}
-  </section>
+type Siparis = {
+  id: number
+  musteri: string
+  firma: string
+  haliAdedi: number
+  tutar: number
+  durum: string
+  odeme: 'Ödendi' | 'Ödenmedi'
+  tarih: string
+  gecmis: string[]
 }
 
-export default function SiparisYonetimi({ token }: { token: string }) {
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('')
-  const [offset, setOffset] = useState(0)
-  const [selected, setSelected] = useState<number | null>(null)
-  const orders = useAdminData<Page<Order>>(pagePath('/api/admin/orders', offset, { q: query, status }), token)
-  const reset = () => { setOffset(0); setSelected(null) }
+const ornekSiparisler: Siparis[] = [
+  {
+    id: 1001,
+    musteri: 'Ayşe Yılmaz',
+    firma: 'Örnek Halı Yıkama',
+    haliAdedi: 2,
+    tutar: 950,
+    durum: 'Fiziksel Kontrol Yapıldı',
+    odeme: 'Ödenmedi',
+    tarih: '12.10.2026',
+    gecmis: [
+      'Talep Oluşturuldu',
+      'Firma Seçildi',
+      'Randevu Oluşturuldu',
+      'Halılar Teslim Alındı',
+      'Firma Tesisine Ulaştı',
+      'Fiziksel Kontrol Yapıldı',
+    ],
+  },
+  {
+    id: 1002,
+    musteri: 'Mehmet Demir',
+    firma: 'Demo Temizlik',
+    haliAdedi: 1,
+    tutar: 600,
+    durum: 'Yıkamaya Alındı',
+    odeme: 'Ödendi',
+    tarih: '13.10.2026',
+    gecmis: [
+      'Talep Oluşturuldu',
+      'Firma Seçildi',
+      'Randevu Onaylandı',
+      'Halılar Teslim Alındı',
+      'Fiziksel Kontrol Yapıldı',
+      'Müşteri Onayı',
+      'Ödeme Alındı',
+      'Yıkamaya Alındı',
+    ],
+  },
+  {
+    id: 1003,
+    musteri: 'Zeynep Kaya',
+    firma: 'Örnek Halı Yıkama',
+    haliAdedi: 3,
+    tutar: 1400,
+    durum: 'Teslim Edildi',
+    odeme: 'Ödendi',
+    tarih: '10.10.2026',
+    gecmis: [
+      'Talep Oluşturuldu',
+      'Randevu Onaylandı',
+      'Halılar Teslim Alındı',
+      'Müşteri Onayı',
+      'Ödeme Alındı',
+      'Yıkamaya Alındı',
+      'Kalite Kontrol',
+      'Teslime Hazır',
+      'Dağıtımda',
+      'Teslim Edildi',
+    ],
+  },
+]
 
-  return <section className="content-card">
-    <h2>Tüm Siparişler</h2>
-    <form className="api-controls" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); reset() }}>
-      <label>Sipariş, müşteri veya firma<input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} /></label>
-      <label>Durum<select value={status} onChange={(event) => { setStatus(event.target.value); reset() }}>
-        <option value="">Tümü</option>
-        {Object.entries(orderLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
-      <button type="submit">Ara</button>
-    </form>
-    <LoadState {...orders} retry={orders.reload} />
-    {orders.data && <>
-      {orders.data.items.length === 0 ? <p>Sipariş bulunamadı.</p> : <div className="api-table"><table>
-        <thead><tr>{['Sipariş', 'Müşteri', 'Firma', 'Halı', 'Tutar', 'Durum', 'Ödeme', 'Tarih', 'Ayrıntı']
-          .map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
-        <tbody>{orders.data.items.map((order) => <tr key={order.id}>
-          <th scope="row">{order.order_number}</th><td>{order.customer_name}</td><td>{order.vendor_name}</td>
-          <td>{order.carpet_count}</td><td>{money(order.amount, order.currency ?? 'TRY')}</td>
-          <td>{orderLabels[order.status] ?? order.status}</td>
-          <td>{order.payment_verified ? 'Doğrulandı' : order.payment_status === 'succeeded' ? 'Doğrulama bekliyor' :
-            paymentLabels[order.payment_status ?? ''] ?? '—'}</td>
-          <td>{dateTime(order.created_at)}</td>
-          <td><button aria-label={order.order_number + ' ayrıntısı'} onClick={() => setSelected(order.id)}>İncele</button></td>
-        </tr>)}</tbody>
-      </table></div>}
-      <PageNav offset={offset} more={orders.data.has_more} onChange={(value) => { setOffset(value); setSelected(null) }} />
-    </>}
-    {selected !== null && <OrderDetails key={selected} id={selected} token={token} close={() => setSelected(null)} />}
-  </section>
+function SiparisYonetimi() {
+  const [arama, setArama] = useState('')
+  const [durumFiltresi, setDurumFiltresi] = useState('Tümü')
+  const [seciliSiparis, setSeciliSiparis] = useState<Siparis | null>(null)
+
+  const durumlar = [...new Set(ornekSiparisler.map((s) => s.durum))]
+
+  const filtrelenmisSiparisler = ornekSiparisler.filter((siparis) => {
+    const aranan = arama.toLocaleLowerCase('tr-TR')
+
+    const aramaUyuyor =
+      siparis.musteri.toLocaleLowerCase('tr-TR').includes(aranan) ||
+      siparis.firma.toLocaleLowerCase('tr-TR').includes(aranan) ||
+      siparis.id.toString().includes(aranan)
+
+    return (
+      aramaUyuyor &&
+      (durumFiltresi === 'Tümü' || siparis.durum === durumFiltresi)
+    )
+  })
+
+  return (
+    <section className="content-card">
+      <h2>Tüm Siparişler</h2>
+      <p>
+        Platformdaki firmaların siparişlerini ve işlem geçmişlerini
+        görüntüleyebilirsiniz.
+      </p>
+      <p>
+        <strong>Demo:</strong> Sipariş verileri örnektir.
+        Henüz backend bağlantısı yapılmadı.
+      </p>
+
+      <div
+        style={{
+          display: 'flex',
+          gap: 12,
+          flexWrap: 'wrap',
+          marginBottom: 24,
+        }}
+      >
+        <input
+          type="text"
+          placeholder="Müşteri, firma veya sipariş numarası ara..."
+          value={arama}
+          onChange={(e) => setArama(e.target.value)}
+          style={{
+            padding: 12,
+            border: '1px solid #cbd5e1',
+            borderRadius: 8,
+            flex: 1,
+            minWidth: 220,
+          }}
+        />
+
+        <select
+          value={durumFiltresi}
+          onChange={(e) => setDurumFiltresi(e.target.value)}
+          style={{
+            padding: 12,
+            border: '1px solid #cbd5e1',
+            borderRadius: 8,
+          }}
+        >
+          <option value="Tümü">Tüm Durumlar</option>
+          {durumlar.map((durum) => (
+            <option key={durum} value={durum}>
+              {durum}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div style={{ overflowX: 'auto' }}>
+        <table
+          style={{
+            width: '100%',
+            borderCollapse: 'collapse',
+            textAlign: 'left',
+          }}
+        >
+          <thead>
+            <tr>
+              {[
+                'Sipariş No',
+                'Müşteri',
+                'Firma',
+                'Halı Adedi',
+                'Tutar',
+                'Durum',
+                'Ödeme',
+                'İşlem',
+              ].map((baslik) => (
+                <th
+                  key={baslik}
+                  style={{
+                    padding: 12,
+                    borderBottom: '1px solid #e2e8f0',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {baslik}
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {filtrelenmisSiparisler.map((siparis) => (
+              <tr key={siparis.id}>
+                <td style={{ padding: 12 }}>#{siparis.id}</td>
+                <td style={{ padding: 12 }}>{siparis.musteri}</td>
+                <td style={{ padding: 12 }}>{siparis.firma}</td>
+                <td style={{ padding: 12 }}>{siparis.haliAdedi}</td>
+                <td style={{ padding: 12 }}>
+                  {siparis.tutar.toLocaleString('tr-TR')} ₺
+                </td>
+                <td style={{ padding: 12 }}>{siparis.durum}</td>
+                <td style={{ padding: 12 }}>
+                  <span
+                    style={{
+                      color:
+                        siparis.odeme === 'Ödendi'
+                          ? '#166534'
+                          : '#92400e',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {siparis.odeme}
+                  </span>
+                </td>
+                <td style={{ padding: 12 }}>
+                  <button
+                    type="button"
+                    onClick={() => setSeciliSiparis(siparis)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    Detay
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {filtrelenmisSiparisler.length === 0 && (
+          <p style={{ padding: 25, textAlign: 'center' }}>
+            Aramanıza uygun sipariş bulunamadı.
+          </p>
+        )}
+      </div>
+
+      {seciliSiparis && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            zIndex: 1000,
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sipariş Detayları"
+            style={{
+              background: 'white',
+              borderRadius: 15,
+              padding: 25,
+              width: '100%',
+              maxWidth: 520,
+              maxHeight: '85vh',
+              overflowY: 'auto',
+            }}
+          >
+            <h2>Sipariş #{seciliSiparis.id}</h2>
+
+            <p><strong>Müşteri:</strong> {seciliSiparis.musteri}</p>
+            <p><strong>Firma:</strong> {seciliSiparis.firma}</p>
+            <p><strong>Tarih:</strong> {seciliSiparis.tarih}</p>
+            <p><strong>Halı Adedi:</strong> {seciliSiparis.haliAdedi}</p>
+            <p><strong>Tutar:</strong> {seciliSiparis.tutar} ₺</p>
+            <p><strong>Durum:</strong> {seciliSiparis.durum}</p>
+            <p><strong>Ödeme:</strong> {seciliSiparis.odeme}</p>
+
+            <h3>İşlem Geçmişi</h3>
+
+            <ol style={{ paddingLeft: 24, lineHeight: 2 }}>
+              {seciliSiparis.gecmis.map((islem, index) => (
+                <li key={index}>{islem}</li>
+              ))}
+            </ol>
+
+            <button
+              type="button"
+              onClick={() => setSeciliSiparis(null)}
+              style={{
+                background: '#2563eb',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                padding: '10px 20px',
+                cursor: 'pointer',
+              }}
+            >
+              Kapat
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
 }
+
+export default SiparisYonetimi

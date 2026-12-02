@@ -1,5 +1,5 @@
 from sqlalchemy import BigInteger, ForeignKey, Index, String, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
 
@@ -22,5 +22,3 @@ class District(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
 
     __table_args__ = (Index("districts_city_name_unique", city_id, func.lower(name), unique=True),)
-
-    city: Mapped[City] = relationship()

@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { request } from './api'
-import { LoadState } from './AdminListControls'
-import { useAdminData } from './adminData'
 
 type Firma = {
   id: number
   ad: string
-  ownerId?: number
+  yetkili: string
   telefon: string
+  ilce: string
   durum: 'Taslak' | 'Beklemede' | 'Onaylandı' | 'Reddedildi' | 'Askıya Alındı' | 'Pasif' | 'Bilinmiyor'
 }
 
@@ -19,19 +18,19 @@ function FirmaYonetimi({ token }: { token: string }) {
   const [firmalar, setFirmalar] = useState<Firma[]>([])
   useEffect(() => {
   let iptal = false
-  request<{ id: number; company_name: string; phone_number: string; owner_user_id?: number; status: string }[]>('/api/vendors/admin', token)
+  request<{ id: number; company_name: string; phone_number: string; status: string }[]>('/api/vendors/admin', token)
     .then((data) => {
   const gelenFirmalar: Firma[] = data.map((firma: {
     id: number
     company_name: string
     phone_number: string
-    owner_user_id?: number
     status: string
   }) => ({
     id: firma.id,
     ad: firma.company_name,
-    ownerId: firma.owner_user_id,
+    yetkili: '—',
     telefon: firma.phone_number,
+    ilce: '—',
     durum: ({ draft: 'Taslak', pending: 'Beklemede', approved: 'Onaylandı', rejected: 'Reddedildi', suspended: 'Askıya Alındı', inactive: 'Pasif' } as Record<string, Firma['durum']>)[firma.status] ?? 'Bilinmiyor',
   }))
 
@@ -78,13 +77,13 @@ function FirmaYonetimi({ token }: { token: string }) {
   } finally { setIslem(null) }
 }
 
-  const owner = useAdminData<{ full_name: string }>(seciliFirma?.ownerId ? '/api/admin/users/' + seciliFirma.ownerId : null, token)
   const filtrelenmisFirmalar = firmalar.filter((firma) => {
     const aranan = arama.toLocaleLowerCase('tr-TR')
 
     const aramaUyuyor =
       firma.ad.toLocaleLowerCase('tr-TR').includes(aranan) ||
-      firma.telefon.includes(aranan) || String(firma.ownerId ?? '').includes(aranan)
+      firma.ilce.toLocaleLowerCase('tr-TR').includes(aranan) ||
+      firma.yetkili.toLocaleLowerCase('tr-TR').includes(aranan)
 
     const durumUyuyor =
       filtre === 'Tümü' || firma.durum === filtre
@@ -117,7 +116,7 @@ function FirmaYonetimi({ token }: { token: string }) {
       >
         <input
           type="text"
-          placeholder="Firma, telefon veya sahip numarası ara..."
+          placeholder="Firma, yetkili veya ilçe ara..."
           value={arama}
           onChange={(e) => setArama(e.target.value)}
           style={{
@@ -147,7 +146,7 @@ function FirmaYonetimi({ token }: { token: string }) {
         </select>
       </div>
 
-      <div className="api-table">
+      <div style={{ overflowX: 'auto' }}>
         <table
           style={{
             width: '100%',
@@ -159,8 +158,9 @@ function FirmaYonetimi({ token }: { token: string }) {
             <tr>
               {[
                 'Firma',
-                'Sahip No',
+                'Yetkili',
                 'Telefon',
+                'İlçe',
                 'Durum',
                 'İşlemler',
               ].map((baslik) => (
@@ -181,8 +181,9 @@ function FirmaYonetimi({ token }: { token: string }) {
             {filtrelenmisFirmalar.map((firma) => (
               <tr key={firma.id}>
                 <td style={{ padding: 12 }}>{firma.ad}</td>
-                <td style={{ padding: 12 }}>{firma.ownerId ? '#' + firma.ownerId : '—'}</td>
+                <td style={{ padding: 12 }}>{firma.yetkili}</td>
                 <td style={{ padding: 12 }}>{firma.telefon}</td>
+                <td style={{ padding: 12 }}>{firma.ilce}</td>
 
                 <td style={{ padding: 12 }}>
                   <span
@@ -288,9 +289,9 @@ function FirmaYonetimi({ token }: { token: string }) {
             <h2>Firma Detayları</h2>
 
             <p><strong>Firma:</strong> {seciliFirma.ad}</p>
-            <p><strong>Firma sahibi:</strong> {owner.data?.full_name ?? (seciliFirma.ownerId ? '#' + seciliFirma.ownerId : '—')}</p>
-            <LoadState {...owner} retry={owner.reload} />
+            <p><strong>Yetkili:</strong> {seciliFirma.yetkili}</p>
             <p><strong>Telefon:</strong> {seciliFirma.telefon}</p>
+            <p><strong>İlçe:</strong> {seciliFirma.ilce}</p>
             <p><strong>Durum:</strong> {seciliFirma.durum}</p>
 
             <button

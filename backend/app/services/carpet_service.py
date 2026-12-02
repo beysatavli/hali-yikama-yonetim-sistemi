@@ -24,11 +24,9 @@ class CarpetService:
         session: Session,
         carpet_id: int,
         customer_id: int,
-        *,
-        lock: bool = False,
     ):
         CarpetService._require_customer(session, customer_id)
-        carpet = CarpetRepository.get_by_id(session, carpet_id, lock=lock)
+        carpet = CarpetRepository.get_by_id(session, carpet_id)
 
         if carpet is None or carpet.customer_id != customer_id:
             return None
@@ -49,7 +47,6 @@ class CarpetService:
             length_m=carpet_data.length_m,
             width_m=carpet_data.width_m,
             color=carpet_data.color,
-            texture=carpet_data.texture,
             description=carpet_data.description,
         )
 
@@ -73,8 +70,6 @@ class CarpetService:
         carpet.length_m = carpet_data.length_m
         carpet.width_m = carpet_data.width_m
         carpet.color = carpet_data.color
-        if "texture" in carpet_data.model_fields_set:
-            carpet.texture = carpet_data.texture
         carpet.description = carpet_data.description
 
         return CarpetRepository.update(session, carpet)

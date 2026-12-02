@@ -38,10 +38,10 @@ class _LoginScreenState extends State<LoginScreen> {
       ); //navigator manages the stack of screens, pushReplacement replaces the current screen with the new one (backbutton won't return to login screen)
     } on ApiException catch (e) {
       //wrong password, not registered
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
       // catches anything else
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       // runs whether it worked or failed, spinner always turns off
       if (mounted) setState(() => _loading = false);

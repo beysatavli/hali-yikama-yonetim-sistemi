@@ -1,144 +1,452 @@
-import { useCallback, useState } from 'react'
-import { api } from './pricingApi'
-import FirmaSaatAraliklari from './FirmaSaatAraliklari'
-import { ActionFeedback, LoadFeedback } from './OperationsFeedback'
-import {
-  appointmentStatusLabels, appointmentTypeLabels, canPropose, loadAppointments, orderLabel,
-  slotHasSpace, slotLabel, useOperation, useOperationsData,
-  type Appointment, type AppointmentStatus, type AppointmentType, type DispatchOrder, type TimeSlot,
-} from './operationsApi'
+import { useState } from 'react'
 
-type Props = { token: string; vendorId: number; canPlanPickup: boolean }
-type ProposalProps = {
-  appointment?: Appointment; orders: DispatchOrder[]; appointments: Appointment[]; slots: TimeSlot[]
-  busy: boolean; onClose: () => void; onSubmit: (data: Record<string, unknown>) => void
+type RandevuDurumu =
+  | 'Beklemede'
+  | 'Onaylandı'
+  | 'Tamamlandı'
+  | 'İptal Edildi'
+
+type RandevuTuru = 'Alım' | 'Teslimat'
+
+type Randevu = {
+  id: number
+  siparisNo: number
+  musteri: string
+  telefon: string
+  adres: string
+  tarih: string
+  saat: string
+  tur: RandevuTuru
+  durum: RandevuDurumu
 }
 
-function AppointmentProposal({ appointment, orders, appointments, slots, busy, onSubmit, onClose }: ProposalProps) {
-  const [type, setType] = useState<AppointmentType>(appointment?.appointment_type ?? 'pickup')
-  const [order, setOrder] = useState('')
-  const [slot, setSlot] = useState('')
-  const [note, setNote] = useState(appointment?.notes ?? '')
-  const eligible = orders.filter((item) => canPropose(item, type, appointments))
-  const available = slots.filter((item) => item.slot_type === type && item.id !== appointment?.time_slot_id && slotHasSpace(item))
-  const canSubmit = Boolean((appointment || eligible.some((item) => String(item.id) === order)) &&
-    available.some((item) => String(item.id) === slot))
+const ornekRandevular: Randevu[] = [
+  {
+    id: 1,
+    siparisNo: 1001,
+    musteri: 'Ayşe Yılmaz',
+    telefon: '0500 000 00 01',
+    adres: 'Ataşehir, İstanbul',
+    tarih: '2026-10-20',
+    saat: '10:00',
+    tur: 'Alım',
+    durum: 'Beklemede',
+  },
+  {
+    id: 2,
+    siparisNo: 1002,
+    musteri: 'Mehmet Demir',
+    telefon: '0500 000 00 02',
+    adres: 'Kadıköy, İstanbul',
+    tarih: '2026-10-21',
+    saat: '14:00',
+    tur: 'Teslimat',
+    durum: 'Onaylandı',
+  },
+]
 
-  return <form className="operation-form" aria-label={appointment ? 'Alternatif randevu' : 'Randevu önerisi'}
-    onSubmit={(event) => {
-      event.preventDefault()
-      if (busy || !canSubmit) return
-      onSubmit({
-        ...(!appointment ? { order_id: Number(order), appointment_type: type } : {}),
-        time_slot_id: Number(slot), notes: note.trim() || null,
-      })
-    }}>
-    <h3>{appointment ? 'Alternatif Saat Öner' : 'Randevu Öner'}</h3>
-    {appointment ? <p>Yeni teklif açıldığında önceki randevu ve başlamamış görevi iptal edilir.</p> : <>
-      <label>Randevu türü<select value={type} onChange={(e) => {
-        setType(e.target.value as AppointmentType); setOrder(''); setSlot('')
-      }}>{Object.entries(appointmentTypeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label>Sipariş<select required value={order} onChange={(e) => setOrder(e.target.value)}>
-        <option value="">Sipariş seçin</option>
-        {eligible.map((item) => <option key={item.id} value={item.id}>{orderLabel(item, item.id)}</option>)}
-      </select></label>
-      {eligible.length === 0 && <p>Bu türde randevuya uygun sipariş bulunamadı.</p>}
-    </>}
-    <label>Saat aralığı<select required value={slot} onChange={(e) => setSlot(e.target.value)}>
-      <option value="">Saat aralığı seçin</option>
-      {available.map((item) => <option key={item.id} value={item.id}>{slotLabel(item)} · {item.remaining_capacity} yer</option>)}
-    </select></label>
-    {available.length === 0 && <p>Uygun saat aralığı bulunamadı. Saat Aralıkları sekmesinden yeni aralık açabilirsiniz.</p>}
-    <label>Not<textarea maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-    <div className="operation-actions">
-      <button type="submit" disabled={busy || !canSubmit}>Öneriyi Gönder</button>
-      <button type="button" disabled={busy} onClick={onClose}>Vazgeç</button>
-    </div>
-  </form>
+const bosForm = {
+  siparisNo: '',
+  musteri: '',
+  telefon: '',
+  adres: '',
+  tarih: '',
+  saat: '',
+  tur: 'Alım' as RandevuTuru,
+  durum: 'Beklemede' as RandevuDurumu,
 }
 
-function AppointmentRequests({ token, vendorId, canPlanPickup }: Props) {
-  const [filter, setFilter] = useState<AppointmentStatus | ''>('')
-  const [form, setForm] = useState<number | 'new' | null>(null)
-  const [cancel, setCancel] = useState<number | null>(null)
-  const load = useCallback(() => loadAppointments(vendorId, token), [vendorId, token])
-  const result = useOperationsData(load)
-  const operation = useOperation(result.reload)
+function RandevuYonetimi() {
+  const [randevular, setRandevular] =
+    useState<Randevu[]>(ornekRandevular)
 
-  function closeForm() { setForm(null); operation.reset() }
-  function changeStatus(item: Appointment, status: 'confirmed' | 'rejected' | 'cancelled') {
-    return operation.run(() => api('/api/appointments/' + item.id + '/status', token, 'PATCH', { status }),
-      'Randevu ' + appointmentStatusLabels[status].toLocaleLowerCase('tr-TR') + '.', () => setCancel(null))
+  const [arama, setArama] = useState('')
+  const [filtre, setFiltre] = useState('Tümü')
+  const [formAcik, setFormAcik] = useState(false)
+  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null)
+  const [form, setForm] = useState({ ...bosForm })
+  const [hata, setHata] = useState('')
+
+  const filtrelenmis = randevular.filter((r) => {
+    const aranan = arama.toLocaleLowerCase('tr-TR')
+
+    const eslesiyor =
+      r.musteri.toLocaleLowerCase('tr-TR').includes(aranan) ||
+      r.telefon.includes(aranan) ||
+      String(r.siparisNo).includes(aranan)
+
+    return eslesiyor &&
+      (filtre === 'Tümü' || r.durum === filtre)
+  })
+
+  const formKapat = () => {
+    setFormAcik(false)
+    setDuzenlenenId(null)
+    setHata('')
   }
 
-  const data = result.data
-  const shown = data?.appointments.filter((item) => !filter || item.status === filter)
-  const alternate = typeof form === 'number' ? data?.appointments.find((item) => item.id === form) : undefined
+  const yeniRandevu = () => {
+    setForm({ ...bosForm })
+    setDuzenlenenId(null)
+    setHata('')
+    setFormAcik(true)
+  }
 
-  return <>
-    <div className="operation-tools">
-      <label>Randevu durumu<select value={filter} onChange={(e) => {
-        setFilter(e.target.value as AppointmentStatus | ''); closeForm(); setCancel(null)
+  const duzenle = (r: Randevu) => {
+    setForm({
+      siparisNo: String(r.siparisNo),
+      musteri: r.musteri,
+      telefon: r.telefon,
+      adres: r.adres,
+      tarih: r.tarih,
+      saat: r.saat,
+      tur: r.tur,
+      durum: r.durum,
+    })
+    setDuzenlenenId(r.id)
+    setHata('')
+    setFormAcik(true)
+  }
+
+  const kaydet = () => {
+    const siparisNo = Number(form.siparisNo)
+
+    if (
+      !Number.isInteger(siparisNo) ||
+      siparisNo <= 0 ||
+      !form.musteri.trim() ||
+      !form.telefon.trim() ||
+      !form.adres.trim() ||
+      !form.tarih ||
+      !form.saat
+    ) {
+      setHata('Lütfen bütün alanları geçerli şekilde doldurun.')
+      return
+    }
+
+    const yeniKayit: Randevu = {
+      id:
+        duzenlenenId ??
+        Math.max(0, ...randevular.map((r) => r.id)) + 1,
+      siparisNo,
+      musteri: form.musteri.trim(),
+      telefon: form.telefon.trim(),
+      adres: form.adres.trim(),
+      tarih: form.tarih,
+      saat: form.saat,
+      tur: form.tur,
+      durum: form.durum,
+    }
+
+    setRandevular((onceki) =>
+      duzenlenenId === null
+        ? [...onceki, yeniKayit]
+        : onceki.map((r) =>
+            r.id === duzenlenenId ? yeniKayit : r
+          )
+    )
+
+    formKapat()
+  }
+
+  const durumGuncelle = (
+    id: number,
+    durum: RandevuDurumu
+  ) => {
+    setRandevular((onceki) =>
+      onceki.map((r) =>
+        r.id === id ? { ...r, durum } : r
+      )
+    )
+  }
+
+  const inputStili = {
+    width: '100%',
+    padding: 11,
+    marginTop: 6,
+    marginBottom: 15,
+    border: '1px solid #cbd5e1',
+    borderRadius: 8,
+    fontFamily: 'inherit',
+  }
+
+  return (
+    <section className="content-card">
+      <h2>Randevu Yönetimi</h2>
+
+      <p>
+        Halı alım ve teslimat randevularını
+        görüntüleyebilir ve planlayabilirsiniz.
+      </p>
+
+      <p>
+        <strong>Demo:</strong> Değişiklikler henüz backend'e
+        kaydedilmez. Sayfa yenilenirse örnek veriler geri gelir.
+      </p>
+
+      <div style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 12,
+        marginBottom: 24,
       }}>
-        <option value="">Tümü</option>
-        {Object.entries(appointmentStatusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
-      <button disabled={!data || operation.busy} onClick={() => { operation.reset(); setForm('new'); setCancel(null) }}>Randevu Öner</button>
-      <button disabled={operation.busy || result.loading} onClick={result.reload}>Yenile</button>
-    </div>
-    {data && (form === 'new' || alternate) && <AppointmentProposal key={form} appointment={alternate}
-      orders={data.orders} appointments={data.appointments} slots={data.slots} busy={operation.busy}
-      onClose={closeForm} onSubmit={(body) => {
-        const path = alternate ? '/api/appointments/' + alternate.id + '/reschedule' : '/api/appointments/'
-        void operation.run(() => api(path, token, 'POST', body), 'Öneri müşterinin onayına gönderildi.', closeForm)
-      }} />}
-    <ActionFeedback {...operation} />
-    <LoadFeedback {...result} />
-    {data && shown && (shown.length === 0 ? <p>Randevu bulunamadı.</p> : <div className="operation-table"><table>
-      <thead><tr>{['Sipariş', 'Tür', 'Saat aralığı', 'Öneren', 'Durum', 'İşlem'].map((text) => <th scope="col" key={text}>{text}</th>)}</tr></thead>
-      <tbody>{shown.map((item) => {
-        const order = data.orders.find((row) => row.id === item.order_id)
-        const slot = data.slots.find((row) => row.id === item.time_slot_id)
-        const editable = item.status === 'requested' || item.status === 'confirmed'
-        const needsPickupPlan = item.appointment_type === 'pickup' && item.status === 'confirmed' && order?.status === 'pending'
-        return <tr key={item.id}>
-          <th scope="row">{orderLabel(order, item.order_id)}</th>
-          <td>{appointmentTypeLabels[item.appointment_type]}</td>
-          <td>{slot ? slotLabel(slot) : 'Saat #' + item.time_slot_id}{item.notes && <p>{item.notes}</p>}</td>
-          <td>{item.proposal_source === 'vendor' ? 'Firma' : 'Müşteri'}</td>
-          <td>{appointmentStatusLabels[item.status]}</td>
-          <td><div className="operation-actions">
-            {item.status === 'requested' && item.proposal_source === 'customer' && <>
-              <button disabled={operation.busy} onClick={() => void changeStatus(item, 'confirmed')}>Onayla</button>
-              <button disabled={operation.busy} onClick={() => void changeStatus(item, 'rejected')}>Reddet</button>
-            </>}
-            {needsPickupPlan && (canPlanPickup ? <button disabled={operation.busy} onClick={() => void operation.run(
-              () => api('/api/orders/' + item.order_id + '/status?new_status=pickup_scheduled', token, 'PATCH'),
-              'Alım planlandı. Taşıma Görevleri sekmesinden kurye ve araç atayabilirsiniz.',
-            )}>Alımı Planla</button> : <span>Alım planı için firma sahibi veya yöneticisi gerekir.</span>)}
-            {editable && <button disabled={operation.busy} onClick={() => {
-              operation.reset(); setForm(item.id); setCancel(null)
-            }}>Alternatif Öner</button>}
-            {editable && (cancel === item.id ? <>
-              <button disabled={operation.busy} onClick={() => void changeStatus(item, 'cancelled')}>İptali Onayla</button>
-              <button disabled={operation.busy} onClick={() => setCancel(null)}>Vazgeç</button>
-            </> : <button disabled={operation.busy} onClick={() => {
-              operation.reset(); setCancel(item.id); setForm(null)
-            }}>Randevuyu İptal Et</button>)}
-          </div></td>
-        </tr>
-      })}</tbody>
-    </table></div>)}
-  </>
+        <input
+          value={arama}
+          onChange={(e) => setArama(e.target.value)}
+          placeholder="Müşteri, telefon veya sipariş no ara..."
+          aria-label="Randevu ara"
+          style={{
+            ...inputStili,
+            flex: 1,
+            minWidth: 200,
+            width: 'auto',
+            margin: 0,
+          }}
+        />
+
+        <select
+          value={filtre}
+          onChange={(e) => setFiltre(e.target.value)}
+          aria-label="Randevu durum filtresi"
+          style={{ ...inputStili, width: 'auto', margin: 0 }}
+        >
+          <option value="Tümü">Tüm Durumlar</option>
+          <option value="Beklemede">Beklemede</option>
+          <option value="Onaylandı">Onaylandı</option>
+          <option value="Tamamlandı">Tamamlandı</option>
+          <option value="İptal Edildi">İptal Edildi</option>
+        </select>
+
+        <button type="button" onClick={yeniRandevu}>
+          + Yeni Randevu
+        </button>
+      </div>
+
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{
+          width: '100%',
+          borderCollapse: 'collapse',
+          textAlign: 'left',
+        }}>
+          <thead>
+            <tr>
+              {[
+                'Sipariş No',
+                'Müşteri',
+                'Tarih',
+                'Saat',
+                'Tür',
+                'Durum',
+                'İşlemler',
+              ].map((baslik) => (
+                <th
+                  key={baslik}
+                  style={{
+                    padding: 12,
+                    borderBottom: '1px solid #e2e8f0',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {baslik}
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {filtrelenmis.map((r) => (
+              <tr key={r.id}>
+                <td style={{ padding: 12 }}>#{r.siparisNo}</td>
+                <td style={{ padding: 12 }}>{r.musteri}</td>
+                <td style={{ padding: 12 }}>{r.tarih}</td>
+                <td style={{ padding: 12 }}>{r.saat}</td>
+                <td style={{ padding: 12 }}>{r.tur}</td>
+                <td style={{ padding: 12 }}>
+                  <select
+                    aria-label={`${r.musteri} randevu durumu`}
+                    value={r.durum}
+                    onChange={(e) =>
+                      durumGuncelle(
+                        r.id,
+                        e.target.value as RandevuDurumu
+                      )
+                    }
+                  >
+                    <option value="Beklemede">Beklemede</option>
+                    <option value="Onaylandı">Onaylandı</option>
+                    <option value="Tamamlandı">Tamamlandı</option>
+                    <option value="İptal Edildi">İptal Edildi</option>
+                  </select>
+                </td>
+                <td style={{ padding: 12 }}>
+                  <button
+                    type="button"
+                    onClick={() => duzenle(r)}
+                  >
+                    Düzenle / Detay
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {filtrelenmis.length === 0 && (
+          <p style={{ padding: 20, textAlign: 'center' }}>
+            Randevu bulunamadı.
+          </p>
+        )}
+      </div>
+
+      {formAcik && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(15,23,42,0.55)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000,
+          padding: 20,
+        }}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Randevu Formu"
+            style={{
+              background: 'white',
+              borderRadius: 14,
+              padding: 28,
+              width: '100%',
+              maxWidth: 480,
+              maxHeight: '85vh',
+              overflowY: 'auto',
+            }}
+          >
+            <h2>
+              {duzenlenenId === null
+                ? 'Yeni Randevu'
+                : 'Randevu Düzenle'}
+            </h2>
+
+            <label htmlFor="r-siparis">Sipariş Numarası</label>
+            <input
+              id="r-siparis"
+              type="number"
+              min="1"
+              value={form.siparisNo}
+              onChange={(e) =>
+                setForm({ ...form, siparisNo: e.target.value })
+              }
+              style={inputStili}
+            />
+
+            <label htmlFor="r-musteri">Müşteri</label>
+            <input
+              id="r-musteri"
+              value={form.musteri}
+              onChange={(e) =>
+                setForm({ ...form, musteri: e.target.value })
+              }
+              style={inputStili}
+            />
+
+            <label htmlFor="r-telefon">Telefon</label>
+            <input
+              id="r-telefon"
+              value={form.telefon}
+              onChange={(e) =>
+                setForm({ ...form, telefon: e.target.value })
+              }
+              style={inputStili}
+            />
+
+            <label htmlFor="r-adres">Alım / Teslimat Adresi</label>
+            <textarea
+              id="r-adres"
+              rows={2}
+              value={form.adres}
+              onChange={(e) =>
+                setForm({ ...form, adres: e.target.value })
+              }
+              style={inputStili}
+            />
+
+            <label htmlFor="r-tarih">Tarih</label>
+            <input
+              id="r-tarih"
+              type="date"
+              value={form.tarih}
+              onChange={(e) =>
+                setForm({ ...form, tarih: e.target.value })
+              }
+              style={inputStili}
+            />
+
+            <label htmlFor="r-saat">Saat</label>
+            <input
+              id="r-saat"
+              type="time"
+              value={form.saat}
+              onChange={(e) =>
+                setForm({ ...form, saat: e.target.value })
+              }
+              style={inputStili}
+            />
+
+            <label htmlFor="r-tur">Randevu Türü</label>
+            <select
+              id="r-tur"
+              value={form.tur}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  tur: e.target.value as RandevuTuru,
+                })
+              }
+              style={inputStili}
+            >
+              <option value="Alım">Alım</option>
+              <option value="Teslimat">Teslimat</option>
+            </select>
+
+            <label htmlFor="r-durum">Durum</label>
+            <select
+              id="r-durum"
+              value={form.durum}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  durum: e.target.value as RandevuDurumu,
+                })
+              }
+              style={inputStili}
+            >
+              <option value="Beklemede">Beklemede</option>
+              <option value="Onaylandı">Onaylandı</option>
+              <option value="Tamamlandı">Tamamlandı</option>
+              <option value="İptal Edildi">İptal Edildi</option>
+            </select>
+
+            {hata && (
+              <p role="alert" style={{ color: '#b91c1c' }}>
+                {hata}
+              </p>
+            )}
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" onClick={kaydet}>
+                Kaydet
+              </button>
+              <button type="button" onClick={formKapat}>
+                İptal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
 }
 
-export default function RandevuYonetimi(props: Props) {
-  const [section, setSection] = useState<'requests' | 'slots'>('requests')
-  return <section className="content-card">
-    <nav className="operation-tools" aria-label="Randevu bölümleri">
-      <button aria-pressed={section === 'requests'} onClick={() => setSection('requests')}>Randevu Listesi</button>
-      <button aria-pressed={section === 'slots'} onClick={() => setSection('slots')}>Saat Aralıkları</button>
-    </nav>
-    {section === 'requests' ? <AppointmentRequests {...props} /> : <FirmaSaatAraliklari token={props.token} vendorId={props.vendorId} />}
-  </section>
-}
+export default RandevuYonetimi

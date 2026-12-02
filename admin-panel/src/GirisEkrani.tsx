@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { API_URL } from './api'
-import './GirisEkrani.css'
 
 export default function GirisEkrani({ onLogin }: { onLogin: (token: string) => void }) {
   const [telefon, setTelefon] = useState('')
@@ -24,38 +23,13 @@ export default function GirisEkrani({ onLogin }: { onLogin: (token: string) => v
     } catch (error) { setHata(error instanceof Error ? error.message : 'Giriş yapılamadı.') }
     finally { setBekliyor(false) }
   }
-  return (
-    <main className="admin-login">
-      <form className="admin-login-card" onSubmit={giris} aria-labelledby="admin-login-title admin-login-subtitle">
-        <h1 id="admin-login-title">Halı Yıkama</h1>
-        <h2 id="admin-login-subtitle">Merkezi Admin Paneli</h2>
-        <p className="admin-login-intro">Hesabınızla giriş yapın.</p>
-
-        <fieldset disabled={bekliyor}>
-          <label htmlFor="admin-login-phone">Telefon Numarası</label>
-          <input
-            id="admin-login-phone"
-            required
-            type="tel"
-            autoComplete="username"
-            placeholder="Telefon numaranız"
-            value={telefon}
-            onChange={(e) => setTelefon(e.target.value)}
-          />
-          <label htmlFor="admin-login-password">Şifre</label>
-          <input
-            id="admin-login-password"
-            required
-            type="password"
-            autoComplete="current-password"
-            placeholder="Şifreniz"
-            value={sifre}
-            onChange={(e) => setSifre(e.target.value)}
-          />
-          {hata && <p className="admin-login-error" role="alert">{hata}</p>}
-          <button type="submit">{bekliyor ? 'Giriş yapılıyor...' : 'Giriş Yap'}</button>
-        </fieldset>
-      </form>
-    </main>
-  )
+  return <main style={{ maxWidth: 420, margin: '10vh auto', padding: 24 }}>
+    <h1>Merkezi Admin Paneli</h1>
+    <form onSubmit={giris}><fieldset disabled={bekliyor} style={{ border: 0, display: 'grid', gap: 16 }}>
+      <label>Telefon Numarası<input required type="tel" autoComplete="username" value={telefon} onChange={(e) => setTelefon(e.target.value)} /></label>
+      <label>Şifre<input required type="password" autoComplete="current-password" value={sifre} onChange={(e) => setSifre(e.target.value)} /></label>
+      {hata && <p role="alert">{hata}</p>}
+      <button>{bekliyor ? 'Giriş yapılıyor...' : 'Giriş Yap'}</button>
+    </fieldset></form>
+  </main>
 }

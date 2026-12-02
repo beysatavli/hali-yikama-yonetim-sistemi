@@ -1,84 +1,17 @@
 # Akıllı Halı Yıkama Hizmet Platformu
 
-Halı yıkama hizmetini sipariş anından teslimata kadar tek bir sistemde yöneten platform.
-Müşteri mobil uygulamadan firma bulur, sipariş ve randevu oluşturur, fiyat teklifini
-onaylar ve halılarını takip eder. Firma, kurye ve yönetici işlemleri web panellerinden
-yürütülür.
+YM 341 Yazılım Tasarımı ve Mimarisi dersi projesi.
 
-**YM 341 Yazılım Tasarımı ve Mimarisi** dersi projesi.
+## Yerel demo 0.1
 
-[Belge dizini](docs/README.md) · [UML ve ER diyagramları](docs/README.md#uml-ve-er-diyagramları)
-
-## Mimari
-
-```mermaid
-flowchart LR
-    M["Müşteri uygulaması<br/>(Flutter)"] --> A
-    F["Firma ve kurye paneli<br/>(React)"] --> A
-    Y["Yönetici paneli<br/>(React)"] --> A
-    A["REST API<br/>(FastAPI)"] --> D[("PostgreSQL")]
-```
-
-| Katman | Teknoloji |
-| --- | --- |
-| Mobil uygulama | Flutter, Dart |
-| Web panelleri | React, TypeScript, Vite |
-| Backend | Python, FastAPI, SQLAlchemy, JWT ile kimlik doğrulama |
-| Veritabanı | PostgreSQL |
-
-## Özellikler
-
-### Müşteri uygulaması
-
-- Kayıt, giriş, profil ve kayıtlı adres yönetimi
-- Firma arama, filtreleme, öneriler, fiyat listesi ve yorumlar
-- Dijital halı kartları, fotoğraf, leke ve hasar bildirimi
-- Ön fiyat ile sipariş oluşturma ve tekrar sipariş verme
-- Alım ve teslimat randevuları
-- Kesin fiyat teklifini onaylama veya reddetme
-- Bildirimler, teslimat QR kodu, değerlendirme ve şikâyet
-
-### Firma ve kurye paneli
-
-- Randevu, personel, araç ve kurye görevi yönetimi
-- Tesise kabul, fiziksel kontrol ve kesin teklif hazırlama
-- Yıkama, kurutma, kalite kontrol, paketleme ve teslimat adımları
-- Finans kayıtları ve raporlar
-
-### Yönetici paneli
-
-- Firma başvurularını inceleme
-- Kullanıcı, sipariş ve rapor ekranları
-- Şikâyet, kampanya ve bildirim şablonu yönetimi
-
-## Sipariş akışı
-
-1. Müşteri firmayı, halıları, adresi ve alım saatini seçer; ön fiyatı görür.
-2. Firma randevuyu onaylar ve kurye görevi atar.
-3. Kurye halıları alır, firma fiziksel kontrol yapıp kesin teklif gönderir.
-4. Müşteri teklifi **onaylarsa** ve ödeme doğrulanırsa halılar yıkanır, kontrol edilir ve QR koduyla teslim edilir.
-5. Müşteri teklifi **reddederse** halılar işlem görmeden geri teslim edilir.
-
-> Sunum provasında demo ödeme ve simüle fotoğraf analizi kullanılabilir.
-
-## Ortak demo
-
-Güncel ortak sürüm `develop` dalında. Python, PostgreSQL, Node.js ve Flutter
-ön koşulları ile örnek hesaplar [Demo rehberinde](docs/demo.md) açıklandı.
-Depo kökünden ayrı demo veritabanı, API ve üç arayüzü başlatın.
-
-```bash
-python3 scripts/demo.py start
-python3 scripts/demo.py status
-```
-
-Yerel API ile normal teslim ve teklif reddi sonrası geri teslim akışlarını sınayın.
-
-```bash
-.venv/bin/python scripts/demo_smoke.py --through-delivery
-.venv/bin/python scripts/demo_smoke.py --through-return
-python3 scripts/demo.py stop
-```
+Repo kökünde `python3 scripts/demo.py start` ile ayrı demo veritabanı, backend,
+Flutter müşteri ekranı ve React firma/kurye ve admin panelleri birlikte açılır.
+Müşteri <http://127.0.0.1:8080> · Firma <http://127.0.0.1:5173> · Admin <http://127.0.0.1:5174>.
+Kurulum ve gösterim akışı [demo rehberinde](docs/demo.md).
+Müşteri uygulaması Selma'nın `8eed536` sürümünden ön fiyat ve halı düzenleme
+akışını içerir. Melike'nin `e96b55d` sürümünden admin başvuru yönetimi ve
+firma profili düzenleme ortak API'ye bağlandı.
+Demo API adresi derlemede yapılandırılır.
 
 ## Backend'i çalıştırma
 
@@ -87,15 +20,23 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-test -f .env || cp .env.example .env
-# DATABASE_URL ve JWT_SECRET_KEY değerlerini yerel .env dosyasına yazın
+cp .env.example .env               # DATABASE_URL ve JWT_SECRET_KEY değerlerini doldurun
 uvicorn app.main:app --reload
 ```
 
 - Swagger arayüzü: <http://localhost:8000/docs>
 - Sağlık kontrolü: `GET /api/health`
 
-Yerel API ayarları `backend/.env` dosyasından okunur. Ortak demo, `database/` altındaki sıralı SQL 01–75 dosyalarını ve backend’in ek SQL adımlarını kendi PostgreSQL veritabanına uygular. Elle kurulum, SQL sırası ve PostgreSQL test ayarları [Backend rehberinde](backend/README.md) yer alır.
+Yerel API ayarları `backend/.env` dosyasından okunur. Şema, bu daldaki
+`database/01_*.sql`–`database/44_*.sql` dosyalarıyla boş bir PostgreSQL veritabanına
+kurulur. Bu ilk kurulum SQL dosyalarını mevcut/üretim veritabanında yeniden çalıştırmayın.
+
+Güncel lojistik API'si `gamze/60839d3` SQL 01–44 sözleşmesini kullanır.
+`36_seed_carpet_types.sql` halı türleri kataloğunu mevcut kayıtları değiştirmeden
+doldurur; 37 taşıma tablosunu, 38–42 görev/randevu korumalarını, 43 durum
+geçmişini, 44 Türkçe geçmiş görünümünü kurar. Uygulama bu SQL dosyalarını
+açılışta otomatik çalıştırmaz. Mevcut veritabanında yalnızca eksik adımlar,
+yedek ve şema kontrolünden sonra sırasıyla uygulanmalıdır.
 
 ## Testler
 
@@ -124,6 +65,49 @@ kabulünde toplam tutarı veritabanı hesaplar ve sipariş `awaiting_payment` du
 ret durumunda `price_rejected` olur. Fiziksel kontrolü firma sahibi veya yetkili personel
 kaydetmelidir.
 
+Ödeme durumu, sipariş sahibine `GET /api/orders/{order_id}/payment` ile sunulur.
+Tahsilat için sağlayıcı adaptörü ve test hesabı gerekir. [Ödeme altyapısı](docs/payments.md).
+
+## Sipariş ön fiyatı
+
+`POST /api/orders/preview` mevcut tarife, seçilen ek hizmet ve alım/teslim
+ücretleriyle kayıt oluşturmadan ön fiyat hesaplar. `POST /api/orders/with-estimate`
+siparişi ve gönderilmiş ön fiyatı birlikte kaydeder; önizleme değişirse yeni
+onay ister. Asgari tutar farkı ve koşullu geri teslim ücreti otomatik eklenmez.
+
+İstekler, ücret kuralları ve SQL eşleştirmeleri
+[Ön fiyat rehberinde](docs/order-estimates.md).
+
+## Firma keşfi ve hizmet bölgeleri
+
+`GET /api/vendors/search` il/ilçe, halı türü/m² tarifesi, asgari sipariş tutarı,
+hizmet süresi ve müsait alım saatiyle arama/sıralama sağlar. Firma sahibi/yöneticisi
+mevcut SQL hizmet bölgelerini ve alım/teslim/geri teslim ücretlerini yönetebilir.
+İl/ilçe uçları veritabanındaki kataloğu sunar; tam coğrafi veri ayrıca doldurulmalıdır.
+
+SQL eşleştirmeleri, yetkiler ve istek örnekleri
+[Firma keşfi rehberinde](docs/vendor-discovery.md).
+
+## Halı QR ve hizmet geçmişi
+
+`/api/order-items` uçları sipariş halısının `tracking_code` alanıyla yetkili QR
+üretme ve takip okuması sağlar. `/api/carpets/{id}/passport` müşterinin kendi
+halısına ait geçmiş sipariş, kontrol, teklif, fotoğraf ve taşıma kayıtlarını
+birlikte döndürür. Halı arşivleme `PATCH /api/carpets/{id}/active` ile yapılır.
+
+Kullanım, yetkiler ve Gamze'nin SQL alanlarıyla eşleştirmeler
+[Halı takip rehberinde](docs/carpet-tracking.md).
+
+## Fotoğraf ve kontrol kanıtları
+
+`/api/evidence` altında fotoğraf yükleme/yetkili indirme, halının leke ve hasar
+kayıtları, gözlem–fotoğraf bağlantıları ve kesin teklifin kontrol sürümüne ait
+kanıtları okuma uçları bulunur. Müşteri beyanı alımdan önce, tesis kanıtı fiziksel
+kontrol aşamasında kaydedilir. Fotoğraflar özel yerel depoda tutulur.
+
+Kurulum, multipart istekleri, rol/aşama tablosu ve sürüm koruması
+[Fotoğraf ve kontrol kanıtı rehberinde](docs/photo-evidence.md).
+
 ## Taşıma görevleri
 
 Karşılıklı onaylanmış alım, teslimat ve geri teslimat randevularına personel/araç
@@ -134,10 +118,18 @@ kurye yalnızca kendisine atanmış görevleri görür ve ilerletir.
 - Atama: `POST /api/transport-tasks/`
 - Firma görevleri: `GET /api/transport-tasks/vendor/{vendor_id}` (`offset`, `limit`)
 - Görev detayı: `GET /api/transport-tasks/{task_id}`
+- Randevu adresi ve görev bağlamı: `GET /api/transport-tasks/{task_id}/context`
 - Durum: `PATCH /api/transport-tasks/{task_id}/status`
 - Durum geçmişi: `GET /api/transport-tasks/{task_id}/history` (`offset`, `limit`)
+- Fiziksel alım: `POST /api/transport-tasks/{task_id}/complete-pickup`
 
-Alım görevi tamamlanırken halı adedi kaydedilebilir. Alım görevi, randevu ve sipariş durumu birlikte güncellenir. Normal teslim ve geri teslim, halı başına QR kanıtı ve müşteri onayıyla kapanır. Görev geçmişini SQL tetikleyicisi kaydeder. Geçmişi yetkili firma personeli ve atanmış aktif kurye okuyabilir.
+Görev tamamlandığında bağlı randevu da aynı transaction'da tamamlanır.
+Geçmişi SQL 43 tetikleyicisi kaydeder; API yalnızca yetkili firma personeline
+ve atanmış aktif kuryeye okuma erişimi verir. Fiziksel alım ucu görev ve
+randevuyu tamamlarken siparişi aynı transaction'da `picked_up` yapar.
+Atanmış kurye normal teslimatı başlattığında sipariş `out_for_delivery`,
+geri teslimi başlattığında `returning` olur. Görev ve randevu tamamlandığında
+sipariş kalıcı müşteri teslim onayını bekler.
 
 İstek örnekleri, veritabanı ön koşulları ve test komutları:
 [Backend lojistik uyarlaması](docs/backend-logistics.md).
@@ -156,8 +148,9 @@ Alım görevi tamamlanırken halı adedi kaydedilebilir. Alım görevi, randevu 
 
 Talebi yalnızca karşı taraf onaylar/reddeder. Alternatif saat, eski randevu ve
 başlamamış taşıma görevinin iptaliyle yeni talebi tek transaction içinde oluşturur.
-Başlamış/tamamlanmış taşımanın randevusu taşınamaz. Mevcut sipariş/ödeme durumları
-bu API tarafından değiştirilmez.
+Başlamış/tamamlanmış taşımanın randevusu taşınamaz. Geri teslim randevusu
+onaylandığında sipariş `return_scheduled` olur. Başlamadan iptal edilir veya
+başka saat önerilirse sipariş tekrar `price_rejected` olur.
 
 Yetki tablosu ve JSON örnekleri: [Randevu API rehberi](docs/appointments.md).
 
@@ -181,20 +174,3 @@ Yetkiler ve JSON örnekleri: [Personel/araç API rehberi](docs/vendor-resources.
 
 `localhost` / `127.0.0.1` üzerindeki tüm portlar geliştirme için izinlidir.
 Canlı ortam adresleri `.env` içindeki `CORS_ORIGINS` ile verilir.
-
-## Veritabanı
-
-PostgreSQL şeması [numaralı SQL dosyalarıyla](database/) kurulur. Şema, kullanıcı yetkilerinden sipariş, teklif, ödeme ve teslimata kadar ana iş akışlarını destekler.
-
-Tablo ilişkileri [ER diyagramlarında](docs/diagrams/er/), kurulum ve regresyon adımları [demo rehberinde](docs/demo.md#30-kasım-ortak-postgresql-provası) yer alır.
-
-## Ekip
-
-| Kişi | GitHub | Sorumluluk |
-| --- | --- | --- |
-| Beyza | [@beysatavli](https://github.com/beysatavli) | Backend ve API, entegrasyon |
-| Gamze | [@gamzematt](https://github.com/gamzematt) | Veritabanı tasarımı ve SQL |
-| Melike | [@melikenur13](https://github.com/melikenur13) | Firma ve yönetici panelleri |
-| Selma | [@selmaozc](https://github.com/selmaozc) | Müşteri mobil uygulaması |
-
-Derse ait çalışma kayıtları ve PR bağlantıları [Proje katkıları](docs/proje-katkilari.md) belgesinde yer alır.

@@ -1,10 +1,7 @@
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.orm import Session
 
-from app.auth.appointment_access import require_active_customer
 from app.auth.jwt import decode_access_token
-from app.database import get_db
 
 
 security = HTTPBearer()
@@ -28,7 +25,6 @@ def get_current_user_id(
 def require_role(required_role: str):
     def role_checker(
         credentials: HTTPAuthorizationCredentials = Depends(security),
-        session: Session = Depends(get_db),
     ):
         token = credentials.credentials
         payload = decode_access_token(token)
@@ -57,11 +53,6 @@ def require_role(required_role: str):
                 status_code=403,
                 detail="Bu işlem için yetkiniz yok.",
             )
-        if required_role == "customer":
-            try:
-                require_active_customer(session, payload["user_id"])
-            except PermissionError as error:
-                raise HTTPException(403, detail=str(error)) from error
 
         return payload
 

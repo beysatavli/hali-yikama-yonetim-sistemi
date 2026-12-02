@@ -29,18 +29,6 @@ def get_active_vendor_id_for_user(
             raise HTTPException(status_code=403, detail="Bu firma için aktif yetkiniz yok.")
         return vendor_id
 
-    candidate_ids = list_active_vendor_ids_for_user(session, user_id, roles)
-    if len(candidate_ids) == 1:
-        return next(iter(candidate_ids))
-    if len(candidate_ids) > 1:
-        raise HTTPException(
-            status_code=409,
-            detail="İşlem yapılacak firma belirtilmelidir.",
-        )
-    raise HTTPException(status_code=403, detail="Aktif firma hesabı bulunamadı.")
-
-
-def list_active_vendor_ids_for_user(session: Session, user_id: int, roles: set[str]) -> set[int]:
     active_user = session.scalar(
         select(User.id).where(
             User.id == user_id,
@@ -82,7 +70,14 @@ def list_active_vendor_ids_for_user(session: Session, user_id: int, roles: set[s
             )
         ).all()
     )
-    return candidate_ids
+    if len(candidate_ids) == 1:
+        return next(iter(candidate_ids))
+    if len(candidate_ids) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail="İşlem yapılacak firma belirtilmelidir.",
+        )
+    raise HTTPException(status_code=403, detail="Aktif firma hesabı bulunamadı.")
 
 
 def get_owned_carpet_or_404(session: Session, carpet_id: int, customer_id: int):

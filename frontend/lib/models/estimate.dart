@@ -26,6 +26,8 @@ class PriceEstimate {
   final List<EstimateLine> lines;
   final List<String> warnings;
   final String token;
+  final String? termsVersion;
+  final String? termsText;
 
   PriceEstimate({
     required this.total,
@@ -33,9 +35,12 @@ class PriceEstimate {
     required this.lines,
     required this.warnings,
     required this.token,
+    this.termsVersion,
+    this.termsText,
   });
 
   factory PriceEstimate.fromJson(Map<String, dynamic> json) {
+    final terms = json['service_terms'] as Map<String, dynamic>?;
     return PriceEstimate(
       total: double.parse(json['total_amount'] as String),
       returnFee: double.parse(json['conditional_return_fee'] as String),
@@ -46,6 +51,8 @@ class PriceEstimate {
           .map((warning) => warning['message'] as String)
           .toList(),
       token: json['preview_token'] as String,
+      termsVersion: terms?['version'] as String?,
+      termsText: terms?['text'] as String?,
     );
   }
 }

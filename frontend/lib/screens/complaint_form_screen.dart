@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/feedback.dart';
-import '../theme.dart';
+import '../widgets/soft.dart';
 
 class ComplaintFormScreen extends StatefulWidget {
   const ComplaintFormScreen({super.key});
@@ -33,20 +33,19 @@ class _ComplaintFormScreenState extends State<ComplaintFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Şikâyet Oluştur'),
-        bottom: const SheetEdge(),
-      ),
-      body: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            DropdownButtonFormField<String>(
+    return Form(
+      key: _formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      child: FormPage(
+        title: 'Şikâyet oluştur',
+        children: [
+          LabeledField(
+            label: 'Konu',
+            child: DropdownButtonFormField<String>(
               initialValue: _category,
-              decoration: const InputDecoration(labelText: 'Konu'),
+              isExpanded: true,
+              hint: const Text('Seçin'),
+              borderRadius: BorderRadius.circular(18),
               items: [
                 for (final entry in complaintCategoryNames.entries)
                   DropdownMenuItem(value: entry.key, child: Text(entry.value)),
@@ -54,20 +53,21 @@ class _ComplaintFormScreenState extends State<ComplaintFormScreen> {
               onChanged: (value) => setState(() => _category = value),
               validator: (value) => value == null ? 'Bir konu seçin.' : null,
             ),
-            const SizedBox(height: 16),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'Açıklama',
+            child: TextFormField(
               controller: _descriptionController,
-              decoration: const InputDecoration(labelText: 'Açıklama'),
               maxLines: 5,
               maxLength: 2000,
               validator: (value) => (value ?? '').trim().isEmpty
                   ? 'Sorunu kısaca anlatın.'
                   : null,
             ),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: _send, child: const Text('Gönder')),
-          ],
-        ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: _send, child: const Text('Gönder')),
+        ],
       ),
     );
   }

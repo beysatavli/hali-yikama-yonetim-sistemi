@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../screens/notification_list_screen.dart';
 import '../services/api_service.dart';
+import '../theme.dart';
 
 class NotificationBell extends StatefulWidget {
   const NotificationBell({super.key});
@@ -41,8 +42,8 @@ class _NotificationBellState extends State<NotificationBell> {
       onPressed: _open,
       tooltip: 'Bildirimler',
       style: IconButton.styleFrom(
-        backgroundColor: Colors.black26,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.deep,
       ),
       icon: Badge(
         isLabelVisible: _unread > 0,

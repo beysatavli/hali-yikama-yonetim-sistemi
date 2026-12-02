@@ -1,11 +1,10 @@
 """Admin hesabı oluşturur (veya mevcut bir kullanıcıyı admin yapar).
 
-Yönetici hesabı sunucuda veya geliştirme ortamında şu komutla oluşturulur
-(backend klasöründen):
+Admin hesabı güvenlik nedeniyle API üzerinden açılamaz. Sunucuda / geliştirme
+ortamında şu komutla oluşturulur (backend klasöründen):
 
     python -m app.scripts.create_admin --phone 5550000000 --name "Admin Kullanıcı"
 
-Üst yönetici hesabı için `--super-admin` seçeneğini ekleyin.
 Parola komut satırına yazılmaz, güvenli şekilde sorulur
 (otomasyon için ADMIN_PASSWORD ortam değişkeni de kullanılabilir).
 """
@@ -32,8 +31,6 @@ def create_or_promote_admin(
     phone_number: str,
     password: str,
     email: str | None = None,
-    *,
-    super_admin: bool = False,
 ) -> User:
     phone_number = phone_number.strip()
 
@@ -45,13 +42,13 @@ def create_or_promote_admin(
             f"Admin parolası en az {MIN_ADMIN_PASSWORD_LENGTH} karakter olmalı."
         )
 
-    role_code = "super_admin" if super_admin else "admin"
-    admin_role = session.query(Role).filter(Role.code == role_code).one_or_none()
-    if admin_role is None:
-        raise ValueError(f"'{role_code}' rolü veritabanında tanımlı değil.")
-
     user = UserRepository.get_by_phone(session, phone_number)
+
     if user is not None:
+        # Mevcut kullanıcı: rolü admin yap, parolayı verilen parolayla güncelle.
+        admin_role = session.query(Role).filter(Role.code == "admin").one_or_none()
+        if admin_role is None:
+            raise ValueError("'admin' rolü veritabanında tanımlı değil.")
         if admin_role not in user.roles:
             user.roles.append(admin_role)
         user.password_hash = password_hash.hash(password)
@@ -60,6 +57,10 @@ def create_or_promote_admin(
         session.commit()
         session.refresh(user)
         return user
+
+    admin_role = session.query(Role).filter(Role.code == "admin").one_or_none()
+    if admin_role is None:
+        raise ValueError("'admin' rolü veritabanında tanımlı değil.")
 
     user = User(
         full_name=full_name,
@@ -78,7 +79,6 @@ def main() -> int:
     parser.add_argument("--phone", required=True, help="Telefon numarası")
     parser.add_argument("--name", default="Platform Admin", help="Ad soyad")
     parser.add_argument("--email", default=None, help="E-posta (isteğe bağlı)")
-    parser.add_argument("--super-admin", action="store_true", help="Üst yönetici rolünü ata")
     args = parser.parse_args()
 
     password = os.getenv("ADMIN_PASSWORD") or getpass.getpass("Admin parolası: ")
@@ -88,7 +88,7 @@ def main() -> int:
     with SessionLocal() as session:
         try:
             user = create_or_promote_admin(
-                session, args.name, args.phone, password, args.email, super_admin=args.super_admin,
+                session, args.name, args.phone, password, args.email
             )
         except ValueError as error:
             print(f"Hata: {error}", file=sys.stderr)

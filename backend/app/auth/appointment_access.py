@@ -10,20 +10,12 @@ from app.models.vendor import Vendor
 APPOINTMENT_MANAGER_ROLES = {"vendor_owner", "vendor_manager", "operations_staff"}
 
 
-def require_active_user(session: Session, user_id: int, *, lock: bool = False) -> User:
-    query = select(User).where(
+def require_active_user(session: Session, user_id: int) -> User:
+    user = session.scalar(select(User).where(
         User.id == user_id, User.is_active.is_(True), User.deleted_at.is_(None)
-    )
-    user = session.scalar(query.with_for_update() if lock else query)
+    ))
     if user is None:
         raise PermissionError("Aktif kullanıcı hesabı bulunamadı.")
-    return user
-
-
-def require_active_customer(session: Session, user_id: int, *, lock: bool = False) -> User:
-    user = require_active_user(session, user_id, lock=lock)
-    if not any(role.code == "customer" for role in user.roles):
-        raise PermissionError("Bu işlem için müşteri hesabı gereklidir.")
     return user
 
 

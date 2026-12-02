@@ -1,410 +1,193 @@
-import { useEffect, useState } from 'react'
-import { api, kategoriler, loadCategory, savePrice, setPriceStatus, deletePrice, saveMinimum } from './pricingApi'
-import type { Firma, Kategori, Katalog, Hizmet, FiyatBirimi } from './pricingApi'
+import { useEffect, useState, type FormEvent } from 'react'
+import { request } from './api'
+import { money, normalizePrice } from './pricingMoney'
 
-const bosVeriler = (): Record<Kategori, Hizmet[]> => ({ 'Halı Türleri': [], 'Leke Çıkarma': [], 'Ek Hizmetler': [], 'Servis Ücretleri': [] })
-const bosKatalog = (): Record<Kategori, Katalog[]> => ({ 'Halı Türleri': [], 'Leke Çıkarma': [], 'Ek Hizmetler': [], 'Servis Ücretleri': [] })
-const paraYaz = (deger: number | null) => deger === null ? 'Düzeltilmeli' : deger.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
-const tutar = (value: string) => Number(value.replace(',', '.'))
-const gecerliTutar = (value: string) => value.trim() !== '' && Number.isFinite(tutar(value)) && tutar(value) >= 0 && tutar(value) <= 9999999999.99 && /^\d+([.,]\d{1,2})?$/.test(value.trim())
+const categories = { carpets: 'Halı Türleri', stains: 'Leke Çıkarma', extras: 'Ek Hizmetler' } as const
+const units = { per_sqm: 'm² başına', per_carpet: 'Halı başına', per_stain: 'Leke başına', fixed: 'Sabit' } as const
+type Category = keyof typeof categories
+type Unit = keyof typeof units
+type CatalogItem = { id: number; name: string }
+type Price = {
+  id: number
+  catalog_id: number
+  name: string
+  catalog_active: boolean
+  unit_price: number | null
+  pricing_unit: Unit
+  is_active: boolean
+}
+type Pricing = { catalog: CatalogItem[]; prices: Price[] }
+type Props = { token: string; vendorId: number; onBusyChange: (busy: string) => void }
 
-function HaliFiyatYonetimi({ token, vendorId }: { token: string; vendorId: number }) {
-  const [kategori, setKategori] = useState<Kategori>('Halı Türleri')
-  const [veriler, setVeriler] = useState(bosVeriler)
-  const [kataloglar, setKataloglar] = useState(bosKatalog)
-  const [yuklemeHatasi, setYuklemeHatasi] = useState('')
-  const [bilgi, setBilgi] = useState('')
-  const [kategoriHatalari, setKategoriHatalari] = useState<Partial<Record<Kategori, string>>>({})
-  const [yukleniyor, setYukleniyor] = useState(true)
-  const [mesgul, setMesgul] = useState(false)
-  const [yenile, setYenile] = useState(0)
-  const [arama, setArama] = useState('')
-  const [minimumSiparis, setMinimumSiparis] = useState('')
-  const [formAcik, setFormAcik] = useState(false)
-  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null)
-  const [katalogId, setKatalogId] = useState('')
-  const [fiyat, setFiyat] = useState('')
-  const [birim, setBirim] = useState<FiyatBirimi>('m²')
-  const [alisUcreti, setAlisUcreti] = useState('0')
-  const [teslimUcreti, setTeslimUcreti] = useState('0')
-  const [iadeUcreti, setIadeUcreti] = useState('0')
+export default function HaliFiyatYonetimi(props: Props) {
+  const [category, setCategory] = useState<Category>('carpets')
+  const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    let iptal = false
-    Promise.all([
-      Promise.allSettled(kategoriler.map(category => loadCategory(token, vendorId, category))),
-      api<Firma>(`/api/vendors/${vendorId}`, token),
-    ]).then(([sonuclar, firma]) => {
-      if (iptal) return
-      const yeniVeriler = bosVeriler(), yeniKatalog = bosKatalog()
-      const hatalar: Partial<Record<Kategori, string>> = {}
-      sonuclar.forEach((sonuc, index) => {
-        const category = kategoriler[index]
-        if (sonuc.status === 'fulfilled') {
-          yeniVeriler[category] = sonuc.value.rows; yeniKatalog[category] = sonuc.value.catalog
-        } else hatalar[category] = sonuc.reason instanceof Error ? sonuc.reason.message : 'Bu kategori alınamadı.'
-      })
-      setVeriler(yeniVeriler); setKataloglar(yeniKatalog); setKategoriHatalari(hatalar)
-      setMinimumSiparis(String(firma.minimum_order_amount))
-    }).catch((error: unknown) => {
-      if (!iptal) setYuklemeHatasi(error instanceof Error ? error.message : 'Firma verileri alınamadı.')
-    }).finally(() => { if (!iptal) setYukleniyor(false) })
-    return () => { iptal = true }
-  }, [token, vendorId, yenile])
-
-  const filtrelenmis = veriler[kategori].filter((h) => h.ad.toLocaleLowerCase('tr-TR').includes(arama.toLocaleLowerCase('tr-TR')))
-  const formKapat = () => { setFormAcik(false); setDuzenlenenId(null) }
-  const yeniKayit = () => {
-    setKatalogId(''); setFiyat(''); setAlisUcreti('0'); setTeslimUcreti('0'); setIadeUcreti('0')
-    setBirim(kategori === 'Halı Türleri' ? 'm²' : kategori === 'Leke Çıkarma' ? 'Leke' : 'Sabit')
-    setDuzenlenenId(null); setFormAcik(true); setBilgi('')
-  }
-  const duzenle = (hizmet: Hizmet) => {
-    setKatalogId(String(hizmet.katalogId)); setFiyat(hizmet.fiyat === null ? '' : String(hizmet.fiyat)); setBirim(hizmet.birim)
-    setAlisUcreti(String(hizmet.pickup_fee ?? '')); setTeslimUcreti(String(hizmet.delivery_fee ?? '')); setIadeUcreti(String(hizmet.return_fee ?? ''))
-    setDuzenlenenId(hizmet.id); setFormAcik(true); setBilgi('')
-  }
-  const hataGoster = (error: unknown) => setYuklemeHatasi(error instanceof Error ? error.message : 'İşlem kaydedilemedi. Backend bağlantısını kontrol edin.')
-  const kaydet = async () => {
-    if (mesgul) return
-    if (!katalogId || (kategori === 'Servis Ücretleri'
-      ? ![alisUcreti, teslimUcreti, iadeUcreti].every(gecerliTutar)
-      : !gecerliTutar(fiyat))) {
-      setYuklemeHatasi('Bir tür/bölge seçin ve geçerli tutarlar girin.'); return
-    }
-    const islemKategorisi = kategori
-    setMesgul(true); setYuklemeHatasi(''); setBilgi('')
-    try {
-      await savePrice(token, vendorId, islemKategorisi, duzenlenenId, {
-        katalogId: Number(katalogId), fiyat: tutar(fiyat), birim,
-        pickup_fee: tutar(alisUcreti), delivery_fee: tutar(teslimUcreti), return_fee: tutar(iadeUcreti),
-      })
-      formKapat()
-      try {
-        const sonuc = await loadCategory(token, vendorId, islemKategorisi)
-        setVeriler(v => ({ ...v, [islemKategorisi]: sonuc.rows }))
-        setKataloglar(v => ({ ...v, [islemKategorisi]: sonuc.catalog }))
-      } catch (error) {
-        setVeriler(v => ({ ...v, [islemKategorisi]: [] }))
-        setKategoriHatalari(v => ({ ...v, [islemKategorisi]: 'Fiyat listesi yenilenemedi. ' + (error instanceof Error ? error.message : '') }))
-      }
-      setBilgi('Fiyat kaydedildi.')
-    } catch (error) { hataGoster(error) } finally { setMesgul(false) }
-  }
-  const durumDegistir = async (id: number) => {
-    const hizmet = veriler[kategori].find((h) => h.id === id)
-    if (!hizmet || mesgul) return
-    const islemKategorisi = kategori
-    setMesgul(true); setYuklemeHatasi(''); setBilgi('')
-    try {
-      await setPriceStatus(token, vendorId, islemKategorisi, id, !hizmet.aktif)
-      setVeriler((v) => ({ ...v, [islemKategorisi]: v[islemKategorisi].map((h) => h.id === id ? { ...h, aktif: !hizmet.aktif } : h) }))
-      setBilgi('Durum kaydedildi.')
-    } catch (error) { hataGoster(error) } finally { setMesgul(false) }
-  }
-  const sil = async (id: number) => {
-    if (mesgul || !window.confirm('Bu fiyat kaydını kalıcı olarak silmek istiyor musunuz?')) return
-    const islemKategorisi = kategori
-    setMesgul(true); setYuklemeHatasi(''); setBilgi('')
-    try {
-      await deletePrice(token, vendorId, islemKategorisi, id)
-      setVeriler((v) => ({ ...v, [islemKategorisi]: v[islemKategorisi].filter((h) => h.id !== id) }))
-      setBilgi('Fiyat kaydı silindi.')
-    } catch (error) { hataGoster(error) } finally { setMesgul(false) }
-  }
-  const minimumKaydet = async () => {
-    if (mesgul) return
-    if (!gecerliTutar(minimumSiparis)) { setYuklemeHatasi('Geçerli minimum sipariş tutarı girin.'); return }
-    setMesgul(true); setYuklemeHatasi(''); setBilgi('')
-    try {
-      const firma = await saveMinimum(token, vendorId, tutar(minimumSiparis))
-      setMinimumSiparis(String(firma.minimum_order_amount)); setBilgi('Minimum sipariş tutarı kaydedildi.')
-    } catch (error) { hataGoster(error) } finally { setMesgul(false) }
+  function onBusyChange(value: string) {
+    setBusy(Boolean(value))
+    props.onBusyChange(value)
   }
 
-  const inputStili = {
-    width: '100%',
-    padding: 12,
-    border: '1px solid #cbd5e1',
-    borderRadius: 8,
-    marginTop: 6,
-    marginBottom: 16,
-  }
-
-  return (
-    <section className="content-card">
-      <h2>Halı ve Fiyat Yönetimi</h2>
-
-      <p>
-        Firmanızın halı türlerini, leke çıkarma ücretlerini,
-        ek hizmetlerini ve servis bölgelerini yönetin.
-      </p>
-
-      <p>
-        Fiyat değişiklikleri kaydedilir. Hizmet bölgesi silme işlemi kullanıma açık değilse bölgeyi pasifleştirebilirsiniz.
-      </p>
-
-      {yuklemeHatasi && !formAcik && <p role="alert">{yuklemeHatasi}</p>}
-      {kategoriHatalari[kategori] && <p role="alert">{kategoriHatalari[kategori]}</p>}
-      {bilgi && <p role="status">{bilgi}</p>}
-      {yukleniyor && <p role="status">Fiyatlar yükleniyor...</p>}
-      <button type="button" disabled={yukleniyor || mesgul} onClick={() => { setYukleniyor(true); setYuklemeHatasi(''); setBilgi(''); setYenile((v) => v + 1) }}>Verileri Yenile</button>
-
-      <div style={{
-        display: 'flex',
-        gap: 10,
-        flexWrap: 'wrap',
-        marginBottom: 24,
-      }}>
-        {kategoriler.map((item) => (
-          <button
-            key={item}
-            disabled={mesgul || yukleniyor}
-            type="button"
-            onClick={() => {
-              setKategori(item)
-              setYuklemeHatasi(''); setBilgi('')
-              setArama('')
-              formKapat()
-            }}
-            style={{
-              padding: '11px 16px',
-              border: 'none',
-              borderRadius: 8,
-              cursor: 'pointer',
-              background: kategori === item ? '#00897b' : '#e2e8f0',
-              color: kategori === item ? 'white' : '#334155',
-            }}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
-
-      <div style={{
-        display: 'flex',
-        gap: 12,
-        flexWrap: 'wrap',
-        marginBottom: 22,
-      }}>
-        <input
-          type="text"
-          placeholder="Hizmet veya bölge ara..."
-          value={arama}
-          onChange={(e) => setArama(e.target.value)}
-          style={{
-            ...inputStili,
-            flex: 1,
-            minWidth: 200,
-            width: 'auto',
-            margin: 0,
-          }}
-        />
-
-        <button type="button" disabled={mesgul || yukleniyor || !!yuklemeHatasi || !!kategoriHatalari[kategori]} onClick={yeniKayit}>
-          + Yeni Fiyat Ekle
-        </button>
-      </div>
-
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{
-          width: '100%',
-          borderCollapse: 'collapse',
-          textAlign: 'left',
-        }}>
-          <thead>
-            <tr>
-              {['Hizmet / Bölge', 'Fiyat', 'Birim', 'Durum', 'İşlemler'].map(
-                (baslik) => (
-                  <th key={baslik} style={{
-                    padding: 12,
-                    borderBottom: '1px solid #e2e8f0',
-                  }}>
-                    {baslik}
-                  </th>
-                )
-              )}
-            </tr>
-          </thead>
-
-          <tbody>
-            {filtrelenmis.map((hizmet) => (
-              <tr key={hizmet.id}>
-                <td style={{ padding: 12 }}>{hizmet.ad}</td>
-                <td style={{ padding: 12 }}>
-                  {kategori === 'Servis Ücretleri' ? <>
-                    Alış: {paraYaz(hizmet.pickup_fee ?? null)}<br />
-                    Teslim: {paraYaz(hizmet.delivery_fee ?? null)}<br />
-                    İade: {paraYaz(hizmet.return_fee ?? null)}
-                  </> : paraYaz(hizmet.fiyat)}
-                </td>
-                <td style={{ padding: 12 }}>{hizmet.birim}</td>
-                <td style={{ padding: 12 }}>
-                  {hizmet.aktif ? 'Aktif' : 'Pasif'}
-                </td>
-                <td style={{ padding: 12 }}>
-                  <div style={{
-                    display: 'flex',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                  }}>
-                    <button
-                      type="button"
-                      disabled={mesgul || yukleniyor}
-                      onClick={() => duzenle(hizmet)}
-                    >
-                      Düzenle
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={mesgul || yukleniyor}
-                      onClick={() => durumDegistir(hizmet.id)}
-                    >
-                      {hizmet.aktif ? 'Pasifleştir' : 'Aktifleştir'}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={mesgul || yukleniyor}
-                      onClick={() => sil(hizmet.id)}
-                    >
-                      Sil
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {!yukleniyor && !kategoriHatalari[kategori] && !yuklemeHatasi && filtrelenmis.length === 0 && (
-          <p style={{ padding: 24, textAlign: 'center' }}>
-            Kayıt bulunamadı.
-          </p>
-        )}
-      </div>
-
-      <div style={{
-        marginTop: 30,
-        padding: 20,
-        background: '#f8fafc',
-        borderRadius: 12,
-      }}>
-        <h3>Minimum Sipariş Tutarı</h3>
-
-        <p>
-          Bilgilendirme amaçlı minimum sipariş tutarı.
-        </p>
-
-        <input
-          type="number"
-          min="0"
-          value={minimumSiparis}
-          onChange={(e) => setMinimumSiparis(e.target.value)}
-          aria-label="Minimum sipariş tutarı"
-          style={{ ...inputStili, maxWidth: 200 }}
-        />
-
-        <button type="button" disabled={mesgul || yukleniyor || minimumSiparis === ''} onClick={minimumKaydet}>Minimum Tutarı Kaydet</button>
-
-        <p style={{ fontSize: 13 }}>
-          Minimum tutar firma ayarı olarak kaydedilir.
-        </p>
-      </div>
-
-      {formAcik && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(15,23,42,0.55)',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: 20,
-          zIndex: 1000,
-        }}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Fiyat Düzenleme Formu"
-            style={{
-              width: '100%',
-              maxWidth: 450,
-              background: 'white',
-              padding: 28,
-              borderRadius: 14,
-            }}
-          >
-            {yuklemeHatasi && <p role="alert">{yuklemeHatasi}</p>}
-            <h2>
-              {duzenlenenId === null
-                ? 'Yeni Fiyat Kaydı'
-                : 'Fiyat Düzenle'}
-            </h2>
-
-            <label htmlFor="hizmet-ad">Hizmet / Bölge Adı</label>
-            <select id="hizmet-ad" value={katalogId} disabled={duzenlenenId !== null || mesgul}
-              onChange={(e) => setKatalogId(e.target.value)} style={inputStili}>
-              <option value="">Seçin...</option>
-              {kataloglar[kategori].filter((item) => duzenlenenId !== null || !veriler[kategori].some((h) => h.katalogId === item.id))
-                .map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              {duzenlenenId !== null && !kataloglar[kategori].some((item) => String(item.id) === katalogId) &&
-                <option value={katalogId}>{veriler[kategori].find((h) => h.id === duzenlenenId)?.ad}</option>}
-            </select>
-            {kataloglar[kategori].length === 0 && <p>Bu kategori için kullanılabilir katalog kaydı yok.</p>}
-
-            {kategori === 'Servis Ücretleri' ? <>
-              <label htmlFor="alis-ucreti">Alış Ücreti (₺)</label>
-              <input id="alis-ucreti" type="number" min="0" step="0.01" value={alisUcreti} onChange={(e) => setAlisUcreti(e.target.value)} style={inputStili} />
-              <label htmlFor="teslim-ucreti">Teslim Ücreti (₺)</label>
-              <input id="teslim-ucreti" type="number" min="0" step="0.01" value={teslimUcreti} onChange={(e) => setTeslimUcreti(e.target.value)} style={inputStili} />
-              <label htmlFor="iade-ucreti">İade Ücreti (₺)</label>
-              <input id="iade-ucreti" type="number" min="0" step="0.01" value={iadeUcreti} onChange={(e) => setIadeUcreti(e.target.value)} style={inputStili} />
-            </> : <>
-            <label htmlFor="hizmet-fiyat">Fiyat (₺)</label>
-            <input
-              id="hizmet-fiyat"
-              type="number"
-              min="0"
-              step="0.01"
-              value={fiyat}
-              onChange={(e) => setFiyat(e.target.value)}
-              style={inputStili}
-            />
-
-            <label htmlFor="hizmet-birim">Fiyatlandırma Birimi</label>
-            <select
-              disabled={kategori === 'Halı Türleri' || mesgul}
-              id="hizmet-birim"
-              value={birim}
-              onChange={(e) =>
-                setBirim(e.target.value as FiyatBirimi)
-              }
-              style={inputStili}
-            >
-              <option value="m²">m² Başına</option>
-              <option value="Adet">Adet Başına</option>
-              <option value="Leke">Leke Başına</option>
-              <option value="Sabit">Sabit Ücret</option>
-            </select>
-
-            </>}
-
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button type="button" disabled={mesgul} onClick={kaydet}>
-                Kaydet
-              </button>
-
-              <button type="button" disabled={mesgul} onClick={formKapat}>
-                İptal
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </section>
-  )
+  return <section className="content-card">
+    <h2>Firma tarifeleri</h2>
+    <div className="toolbar" role="group" aria-label="Tarife kategorileri">
+      {Object.entries(categories).map(([key, label]) =>
+        <button key={key} className={key === category ? '' : 'secondary'} aria-pressed={key === category}
+          disabled={busy} onClick={() => setCategory(key as Category)}>{label}</button>)}
+    </div>
+    <TariffCategory key={category} {...props} category={category} onBusyChange={onBusyChange} />
+  </section>
 }
 
-export default HaliFiyatYonetimi
+function TariffCategory({ token, vendorId, category, onBusyChange }: Props & { category: Category }) {
+  const path = `/api/vendor-pricing/${vendorId}/${category}`
+  const [pricing, setPricing] = useState<Pricing>()
+  const [editing, setEditing] = useState<Price | 'new' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let current = true
+    request<Pricing>(path, token)
+      .then(data => { if (current) setPricing(data) })
+      .catch(reason => { if (current) setError(reason.message) })
+    return () => { current = false }
+  }, [path, token])
+
+  const available = pricing?.catalog.filter(item => !pricing.prices.some(price => price.catalog_id === item.id)) ?? []
+
+  async function change(operation: (data: Pricing) => Promise<Price[]>, success: string) {
+    if (!pricing || busy) return
+    setBusy(true)
+    onBusyChange('tariff')
+    setError('')
+    setNotice('')
+    try {
+      setPricing({ ...pricing, prices: await operation(pricing) })
+      setEditing(null)
+      setNotice(success)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Tarife kaydedilemedi.')
+    } finally {
+      setBusy(false)
+      onBusyChange('')
+    }
+  }
+
+  function save(catalogId: number, amount: string, unit: Unit) {
+    if (!editing) return
+    void change(async data => {
+      if (editing === 'new') {
+        const created = await request<Price>(path, token, 'POST', { catalog_id: catalogId, unit_price: amount, pricing_unit: unit })
+        return [...data.prices, created].sort((a, b) => a.name.localeCompare(b.name, 'tr'))
+      }
+      const body = {
+        ...(editing.unit_price !== Number(amount) ? { unit_price: amount } : {}),
+        ...(editing.pricing_unit !== unit ? { pricing_unit: unit } : {}),
+      }
+      if (!Object.keys(body).length) return data.prices
+      const saved = await request<Price>(`${path}/${editing.id}`, token, 'PATCH', body)
+      return data.prices.map(price => price.id === saved.id ? saved : price)
+    }, 'Tarife kaydedildi.')
+  }
+
+  function setStatus(price: Price) {
+    void change(async data => {
+      const saved = await request<Price>(`${path}/${price.id}`, token, 'PATCH', { is_active: !price.is_active })
+      return data.prices.map(row => row.id === saved.id ? saved : row)
+    }, price.is_active ? 'Tarife pasifleştirildi.' : 'Tarife etkinleştirildi.')
+  }
+
+  function remove(price: Price) {
+    if (!window.confirm(`${price.name} tarifesi silinsin mi?`)) return
+    void change(async data => {
+      await request(`${path}/${price.id}`, token, 'DELETE')
+      return data.prices.filter(row => row.id !== price.id)
+    }, 'Tarife silindi.')
+  }
+
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {!pricing && !error && <p role="status">Tarifeler yükleniyor…</p>}
+    {pricing && <>
+      {pricing.prices.length > 0 ? <div className="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Tarife</th><th scope="col">Birim</th>
+            <th scope="col">Birim fiyatı</th><th scope="col">Durum</th><th scope="col">İşlem</th></tr></thead>
+          <tbody>{pricing.prices.map(price => <tr key={price.id}>
+            <td>{price.name}</td>
+            <td>{units[price.pricing_unit]}</td>
+            <td>{price.unit_price === null ? 'Geçersiz tutar' : money.format(price.unit_price)}</td>
+            <td>{!price.catalog_active ? 'Katalog pasif' : price.is_active ? 'Aktif' : 'Pasif'}</td>
+            <td><div className="toolbar">
+              <button className="secondary" type="button" disabled={busy}
+                aria-label={`${price.name} tarifesini düzenle`}
+                onClick={() => { setEditing(price); setError(''); setNotice('') }}>Düzenle</button>
+              <button className="secondary" type="button"
+                disabled={busy || (!price.is_active && (!price.catalog_active || price.unit_price === null))}
+                onClick={() => setStatus(price)}>{price.is_active ? 'Pasifleştir' : 'Etkinleştir'}</button>
+              <button className="secondary" type="button" disabled={busy} onClick={() => remove(price)}>Sil</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <p>Bu kategoride kayıtlı tarife yok.</p>}
+      {editing ? <TariffForm key={editing === 'new' ? 'new' : editing.id} category={category}
+        price={editing === 'new' ? undefined : editing} available={available} busy={busy}
+        onCancel={() => { setEditing(null); setError('') }} onSave={save} /> :
+        <div className="demo-form">
+          <button type="button" disabled={busy || !available.length}
+            onClick={() => { setEditing('new'); setError(''); setNotice('') }}>Tarife ekle</button>
+          {!available.length && <p>Tarife eklenebilecek etkin katalog kaydı yok.</p>}
+        </div>}
+    </>}
+  </>
+}
+
+function TariffForm({ category, price, available, busy, onSave, onCancel }: {
+  category: Category
+  price?: Price
+  available: CatalogItem[]
+  busy: boolean
+  onSave: (catalogId: number, amount: string, unit: Unit) => void
+  onCancel: () => void
+}) {
+  const [catalogId, setCatalogId] = useState(price?.catalog_id ?? 0)
+  const [amount, setAmount] = useState(price?.unit_price == null ? '' : String(price.unit_price))
+  const [unit, setUnit] = useState<Unit>(price?.pricing_unit ?? (category === 'carpets' ? 'per_sqm' : category === 'stains' ? 'per_stain' : 'fixed'))
+  const [error, setError] = useState('')
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const normalized = normalizePrice(amount)
+    if (normalized === null) {
+      setError('En fazla iki ondalıklı, sıfır veya pozitif bir tutar girin.')
+      return
+    }
+    if (catalogId) onSave(catalogId, normalized, unit)
+  }
+
+  return <form onSubmit={submit}>
+    <fieldset className="pricing-fields demo-form" disabled={busy}>
+      <legend>{price ? `${price.name} tarifesini düzenle` : 'Yeni tarife'}</legend>
+      {!price && <label>Katalog kaydı
+        <select required value={catalogId || ''} onChange={event => setCatalogId(Number(event.target.value))}>
+          <option value="">Kayıt seçin</option>
+          {available.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+        </select></label>}
+      <label>Birim fiyatı (₺)
+        <input inputMode="decimal" required value={amount}
+          onChange={event => { setAmount(event.target.value); setError('') }} />
+      </label>
+      {category !== 'carpets' && <label>Fiyat birimi
+        <select value={unit} onChange={event => setUnit(event.target.value as Unit)}>
+          {Object.entries(units).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>}
+      <button type="submit" disabled={price?.unit_price != null && normalizePrice(amount) !== null
+        && Number(normalizePrice(amount)) === price.unit_price && unit === price.pricing_unit}>Tarifeyi kaydet</button>
+      <button className="secondary" type="button" onClick={onCancel}>Vazgeç</button>
+    </fieldset>
+    {error && <p role="alert">{error}</p>}
+  </form>
+}

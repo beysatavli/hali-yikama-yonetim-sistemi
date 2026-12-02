@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/quote.dart';
 import '../theme.dart';
+import 'soft.dart';
 
 class QuoteCard extends StatelessWidget {
   final Quote quote;
@@ -33,10 +34,7 @@ class QuoteCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
+            Text(title, style: headingStyle),
             if (quote.note != null) ...[
               const SizedBox(height: 4),
               Text(quote.note!, style: const TextStyle(color: Colors.black54)),
@@ -88,14 +86,7 @@ class QuoteCard extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
-                Text(
-                  formatPrice(quote.totalAmount),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.highlight,
-                  ),
-                ),
+                Text(formatPrice(quote.totalAmount), style: headingStyle),
               ],
             ),
             if (onShowEvidence != null)

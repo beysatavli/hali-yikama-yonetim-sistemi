@@ -1,13 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
-from app.auth.admin import active_admin
-from app.auth.dependencies import get_current_user_id
+from app.auth.dependencies import get_current_user_id, require_role
 from app.auth.effective_roles import effective_user_roles
-from app.database import engine, get_db
+from app.database import engine
 from app.services.user_service import UserService
-from app.schemas.user import UserCreate, UserPasswordChange, UserProfileUpdate
+from app.schemas.user import UserCreate
 
 
 router = APIRouter(
@@ -16,19 +15,21 @@ router = APIRouter(
 )
 
 
-@router.get("/", dependencies=[Depends(active_admin)])
-def get_users(response: Response, session: Session = Depends(get_db)):
-    response.headers["Cache-Control"] = "no-store"
-    return [
-        {
-            "id": user.id,
-            "full_name": user.full_name,
-            "phone_number": user.phone_number,
-            "email": user.email,
-            "roles": [role.code for role in user.roles],
-        }
-        for user in UserService.get_all_users(session)
-    ]
+@router.get("/", dependencies=[Depends(require_role("admin"))])
+def get_users():
+    with Session(engine) as session:
+        users = UserService.get_all_users(session)
+
+        return [
+            {
+                "id": user.id,
+                "full_name": user.full_name,
+                "phone_number": user.phone_number,
+                "email": user.email,
+                "roles": [role.code for role in user.roles],
+            }
+            for user in users
+        ]
 
 
 
@@ -69,51 +70,20 @@ def create_vendor_user(user_data: UserCreate):
 
 
 @router.get("/me")
-def get_current_user(user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db)):
-    user = UserService.get_user_by_id(session, user_id)
-    if not user or not user.is_active or user.deleted_at is not None:
-        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
-    return serialize_profile(session, user)
+def get_current_user(user_id: int = Depends(get_current_user_id)):
+    with Session(engine) as session:
+        user = UserService.get_user_by_id(session, user_id)
 
+        if not user or not user.is_active or user.deleted_at is not None:
+            raise HTTPException(
+                status_code=404,
+                detail="Kullanıcı bulunamadı.",
+            )
 
-def serialize_profile(session: Session, user):
-    return {
-        "id": user.id,
-        "full_name": user.full_name,
-        "phone_number": user.phone_number,
-        "email": user.email,
-        "roles": effective_user_roles(session, user),
-    }
-
-
-@router.patch("/me")
-def update_current_user(
-    data: UserProfileUpdate,
-    user_id: int = Depends(get_current_user_id),
-    session: Session = Depends(get_db),
-):
-    try:
-        user = UserService.update_profile(session, user_id, data.model_dump(exclude_unset=True))
-    except PermissionError as error:
-        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.") from error
-    except IntegrityError as error:
-        session.rollback()
-        raise HTTPException(
-            status_code=409, detail="Bu telefon numarası veya e-posta adresi zaten kullanılıyor."
-        ) from error
-    return serialize_profile(session, user)
-
-
-@router.post("/me/password", status_code=204)
-def change_current_password(
-    data: UserPasswordChange,
-    user_id: int = Depends(get_current_user_id),
-    session: Session = Depends(get_db),
-):
-    try:
-        UserService.change_password(session, user_id, data.current_password, data.new_password)
-    except PermissionError as error:
-        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.") from error
-    except ValueError as error:
-        raise HTTPException(status_code=403, detail=str(error)) from error
-    return Response(status_code=204)
+        return {
+            "id": user.id,
+            "full_name": user.full_name,
+            "phone_number": user.phone_number,
+            "email": user.email,
+            "roles": effective_user_roles(session, user),
+        }

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/user.dart';
-import '../theme.dart';
+import '../widgets/soft.dart';
 import '../widgets/notification_bell.dart';
 import 'carpet_list_screen.dart';
 import 'vendor_list_screen.dart';
@@ -45,17 +45,12 @@ class _HomeScreenState extends State<HomeScreen> {
     ]; //holds the appbar title for each tab
 
     return Scaffold(
-      appBar: _selectedTab == 0
+      // only Profil needs a bar here, the other tabs draw their own
+      appBar: _selectedTab != 3
           ? null
-          : AppBar(
-              title: Text(titles[_selectedTab]),
-              bottom: const SheetEdge(),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: NotificationBell(key: ValueKey(_selectedTab)),
-                ),
-              ],
+          : CurvedTitleBar(
+              title: titles[_selectedTab],
+              action: NotificationBell(key: ValueKey(_selectedTab)),
             ),
       body: pages[_selectedTab], //picks which tab to show
       bottomNavigationBar: NavigationBar(
@@ -66,13 +61,26 @@ class _HomeScreenState extends State<HomeScreen> {
         }, //when a tab is tapped flutter gives you its index to store for setState to redraw the new page
         destinations: const [
           //tab buttons
-          NavigationDestination(icon: Icon(Icons.store), label: 'Firmalar'),
-          NavigationDestination(icon: Icon(Icons.texture), label: 'Halılarım'),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long),
+            icon: Icon(Icons.store_outlined),
+            selectedIcon: Icon(Icons.store),
+            label: 'Firmalar',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.layers_outlined),
+            selectedIcon: Icon(Icons.layers),
+            label: 'Halılarım',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
             label: 'Siparişlerim',
           ),
-          NavigationDestination(icon: Icon(Icons.person), label: 'Profil'),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profil',
+          ),
         ],
       ),
     );

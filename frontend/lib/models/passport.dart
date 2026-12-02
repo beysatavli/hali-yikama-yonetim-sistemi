@@ -1,4 +1,5 @@
 import 'order.dart';
+import 'quote.dart' show readMoney;
 
 class PassportEntry {
   final Order order;
@@ -6,6 +7,7 @@ class PassportEntry {
   final int stainCount;
   final double? measuredSqm;
   final double? price;
+  final double? paidAmount;
 
   PassportEntry({
     required this.order,
@@ -13,12 +15,16 @@ class PassportEntry {
     required this.stainCount,
     required this.measuredSqm,
     required this.price,
+    this.paidAmount,
   });
 
   factory PassportEntry.fromJson(Map<String, dynamic> json) {
     final inspections = json['inspections'] as List;
     final finalQuotes = (json['quotes'] as List)
         .where((quote) => quote['quote_type'] == 'final')
+        .toList();
+    final payments = (json['order_payments'] as List? ?? [])
+        .where((payment) => payment['status'] == 'succeeded')
         .toList();
 
     return PassportEntry(
@@ -40,6 +46,7 @@ class PassportEntry {
           ? null
           : (finalQuotes.first['carpet_total_amount'] as num)
                 .toDouble(), //quotes come newest first, we want the final price
+      paidAmount: payments.isEmpty ? null : readMoney(payments.first['amount']),
     );
   }
 }

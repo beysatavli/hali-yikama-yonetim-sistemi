@@ -41,13 +41,3 @@ class TransportTaskStatusHistory(Base):
     old_status: Mapped[str | None] = mapped_column(String(20))
     new_status: Mapped[str] = mapped_column(String(20), nullable=False)
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-
-
-class PickupItemCount(Base):
-    __tablename__ = "pickup_item_counts"
-    __table_args__ = (CheckConstraint("picked_up_count > 0"),)
-
-    task_id: Mapped[int] = mapped_column(ForeignKey("transport_tasks.id", ondelete="RESTRICT"), primary_key=True)
-    picked_up_count: Mapped[int]
-    recorded_by: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

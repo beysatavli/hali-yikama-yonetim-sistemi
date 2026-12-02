@@ -4,6 +4,7 @@ import '../models/address.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import 'address_form_screen.dart';
+import '../widgets/soft.dart';
 
 class AddressListScreen extends StatefulWidget {
   const AddressListScreen({super.key});
@@ -66,60 +67,59 @@ class _AddressListScreenState extends State<AddressListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Adreslerim'),
-        bottom: const SheetEdge(),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
+    return FormPage(
+      title: 'Adreslerim',
+      bottomButton: FilledButton.icon(
         onPressed: _openForm,
         icon: const Icon(Icons.add),
         label: const Text('Adres Ekle'),
       ),
-      body: FutureBuilder<List<Address>>(
-        future: _addressesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(
-              child: TextButton(
-                onPressed: _refresh,
-                child: const Text('Adresler yüklenemedi. Tekrar dene.'),
-              ),
-            );
-          }
-
-          final addresses = snapshot.data!;
-          if (addresses.isEmpty) {
-            return const Center(child: Text('Henüz adres eklemediniz.'));
-          }
-
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-            children: [
-              for (final address in addresses)
-                Card(
-                  child: ListTile(
-                    leading: Icon(
-                      address.isDefault ? Icons.star : Icons.home_outlined,
-                      color: AppColors.icon,
-                    ),
-                    title: Text(address.title),
-                    subtitle: Text(address.fullText),
-                    isThreeLine: true,
-                    trailing: IconButton(
-                      onPressed: () => _delete(address),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                    onTap: () => _openForm(address),
-                  ),
+      children: [
+        const SizedBox(height: 12),
+        FutureBuilder<List<Address>>(
+          future: _addressesFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const PageMessage(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return PageMessage(
+                child: TextButton(
+                  onPressed: _refresh,
+                  child: const Text('Adresler yüklenemedi. Tekrar dene.'),
                 ),
-            ],
-          );
-        },
-      ),
+              );
+            }
+
+            final addresses = snapshot.data!;
+            if (addresses.isEmpty) {
+              return const PageMessage(child: Text('Henüz adres eklemediniz.'));
+            }
+
+            return Column(
+              children: [
+                for (final address in addresses)
+                  Card(
+                    child: ListTile(
+                      leading: Icon(
+                        address.isDefault ? Icons.star : Icons.home_outlined,
+                        color: AppColors.deep,
+                      ),
+                      title: Text(address.title, style: headingStyle),
+                      subtitle: Text(address.fullText),
+                      isThreeLine: true,
+                      trailing: IconButton(
+                        onPressed: () => _delete(address),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                      onTap: () => _openForm(address),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }

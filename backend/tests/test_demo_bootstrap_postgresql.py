@@ -1,13 +1,12 @@
-"""Demo kurulumunu mevcut verileri koruyarak güncel şemaya yükseltir."""
+"""Demo kurulumunu mevcut verileri koruyarak SQL 01–40'tan 01–44'e yükseltir."""
 
 import hashlib
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select, text
 
 from app.models.appointment import Appointment
-from app.models.customer_feedback import UserNotification
-from app.models.notification_delivery import NotificationDelivery, UserNotificationChannel
 from app.models.order import Order
 from app.models.transport_task import TransportTask
 from app.models.user import User
@@ -16,50 +15,13 @@ from app.services.transport_task_service import TransportTaskService
 from test_transport_postgresql import pg_logistics, pg_sessions, task_data  # noqa: F401
 
 
-FULL_SCHEMA = len(bootstrap_demo.schema_files())
-
-
-@pytest.mark.parametrize(
-    ("pg_sessions", "old_step"),
-    [(40, 40), (44, 44), (60, 60), (61, 61), (67, 67), (68, 68), (75, 75), (76, 76),
-     (FULL_SCHEMA, FULL_SCHEMA)],
-    indirect=["pg_sessions"],
-)
-def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, pg_logistics, monkeypatch, old_step):
+@pytest.mark.parametrize("pg_sessions", [40], indirect=True)
+def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, pg_logistics, monkeypatch):
     data = pg_logistics
-    schema_files = bootstrap_demo.schema_files()
-    old_files = schema_files[:old_step]
+    sql_root = Path(__file__).resolve().parents[2] / "database"
+    old_files = sorted(path for path in sql_root.glob("[0-9][0-9]_*.sql") if int(path.name[:2]) <= 40)
     old_hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in old_files}
-    if bootstrap_demo.CARPET_PROFILE_MEDIA_SQL in old_files:
-        old_hashes[bootstrap_demo.CARPET_PROFILE_MEDIA_SQL.name] = bootstrap_demo.ORIGINAL_CARPET_PROFILE_MEDIA_SHA256
-    numbered_notification_file = 60 <= old_step <= 61
-    if 60 <= old_step <= 71:
-        # SQL 60 ve 61 kurulumları bildirim dosyasını numaralı adla kaydetti.
-        notification_path = bootstrap_demo.NOTIFICATIONS_SQL
-        notification_sql = notification_path.read_bytes()
-        engine = pg_sessions.kw["bind"]
-        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-            connection.exec_driver_sql(notification_sql.decode("utf-8"))
-        notification_name = (
-            f"{old_step + 1}_order_customer_notifications.sql" if numbered_notification_file else notification_path.name
-        )
-        old_hashes[notification_name] = hashlib.sha256(notification_sql).hexdigest()
-    queued_delivery = None
     with pg_sessions() as session:
-        if bootstrap_demo.NOTIFICATION_DELIVERY_SQL in old_files:
-            appointment = session.get(Appointment, data["appointments"][0])
-            customer_id = session.get(Order, appointment.order_id).customer_id
-            session.add(UserNotificationChannel(user_id=customer_id, channel="sms", destination="5550000000"))
-            session.flush()
-            notice = UserNotification(
-                user_id=customer_id, notification_type="system", title="Yükseltme kontrolü", message="Test kaydı",
-            )
-            session.add(notice)
-            session.flush()
-            delivery = session.scalars(
-                select(NotificationDelivery).where(NotificationDelivery.notification_id == notice.id),
-            ).one()
-            queued_delivery = (delivery.id, delivery.delivery_key)
         task_id = TransportTaskService.create_task(session, data["owner"], task_data(data)).id
         before_users = session.execute(select(User.id, User.phone_number).order_by(User.id)).all()
         before_orders = session.execute(select(Order.id, Order.status).order_by(Order.id)).all()
@@ -79,41 +41,14 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
 
     with pg_sessions() as session:
         installed = dict(session.execute(text("SELECT filename, sha256 FROM demo_schema_state")).all())
-        assert len(installed) == len(schema_files) + numbered_notification_file
+        assert len(installed) == 44
         assert {name: installed[name] for name in old_hashes} == old_hashes
-        assert session.scalar(text("SELECT to_regclass('public.quality_control_records')")) == "quality_control_records"
-        assert session.scalar(text("SELECT to_regclass('public.delivery_confirmations')")) == "delivery_confirmations"
-        assert session.scalar(text("SELECT to_regclass('public.notification_templates')")) == "notification_templates"
-        for table in (
-            "vendor_review_replies", "vendor_review_moderation", "vendor_review_reports",
-            "user_notification_channels", "notification_deliveries", "notification_delivery_attempts",
-            "system_parameters", "vendor_review_ratings", "vendor_review_photos", "vendor_review_responses",
-            "vendor_review_moderation_events", "carpet_maintenance_reminders",
-        ):
-            assert session.scalar(text("SELECT to_regclass(:table)"), {"table": f"public.{table}"}) == table
-        assert session.scalar(text(
-            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'quote_decisions'"
-            " AND column_name = 'campaign_redemption_id'"
-        )) == 1
-        assert session.scalar(text(
-            "SELECT count(*) FROM pg_trigger WHERE tgname = 'orders_notify_customer'"
-        )) == 1
-        assert session.scalar(text(
-            "SELECT count(*) FROM pg_trigger WHERE tgname IN "
-            "('appointments_notify_customer', 'transport_tasks_notify_customer')"
-        )) == 2
-        if queued_delivery is not None:
-            delivery_id, delivery_key = queued_delivery
-            delivery = session.get(NotificationDelivery, delivery_id)
-            assert delivery.delivery_key == delivery_key and delivery.status == "pending"
         assert session.execute(select(User.id, User.phone_number).order_by(User.id)).all() == before_users
         assert session.execute(select(Order.id, Order.status).order_by(Order.id)).all() == before_orders
         assert session.get(TransportTask, task_id).status == "assigned"
         assert session.get(Appointment, data["appointments"][0]).status == "confirmed"
-        initial_history = ["assigned"] if old_step >= 43 else []
-        assert [row.new_status for row in TransportTaskService.task_history(
-            session, data["owner"], task_id,
-        )] == initial_history
+        # SQL 43 öncesine geriye dönük sahte ilk kayıt eklenmez.
+        assert TransportTaskService.task_history(session, data["owner"], task_id) == []
         TransportTaskService.update_status(session, data["courier"], task_id, "in_progress")
         TransportTaskService.complete_pickup(session, data["courier"], task_id)
 
@@ -126,9 +61,9 @@ def test_demo_upgrade_preserves_records_and_skips_installed_steps(pg_sessions, p
         assert appointment.status == "completed"
         order_id = appointment.order_id
         assert session.get(Order, order_id).status == "picked_up"
-        assert [row.new_status for row in TransportTaskService.task_history(
-            session, data["owner"], task_id,
-        )] == initial_history + ["in_progress", "completed"]
+        assert [(row.old_status, row.new_status) for row in TransportTaskService.task_history(session, data["owner"], task_id)] == [
+            ("assigned", "in_progress"), ("in_progress", "completed"),
+        ]
         session.execute(text("UPDATE demo_schema_state SET sha256 = 'mismatch' WHERE filename = :name"),
                         {"name": "44_transport_task_history_view.sql"})
         session.commit()

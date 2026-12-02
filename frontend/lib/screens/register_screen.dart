@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import 'home_screen.dart';
+import '../widgets/soft.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -58,9 +59,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         (route) => false,
       );
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = 'Sunucuya bağlanılamadı.');
+      if (mounted) setState(() => _error = 'Sunucuya bağlanılamadı.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -68,35 +69,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Hesap Oluştur'),
-        bottom: const SheetEdge(),
-      ), // widget app bar
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            TextFormField(
+    return Form(
+      key: _formKey,
+      child: FormPage(
+        title: 'Hesap oluştur',
+        children: [
+          LabeledField(
+            label: 'Ad Soyad',
+            child: TextFormField(
               controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Ad Soyad',
-                prefixIcon: Icon(Icons.person_outline),
-              ),
               validator: (value) => (value ?? '').trim().length < 2
                   ? 'Ad soyad en az 2 harf olmalı.'
                   : null,
             ),
-            const SizedBox(height: 15),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'Telefon Numarası',
+            child: TextFormField(
               controller: _phoneController,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Telefon Numarası',
-                hintText: '05xx xxx xx xx',
-                prefixIcon: Icon(Icons.phone_outlined),
-              ),
+              decoration: const InputDecoration(hintText: '05xx xxx xx xx'),
               validator: (value) {
                 final phone = (value ?? '').replaceAll(' ', '');
                 if (!RegExp(r'^\d{10,11}$').hasMatch(phone)) {
@@ -105,14 +97,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 15),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'E-posta (isteğe bağlı)',
+            child: TextFormField(
               controller: _emailController,
               keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'E-posta (isteğe bağlı)',
-                prefixIcon: Icon(Icons.mail_outline),
-              ),
               validator: (value) {
                 final email = (value ?? '').trim();
                 if (email.isNotEmpty && !email.contains('@')) {
@@ -121,17 +111,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 15),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'Şifre',
+            child: TextFormField(
               controller: _passwordController,
               obscureText: _hidePassword,
               decoration: InputDecoration(
-                labelText: 'Şifre',
-                prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
                   icon: Icon(
                     _hidePassword ? Icons.visibility : Icons.visibility_off,
-                    color: AppColors.icon,
+                    color: AppColors.deep,
                   ),
                   onPressed: () =>
                       setState(() => _hidePassword = !_hidePassword),
@@ -141,42 +131,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ? 'Şifre en az 6 karakter olmalı.'
                   : null,
             ),
-            const SizedBox(height: 15),
-            TextFormField(
+          ),
+          LabeledField(
+            label: 'Şifre (tekrar)',
+            child: TextFormField(
               controller: _confirmController,
               obscureText: _hidePassword,
-              decoration: const InputDecoration(
-                labelText: 'Şifre (tekrar)',
-                prefixIcon: Icon(Icons.lock_outline),
-              ),
               validator: (value) => value != _passwordController.text
                   ? 'Şifreler aynı değil.'
                   : null,
             ),
-            const SizedBox(height: 15),
-            if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 15),
-            FilledButton(
-              onPressed: _loading ? null : _register,
-              child: _loading
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Kayıt Ol'),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _loading ? null : () => Navigator.of(context).pop(),
-              child: const Text(
-                'Zaten hesabın var mı? Giriş yap',
-                style: TextStyle(color: AppColors.link),
-              ),
-            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: AppColors.error)),
           ],
-        ),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: _loading ? null : _register,
+            child: _loading
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Kayıt Ol'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _loading ? null : () => Navigator.of(context).pop(),
+            child: const Text(
+              'Zaten hesabın var mı? Giriş yap',
+              style: TextStyle(color: AppColors.deep),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -664,15 +664,14 @@ def test_vendor_registration_rejects_duplicate_phone(env):
     assert response.status_code == 409
 
 
-@pytest.mark.parametrize(("super_admin", "role_code"), [(False, "admin"), (True, "super_admin")])
-def test_create_admin_creates_admin_who_can_list_users(env, super_admin, role_code):
+def test_create_admin_creates_admin_who_can_list_users(env):
     client, TestingSession = env
 
     with TestingSession() as session:
         admin = create_or_promote_admin(
-            session, "Platform Admin", "5550000099", "admin-parola-1", super_admin=super_admin,
+            session, "Platform Admin", "5550000099", "admin-parola-1"
         )
-        assert [role.code for role in admin.roles] == [role_code]
+        assert [role.code for role in admin.roles] == ["admin"]
 
     login = client.post(
         "/api/auth/login",

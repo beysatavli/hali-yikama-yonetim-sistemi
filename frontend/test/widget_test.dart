@@ -35,6 +35,7 @@ import 'package:frontend/models/ai_analysis.dart';
 import 'package:frontend/models/campaign.dart';
 import 'package:frontend/models/payment.dart';
 import 'package:frontend/models/reorder.dart';
+import 'package:frontend/models/reminder.dart';
 
 void main() {
   testWidgets('app opens on the login screen', (WidgetTester tester) async {
@@ -101,11 +102,8 @@ void main() {
   testWidgets('carpet form calculates the area', (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: CarpetFormScreen()));
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'En (m)'), '2');
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Boy (m)'),
-      '3,5',
-    );
+    await tester.enterText(find.byKey(const Key('width')), '2');
+    await tester.enterText(find.byKey(const Key('length')), '3,5');
     await tester.pump();
 
     expect(find.text('Alan: 7.00 m²'), findsOneWidget);
@@ -216,6 +214,8 @@ void main() {
   testWidgets('register form checks the fields', (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
 
+    await tester.ensureVisible(find.text('Kayıt Ol'));
+    await tester.pump();
     await tester.tap(find.text('Kayıt Ol'));
     await tester.pump();
     expect(find.text('Ad soyad en az 2 harf olmalı.'), findsOneWidget);
@@ -223,6 +223,8 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(3), 'gizli123');
     await tester.enterText(find.byType(TextFormField).at(4), 'gizli124');
+    await tester.ensureVisible(find.text('Kayıt Ol'));
+    await tester.pump();
     await tester.tap(find.text('Kayıt Ol'));
     await tester.pump();
     expect(find.text('Şifreler aynı değil.'), findsOneWidget);
@@ -565,6 +567,8 @@ void main() {
     expect(find.text('Ayşe Yılmaz'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).at(2), 'yanlis');
+    await tester.ensureVisible(find.text('Kaydet'));
+    await tester.pump();
     await tester.tap(find.text('Kaydet'));
     await tester.pump();
     expect(find.text('Geçerli bir e-posta girin.'), findsOneWidget);
@@ -575,6 +579,8 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(1), 'yeni1234');
     await tester.enterText(find.byType(TextFormField).at(2), 'yeni1235');
+    await tester.ensureVisible(find.text('Şifreyi Değiştir'));
+    await tester.pump();
     await tester.tap(find.text('Şifreyi Değiştir'));
     await tester.pump();
 
@@ -721,6 +727,7 @@ void main() {
   test('AI analysis explains its result to the customer', () {
     AiAnalysis analysis(Map<String, dynamic> result, {String? status}) =>
         AiAnalysis.fromJson({
+          'id': 1,
           'status': status ?? 'succeeded',
           'raw_result': result,
           'error_message': status == null ? null : 'Hizmet yanıt vermedi.',
@@ -855,5 +862,161 @@ void main() {
       'archived_carpet_ids': [9],
     });
     expect(withArchived.hasSkipped, true);
+  });
+
+  test('AI suggestion can fill the carpet card', () {
+    final analysis = AiAnalysis.fromJson({
+      'id': 4,
+      'status': 'succeeded',
+      'error_message': null,
+      'raw_result': {
+        'image_usable': true,
+        'findings': [
+          {
+            'kind': 'stain',
+            'label': 'Kahve lekesi',
+            'confidence': 0.82,
+            'severity': 'heavy',
+          },
+        ],
+        'carpet_type': {'label': 'Yün', 'code': 'wool', 'confidence': 0.74},
+        'texture': {'label': 'Kısa havlı'},
+      },
+    });
+    expect(analysis.id, 4);
+    expect(analysis.typeCode, 'wool');
+    expect(analysis.texture, 'Kısa havlı');
+    expect(analysis.hasSuggestion, true);
+    expect(analysis.findings.first.text, 'Leke: Kahve lekesi (yoğun)  •  %82');
+
+    final blurry = AiAnalysis.fromJson({
+      'id': 5,
+      'status': 'succeeded',
+      'error_message': null,
+      'raw_result': {'image_usable': false, 'findings': []},
+    });
+    expect(blurry.hasSuggestion, false);
+  });
+
+  test('reviews carry criterion stars and photos', () {
+    final review = Review.fromJson({
+      'rating': 4,
+      'review_text': null,
+      'created_at': '2026-11-29T10:00:00Z',
+      'reply': null,
+      'criterion_ratings': [
+        {'criterion': 'cleaning_quality', 'rating': 5},
+        {'criterion': 'staff', 'rating': 3},
+      ],
+      'photos': [
+        {'id': 8, 'content_url': '/api/review-photos/8/content'},
+      ],
+    });
+    expect(review.criteriaText, 'Temizlik 5/5  •  Personel 3/5');
+    expect(review.photoIds, [8]);
+
+    final draft = ReviewDraft(rating: 4, text: null, criteria: {'staff': 3});
+    expect(draft.toJson(), {
+      'rating': 4,
+      'criterion_ratings': [
+        {'criterion': 'staff', 'rating': 3},
+      ],
+    });
+  });
+
+  test('maintenance reminder reads its plan', () {
+    final reminder = MaintenanceReminder.fromJson({
+      'id': 1,
+      'carpet_id': 4,
+      'interval_months': 6,
+      'next_reminder_at': '2027-06-01T10:00:00+03:00',
+      'last_notification_id': null,
+      'is_active': true,
+      'updated_at': '2026-11-30T10:00:00+03:00',
+    });
+    expect(reminder.intervalMonths, 6);
+    expect(reminder.isActive, true);
+    expect(reminder.nextText, '1.6.2027');
+  });
+
+  test('featured firms, paid passport entries and payment keys', () {
+    final vendor = Vendor.fromJson({
+      'id': 2,
+      'company_name': 'Parlak Halı',
+      'phone_number': '05550000000',
+      'minimum_order_amount': 250,
+      'is_featured': true,
+    });
+    expect(vendor.isFeatured, true);
+
+    final entry = PassportEntry.fromJson({
+      'order_id': 7,
+      'vendor_id': 2,
+      'status': 'delivered',
+      'created_at': '2026-11-20T10:00:00Z',
+      'company_name': 'Parlak Halı',
+      'inspections': [],
+      'quotes': [],
+      'stains': [],
+      'order_payments': [
+        {'amount': '1200.00', 'currency': 'TRY', 'status': 'failed'},
+        {'amount': '1200.00', 'currency': 'TRY', 'status': 'succeeded'},
+      ],
+    });
+    expect(entry.paidAmount, 1200);
+
+    final key = newRequestKey();
+    expect(
+      RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      ).hasMatch(key),
+      true,
+    );
+    expect(newRequestKey() == key, false);
+  });
+
+  test('estimate terms and review ids', () {
+    final estimate = PriceEstimate.fromJson({
+      'total_amount': '500.00',
+      'conditional_return_fee': '0.00',
+      'preview_token': 'abc',
+      'warnings': [],
+      'items': [],
+      'service_terms': {'version': 'estimate-2026-11-29', 'text': 'Koşullar'},
+    });
+    expect(estimate.termsVersion, 'estimate-2026-11-29');
+    expect(estimate.termsText, 'Koşullar');
+
+    final review = Review.fromJson({
+      'id': 12,
+      'rating': 4,
+      'review_text': null,
+      'created_at': '2026-11-20T10:00:00Z',
+    });
+    expect(review.id, 12);
+  });
+
+  test('order items read the tracking code and stain treatment', () {
+    final item = OrderItem.fromJson({
+      'id': 5,
+      'carpet_id': 2,
+      'declared_name': 'Salon',
+      'tracking_code': '3f2a9c1e-7b4d-4e2a-9f10-2c6d8e5a1b03',
+      'stain_treatment_requested': true,
+    });
+    expect(item.stainTreatment, true);
+    expect(item.shortCode, '3F2A9C1E');
+    expect(
+      item.trackingQr,
+      'hali-yikama:order-item:3f2a9c1e-7b4d-4e2a-9f10-2c6d8e5a1b03',
+    );
+
+    final old = OrderItem.fromJson({
+      'id': 6,
+      'carpet_id': 3,
+      'declared_name': 'Hol',
+    });
+    expect(old.trackingCode, null);
+    expect(old.stainTreatment, false);
   });
 }

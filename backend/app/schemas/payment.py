@@ -47,10 +47,3 @@ class CustomerPaymentStatus(BaseModel):
     currency: str
     status: Literal["pending", "processing", "succeeded", "failed", "cancelled"]
     paid_at: datetime | None
-
-
-class DemoPaymentRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    idempotency_key: UUID
-    outcome: Literal["succeeded", "failed"]

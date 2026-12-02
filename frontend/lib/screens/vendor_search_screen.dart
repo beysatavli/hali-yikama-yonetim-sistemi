@@ -5,7 +5,10 @@ import '../models/price.dart';
 import '../models/vendor_search.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import 'vendor_compare_screen.dart';
 import 'vendor_detail_screen.dart';
+import '../widgets/featured_badge.dart';
+import '../widgets/soft.dart';
 
 class VendorSearchScreen extends StatefulWidget {
   const VendorSearchScreen({super.key});
@@ -23,6 +26,7 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
   List<Place> _districts = [];
   List<CarpetType> _types = [];
   List<VendorResult>? _results;
+  final Set<int> _compareIds = {};
   bool _loading = false;
   String? _error;
 
@@ -85,7 +89,15 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
       final results = _filters.sort == 'recommended' && district != null
           ? await api.recommendVendors(district.id, _filters.carpetType?.id)
           : await api.searchVendors(_filters.toQuery());
-      if (mounted) setState(() => _results = results);
+      if (mounted) {
+        setState(() {
+          _results = results;
+          // keep ticks only for firms that are still in the list
+          _compareIds.retainWhere(
+            (id) => results.any((result) => result.vendor.id == id),
+          );
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -95,51 +107,105 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
     }
   }
 
+  void _toggleCompare(int vendorId) {
+    setState(() {
+      if (!_compareIds.remove(vendorId) && _compareIds.length < 6) {
+        _compareIds.add(vendorId);
+      }
+    });
+  }
+
+  void _openCompare(List<VendorResult> results) {
+    final district = _filters.district;
+    final carpetType = _filters.carpetType;
+    if (district == null || carpetType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Karşılaştırmak için Filtreler\'den ilçe ve halı türü seçin.',
+          ),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VendorCompareScreen(
+          vendors: [
+            for (final result in results)
+              if (_compareIds.contains(result.vendor.id)) result,
+          ],
+          district: district,
+          carpetType: carpetType,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final results = _results ?? [];
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Firma Ara'), bottom: const SheetEdge()),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            decoration: const InputDecoration(
-              hintText: 'Firma adı',
-              prefixIcon: Icon(Icons.search),
+    return FormPage(
+      title: 'Firma ara',
+      bottomButton: _compareIds.length < 2
+          ? null
+          : FilledButton.icon(
+              onPressed: () => _openCompare(results),
+              icon: const Icon(Icons.compare_arrows),
+              label: Text('Karşılaştır (${_compareIds.length})'),
             ),
-            textInputAction: TextInputAction.search,
-            onChanged: (value) => _filters.text = value,
-            onSubmitted: (_) => _search(),
+      children: [
+        const SizedBox(height: 16),
+        TextField(
+          decoration: const InputDecoration(
+            hintText: 'Firma adı',
+            prefixIcon: Icon(Icons.search),
           ),
-          const SizedBox(height: 8),
-          _buildFilters(),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: _loading ? null : _search,
-            child: const Text('Ara'),
-          ),
-          if (_filters.sort == 'recommended' && _filters.district == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Size özel öneriler için Filtreler\'den ilçenizi seçin.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+          textInputAction: TextInputAction.search,
+          onChanged: (value) => _filters.text = value,
+          onSubmitted: (_) => _search(),
+        ),
+        const SizedBox(height: 8),
+        // fields inside the white filter box get the page color
+        Builder(
+          builder: (context) {
+            final theme = Theme.of(context);
+            return Theme(
+              data: theme.copyWith(
+                inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+                  fillColor: AppColors.pageBackground,
+                ),
               ),
+              child: _buildFilters(),
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: _loading ? null : _search,
+          child: const Text('Ara'),
+        ),
+        if (_filters.sort == 'recommended' && _filters.district == null)
+          const SmallNote(
+            'Size özel öneriler için Filtreler\'den ilçenizi seçin.',
+          ),
+        const SizedBox(height: 16),
+        if (_error != null)
+          Text(_error!, style: const TextStyle(color: AppColors.error)),
+        if (_loading)
+          const PageMessage(child: CircularProgressIndicator())
+        else if (_results != null && results.isEmpty)
+          const PageMessage(child: Text('Bu filtrelere uygun firma yok.'))
+        else ...[
+          if (results.length > 1)
+            const SmallNote(
+              'Fiyatları karşılaştırmak için en az 2 firmayı işaretleyin.',
             ),
-          const SizedBox(height: 16),
-          if (_error != null)
-            Text(_error!, style: const TextStyle(color: Colors.red)),
-          if (_loading)
-            const Center(child: CircularProgressIndicator())
-          else if (_results != null && results.isEmpty)
-            const Center(child: Text('Bu filtrelere uygun firma yok.'))
-          else
-            for (final result in results) _buildResult(result),
+          const SizedBox(height: 8),
+          for (final result in results) _buildResult(result),
         ],
-      ),
+      ],
     );
   }
 
@@ -148,7 +214,7 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         controller: _panelController,
-        leading: const Icon(Icons.tune, color: AppColors.icon),
+        leading: const Icon(Icons.tune, color: AppColors.deep),
         title: const Text('Filtreler'),
         shape: const Border(),
         childrenPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -234,9 +300,20 @@ class _VendorSearchScreenState extends State<VendorSearchScreen> {
   Widget _buildResult(VendorResult result) {
     return Card(
       child: ListTile(
-        title: Text(
-          result.vendor.companyName,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        leading: Checkbox(
+          value: _compareIds.contains(result.vendor.id),
+          activeColor: AppColors.deep,
+          onChanged: (_) => _toggleCompare(result.vendor.id),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(result.vendor.companyName, style: headingStyle),
+            if (result.vendor.isFeatured) ...[
+              const SizedBox(height: 4),
+              const FeaturedBadge(),
+            ],
+          ],
         ),
         subtitle: Text(
           [result.detailText, result.ratingText, result.pickupText].join('\n'),

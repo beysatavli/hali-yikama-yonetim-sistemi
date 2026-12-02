@@ -4,6 +4,7 @@ import '../models/app_notification.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
 import 'order_detail_screen.dart';
+import '../widgets/soft.dart';
 
 const _icons = {
   'order_status': Icons.local_shipping_outlined,
@@ -82,35 +83,26 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
   Widget build(BuildContext context) {
     final notifications = _notifications ?? [];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bildirimler'),
-        bottom: const SheetEdge(),
-        actions: [
-          if (notifications.any((n) => !n.isRead))
-            IconButton(
-              onPressed: _readAll,
+    return FormPage(
+      title: 'Bildirimler',
+      onRefresh: _load,
+      action: notifications.any((n) => !n.isRead)
+          ? SoftIconButton(
+              icon: Icons.done_all,
               tooltip: 'Tümünü okundu say',
-              icon: const Icon(Icons.done_all),
-            ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            if (_notifications == null && _error == null)
-              const Center(child: CircularProgressIndicator()),
-            if (_notifications != null && notifications.isEmpty)
-              const Center(child: Text('Henüz bildiriminiz yok.')),
-            for (final notification in notifications) _buildTile(notification),
-          ],
-        ),
-      ),
+              onPressed: _readAll,
+            )
+          : null,
+      children: [
+        const SizedBox(height: 12),
+        if (_error != null)
+          Text(_error!, style: const TextStyle(color: AppColors.error)),
+        if (_notifications == null && _error == null)
+          const PageMessage(child: CircularProgressIndicator()),
+        if (_notifications != null && notifications.isEmpty)
+          const PageMessage(child: Text('Henüz bildiriminiz yok.')),
+        for (final notification in notifications) _buildTile(notification),
+      ],
     );
   }
 
@@ -119,7 +111,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
       child: ListTile(
         leading: Icon(
           _icons[notification.type] ?? Icons.notifications_outlined,
-          color: AppColors.icon,
+          color: AppColors.deep,
         ),
         title: Text(
           notification.title,
@@ -135,7 +127,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
         isThreeLine: true,
         trailing: notification.isRead
             ? null
-            : const Icon(Icons.circle, size: 10, color: AppColors.icon),
+            : const Icon(Icons.circle, size: 10, color: AppColors.deep),
         onTap: () => _open(notification),
       ),
     );

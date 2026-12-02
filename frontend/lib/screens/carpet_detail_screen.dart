@@ -5,6 +5,9 @@ import '../models/passport.dart';
 import '../models/quote.dart' show formatNumber, formatPrice;
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/reminder_card.dart';
+import '../widgets/soft.dart';
+import 'carpet_ai_screen.dart';
 import 'carpet_form_screen.dart';
 import 'order_detail_screen.dart';
 
@@ -95,6 +98,11 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Sunucuya bağlanılamadı.')));
     }
   }
 
@@ -103,11 +111,19 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
       MaterialPageRoute(builder: (_) => CarpetFormScreen(carpet: _carpet)),
     );
     if (updated == null) return;
-    setState(() => _carpet = updated);
     if (!mounted) return;
+    setState(() => _carpet = updated);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Halı bilgileri güncellendi.')),
     );
+  }
+
+  Future<void> _openAi() async {
+    final updated = await Navigator.of(context).push<Carpet>(
+      MaterialPageRoute(builder: (_) => CarpetAiScreen(carpet: _carpet)),
+    );
+    if (updated == null || !mounted) return;
+    setState(() => _carpet = updated);
   }
 
   @override
@@ -117,90 +133,65 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
     final length = _carpet.lengthM;
     final sqm = _carpet.sqm;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Halı Detayı'),
-        actions: [
-          IconButton(
-            onPressed: _toggleArchive,
-            tooltip: _carpet.isActive ? 'Arşivle' : 'Arşivden çıkar',
-            icon: Icon(
-              _carpet.isActive
-                  ? Icons.archive_outlined
-                  : Icons.unarchive_outlined,
-            ),
-          ),
-        ],
-        bottom: const SheetEdge(),
-      ), //widget app bar
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.headerPanel,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Colors.white,
-                  child: Icon(Icons.texture, color: AppColors.icon),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    _carpet.name,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _infoRow(
-            Icons.category_outlined,
-            'Halı türü',
-            typeId == null ? '-' : (_typeNames[typeId] ?? '...'),
-          ),
-          _infoRow(
-            Icons.straighten,
-            'Ölçüler (en x boy)',
-            width == null || length == null
-                ? 'Girilmedi'
-                : '${formatNumber(width)} x ${formatNumber(length)} m',
-          ),
-          _infoRow(
-            Icons.crop_square,
-            'Alan',
-            sqm == null ? 'Tesiste ölçülecek' : '${sqm.toStringAsFixed(2)} m²',
-          ),
-          _infoRow(Icons.palette_outlined, 'Renk', _carpet.color ?? '-'),
-          const SizedBox(height: 24),
-          const Text(
-            'Yıkama Geçmişi',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          ..._buildHistory(),
-        ],
+    return FormPage(
+      overline: _carpet.isActive ? 'Halı' : 'Arşivdeki halı',
+      title: _carpet.name,
+      action: SoftIconButton(
+        icon: _carpet.isActive
+            ? Icons.archive_outlined
+            : Icons.unarchive_outlined,
+        tooltip: _carpet.isActive ? 'Arşivle' : 'Arşivden çıkar',
+        onPressed: _toggleArchive,
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton.icon(
-            onPressed: _edit,
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Düzenle'),
+      bottomButton: FilledButton.icon(
+        onPressed: _edit,
+        icon: const Icon(Icons.edit_outlined),
+        label: const Text('Düzenle'),
+      ),
+      children: [
+        const SizedBox(height: 16),
+        SoftBox(
+          child: Column(
+            children: [
+              _infoRow(
+                'Halı türü',
+                typeId == null ? '-' : (_typeNames[typeId] ?? '...'),
+              ),
+              const Divider(height: 1, color: AppColors.pageBackground),
+              _infoRow(
+                'Ölçüler (en x boy)',
+                width == null || length == null
+                    ? 'Girilmedi'
+                    : '${formatNumber(width)} x ${formatNumber(length)} m',
+              ),
+              const Divider(height: 1, color: AppColors.pageBackground),
+              _infoRow(
+                'Alan',
+                sqm == null
+                    ? 'Tesiste ölçülecek'
+                    : '${sqm.toStringAsFixed(2)} m²',
+              ),
+              const Divider(height: 1, color: AppColors.pageBackground),
+              _infoRow('Renk', _carpet.color ?? '-'),
+              const Divider(height: 1, color: AppColors.pageBackground),
+              _infoRow('Doku', _carpet.texture ?? '-'),
+            ],
           ),
         ),
-      ),
+        if (_carpet.isActive) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _openAi,
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: const Text('Fotoğrafla tanıt (yapay zekâ)'),
+          ),
+        ],
+        const SizedBox(height: 12),
+        ReminderCard(carpetId: _carpet.id, archived: !_carpet.isActive),
+        const SectionHeading('Yıkama geçmişi'),
+        const SizedBox(height: 8),
+        ..._buildHistory(),
+      ],
     );
   }
 
@@ -217,10 +208,6 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
       for (final entry in history)
         Card(
           child: ListTile(
-            leading: const Icon(
-              Icons.local_laundry_service_outlined,
-              color: AppColors.icon,
-            ),
             title: Text(entry.companyName),
             subtitle: Text(
               [
@@ -229,6 +216,8 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
                   'Tesiste ölçülen: ${entry.measuredSqm!.toStringAsFixed(2)} m²',
                 if (entry.stainCount > 0) '${entry.stainCount} leke bildirildi',
                 if (entry.price != null) 'Fiyat: ${formatPrice(entry.price!)}',
+                if (entry.paidAmount != null)
+                  'Ödendi: ${formatPrice(entry.paidAmount!)} (siparişin tamamı)',
               ].join('\n'),
             ),
             isThreeLine: true,
@@ -243,12 +232,16 @@ class _CarpetDetailScreenState extends State<CarpetDetailScreen> {
     ];
   }
 
-  Widget _infoRow(IconData icon, String label, String value) {
-    return Card(
-      child: ListTile(
-        leading: Icon(icon, color: AppColors.icon),
-        title: Text(value),
-        subtitle: Text(label),
+  // one line of the info box: gray label on the left, value on the right
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          Text(label, style: const TextStyle(color: Colors.black54)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(value, textAlign: TextAlign.end)),
+        ],
       ),
     );
   }

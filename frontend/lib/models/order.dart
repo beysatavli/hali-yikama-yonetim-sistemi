@@ -30,8 +30,16 @@ class OrderItem {
   final int id;
   final int carpetId;
   final String name;
+  final String? trackingCode;
+  final bool stainTreatment;
 
-  OrderItem({required this.id, required this.carpetId, required this.name});
+  OrderItem({
+    required this.id,
+    required this.carpetId,
+    required this.name,
+    this.trackingCode,
+    this.stainTreatment = false,
+  });
 
   factory OrderItem.fromJson(Map<String, dynamic> json) {
     //stain URLs need item IDs
@@ -39,8 +47,17 @@ class OrderItem {
       id: json['id'] as int,
       carpetId: json['carpet_id'] as int,
       name: json['declared_name'] as String,
+      trackingCode: json['tracking_code'] as String?,
+      stainTreatment: json['stain_treatment_requested'] as bool? ?? false,
     );
   }
+
+  String get trackingQr => 'hali-yikama:order-item:$trackingCode'; // same text the backend puts in the QR label on the carpet
+
+  String get shortCode => trackingCode!
+      .split('-')
+      .first
+      .toUpperCase(); // the first block of the code, easy to read out loud
 }
 
 class Order {

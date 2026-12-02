@@ -1,169 +1,498 @@
-import { useCallback, useState, type FormEvent } from 'react'
-import { ActionFeedback, LoadFeedback } from './OperationsFeedback'
-import { useOperation, useOperationsData } from './operationsApi'
-import { durumEtiketi } from './orderStatus'
-import { api } from './pricingApi'
+import { useState } from 'react'
 
-type Carpet = {
-  order_item_id: number
-  declared_name: string
-  has_before_photo: boolean
-  has_after_photo: boolean
-  quality_result: string | null
-}
-type Operation = {
-  order_id: number
-  order_number: string
-  status: string
-  quote_accepted: boolean
-  payment_verified: boolean
-  allowed_next_statuses: string[]
-  carpets: Carpet[]
-}
-type Queue = { items: Operation[]; has_more: boolean }
+type Asama =
+  | 'Fiziksel Kontrol'
+  | 'Müşteri Onayı Bekleniyor'
+  | 'Ödeme Bekleniyor'
+  | 'Yıkamada'
+  | 'Leke İşlemi'
+  | 'Kurutuluyor'
+  | 'Kalite Kontrol'
+  | 'Paketlendi'
+  | 'Teslime Hazır'
 
-const pageSize = 25
-const stages = ['under_inspection', 'awaiting_price_approval', 'awaiting_payment', 'paid', 'washing',
-  'stain_treatment', 'washed', 'drying', 'quality_control', 'rework', 'packaged', 'ready_for_delivery']
-const qualityLabels: Record<string, string> = {
-  passed: 'Kalite kontrolünden geçti', rework_required: 'Yeniden işlem gerekli', failed: 'Kalite kontrolünden geçmedi',
-}
-const actionLabels: Record<string, string> = {
-  washing: 'Yıkamayı başlat', stain_treatment: 'Leke işlemine al', washed: 'Yıkamayı tamamla',
-  drying: 'Kurutmaya al', quality_control: 'Kalite kontrolüne al', rework: 'Yeniden işleme al',
-  packaged: 'Paketlemeyi tamamla', ready_for_delivery: 'Teslime hazırla',
+type KaliteDurumu =
+  | 'Kontrol Edilmedi'
+  | 'Başarılı'
+  | 'Tekrar İşlem Gerekli'
+
+type Operasyon = {
+  id: number
+  musteri: string
+  haliAdedi: number
+  asama: Asama
+  fiyatOnayi: boolean
+  odemeOnaylandi: boolean
+  kalite: KaliteDurumu
+  gecmis: string[]
 }
 
-function QualityCheckForm({ carpet, busy, onSave }: {
-  carpet: Carpet; busy: boolean; onSave: (check: object) => void
-}) {
-  const [status, setStatus] = useState('')
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    const note = String(fields.get('notes') ?? '').trim()
-    const reason = String(fields.get('rework_reason') ?? '').trim()
-    if (status === 'rework_required' && !reason) return
-    onSave({
-      overall_result: status,
-      odor_result: fields.get('odor_result'),
-      moisture_result: fields.get('moisture_result'),
-      physical_condition_result: fields.get('physical_condition_result'),
-      stain_result: fields.get('stain_result'),
-      fringe_result: fields.get('fringe_result'),
-      extra_services_verified: fields.has('extra_services_verified'),
-      notes: note || null,
-      rework_reason: reason || null,
-    })
+const asamalar: Asama[] = [
+  'Fiziksel Kontrol',
+  'Müşteri Onayı Bekleniyor',
+  'Ödeme Bekleniyor',
+  'Yıkamada',
+  'Leke İşlemi',
+  'Kurutuluyor',
+  'Kalite Kontrol',
+  'Paketlendi',
+  'Teslime Hazır',
+]
+
+const ornekOperasyonlar: Operasyon[] = [
+  {
+    id: 1001,
+    musteri: 'Ayşe Yılmaz',
+    haliAdedi: 2,
+    asama: 'Müşteri Onayı Bekleniyor',
+    fiyatOnayi: false,
+    odemeOnaylandi: false,
+    kalite: 'Kontrol Edilmedi',
+    gecmis: [
+      'Sipariş oluşturuldu',
+      'Halılar teslim alındı',
+      'Fiziksel kontrol tamamlandı',
+      'Müşteri onayı bekleniyor',
+    ],
+  },
+  {
+    id: 1002,
+    musteri: 'Mehmet Demir',
+    haliAdedi: 1,
+    asama: 'Yıkamada',
+    fiyatOnayi: true,
+    odemeOnaylandi: true,
+    kalite: 'Kontrol Edilmedi',
+    gecmis: [
+      'Fiziksel kontrol tamamlandı',
+      'Müşteri nihai fiyatı onayladı',
+      'Ödeme doğrulandı',
+      'Yıkamaya alındı',
+    ],
+  },
+  {
+    id: 1003,
+    musteri: 'Zeynep Kaya',
+    haliAdedi: 3,
+    asama: 'Kalite Kontrol',
+    fiyatOnayi: true,
+    odemeOnaylandi: true,
+    kalite: 'Kontrol Edilmedi',
+    gecmis: [
+      'Müşteri nihai fiyatı onayladı',
+      'Ödeme doğrulandı',
+      'Yıkama tamamlandı',
+      'Kurutma tamamlandı',
+      'Kalite kontrole alındı',
+    ],
+  },
+]
+
+function YikamaOperasyonlari() {
+  const [operasyonlar, setOperasyonlar] =
+    useState<Operasyon[]>(ornekOperasyonlar)
+
+  const [arama, setArama] = useState('')
+  const [filtre, setFiltre] = useState('Tümü')
+  const [seciliId, setSeciliId] = useState<number | null>(null)
+  const [uyari, setUyari] = useState('')
+
+  const secili = operasyonlar.find(
+    (operasyon) => operasyon.id === seciliId
+  )
+
+  const filtrelenmis = operasyonlar.filter((operasyon) => {
+    const aranan = arama.toLocaleLowerCase('tr-TR')
+
+    return (
+      (operasyon.musteri
+        .toLocaleLowerCase('tr-TR')
+        .includes(aranan) ||
+        String(operasyon.id).includes(aranan)) &&
+      (filtre === 'Tümü' || operasyon.asama === filtre)
+    )
+  })
+
+  const bilgiGuncelle = (
+    id: number,
+    alan: 'fiyatOnayi' | 'odemeOnaylandi',
+    deger: boolean
+  ) => {
+    setOperasyonlar((onceki) =>
+      onceki.map((operasyon) => {
+        if (operasyon.id !== id) return operasyon
+
+        return {
+          ...operasyon,
+          [alan]: deger,
+          gecmis: [
+            ...operasyon.gecmis,
+            alan === 'fiyatOnayi'
+              ? deger
+                ? 'Demo: Müşteri onayı doğrulandı olarak işaretlendi'
+                : 'Demo: Müşteri onayı kaldırıldı'
+              : deger
+                ? 'Demo: Ödeme doğrulandı olarak işaretlendi'
+                : 'Demo: Ödeme onayı kaldırıldı',
+          ],
+        }
+      })
+    )
+    setUyari('')
   }
-  return <form onSubmit={submit} aria-label={carpet.declared_name + ' kalite kontrolü'}>
-    <fieldset className="operation-form" disabled={busy}>
-      <legend>Kalite kontrolü · {carpet.declared_name}</legend>
-      <label>Sonuç<select required value={status} onChange={(event) => setStatus(event.target.value)}>
-        <option value="">Seçin</option>
-        {Object.entries(qualityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
-      <label>Koku<select name="odor_result" required defaultValue="">
-        <option value="">Seçin</option><option value="acceptable">Uygun</option><option value="unacceptable">Uygun değil</option>
-      </select></label>
-      <label>Nem<select name="moisture_result" required defaultValue="">
-        <option value="">Seçin</option><option value="dry">Kuru</option><option value="damp">Nemli</option>
-      </select></label>
-      <label>Fiziksel durum<select name="physical_condition_result" required defaultValue="">
-        <option value="">Seçin</option><option value="unchanged">Değişiklik yok</option>
-        <option value="new_damage">Yeni hasar</option><option value="needs_review">İnceleme gerekiyor</option>
-      </select></label>
-      <label>Leke kontrolü<select name="stain_result" defaultValue="not_applicable">
-        <option value="not_applicable">Uygulanmadı</option><option value="removed">Giderildi</option>
-        <option value="reduced">Azaldı</option><option value="unchanged">Değişmedi</option>
-      </select></label>
-      <label>Saçak kontrolü<select name="fringe_result" defaultValue="not_applicable">
-        <option value="not_applicable">Uygulanmadı</option><option value="acceptable">Uygun</option>
-        <option value="needs_repair">Onarım gerekiyor</option>
-      </select></label>
-      <label><span><input type="checkbox" name="extra_services_verified" /> Ek hizmetler doğrulandı</span></label>
-      {status === 'rework_required' && <label>Yeniden işlem gerekçesi<textarea name="rework_reason" required maxLength={2000} /></label>}
-      <label>Kalite notu<textarea name="notes" maxLength={2000} /></label>
-      <button>Kalite kontrolünü kaydet</button>
-    </fieldset>
-  </form>
-}
 
-export default function YikamaOperasyonlari({ token, vendorId, roles }: {
-  token: string; vendorId: number; roles: string[]
-}) {
-  const [status, setStatus] = useState('')
-  const [offset, setOffset] = useState(0)
-  const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [carpetId, setCarpetId] = useState<number | null>(null)
-  const canCheck = roles.some((role) => ['vendor_owner', 'vendor_manager', 'quality_control'].includes(role))
-  const load = useCallback(() => {
-    const query = new URLSearchParams({ offset: String(offset), limit: String(pageSize) })
-    if (status) query.set('status', status)
-    return api<Queue>(`/api/orders/vendor/${vendorId}/operations?${query}`, token)
-  }, [vendorId, token, status, offset])
-  const queue = useOperationsData(load)
-  const action = useOperation(queue.reload)
-  const order = queue.data?.items.find((item) => item.order_id === selectedId)
-  const activeCarpet = order?.carpets.find((carpet) => carpet.order_item_id === carpetId)
+  const asamaGuncelle = (id: number, yeniAsama: Asama) => {
+    const operasyon = operasyonlar.find((o) => o.id === id)
+    if (!operasyon) return
 
-  function changePage(value: number) {
-    setOffset(value); setSelectedId(null); setCarpetId(null); action.reset()
+    const yeniIndex = asamalar.indexOf(yeniAsama)
+    const yikamaIndex = asamalar.indexOf('Yıkamada')
+
+    if (
+      yeniIndex >= yikamaIndex &&
+      (!operasyon.fiyatOnayi || !operasyon.odemeOnaylandi)
+    ) {
+      setUyari(
+        'Yıkama başlayabilmesi için müşteri fiyat onayı ve ödeme doğrulaması gereklidir.'
+      )
+      return
+    }
+
+    if (
+      (yeniAsama === 'Paketlendi' ||
+        yeniAsama === 'Teslime Hazır') &&
+      operasyon.kalite !== 'Başarılı'
+    ) {
+      setUyari(
+        'Paketleme ve teslimata hazırlama için kalite kontrol başarılı olmalıdır.'
+      )
+      return
+    }
+
+    setOperasyonlar((onceki) =>
+      onceki.map((o) =>
+        o.id === id
+          ? {
+              ...o,
+              asama: yeniAsama,
+              gecmis: [
+                ...o.gecmis,
+                `Demo: Operasyon aşaması ${yeniAsama} olarak değiştirildi`,
+              ],
+            }
+          : o
+      )
+    )
+    setUyari('')
   }
 
-  return <section className="content-card">
-    <h2>Yıkama Operasyonları</h2>
-    <div className="operation-tools">
-      <label>Operasyon durumu<select value={status} disabled={action.busy} onChange={(event) => {
-        setStatus(event.target.value); changePage(0)
+  const kaliteGuncelle = (
+    id: number,
+    yeniKalite: KaliteDurumu
+  ) => {
+    setOperasyonlar((onceki) =>
+      onceki.map((o) =>
+        o.id === id
+          ? {
+              ...o,
+              kalite: yeniKalite,
+              asama:
+                yeniKalite === 'Tekrar İşlem Gerekli'
+                  ? 'Yıkamada'
+                  : o.asama,
+              gecmis: [
+                ...o.gecmis,
+                `Demo: Kalite kontrol ${yeniKalite}`,
+              ],
+            }
+          : o
+      )
+    )
+    setUyari('')
+  }
+
+  const alanStili = {
+    width: '100%',
+    padding: 11,
+    border: '1px solid #cbd5e1',
+    borderRadius: 8,
+    marginTop: 7,
+    marginBottom: 18,
+  }
+
+  return (
+    <section className="content-card">
+      <h2>Yıkama Operasyonları</h2>
+
+      <p>
+        Halıların fiziksel kontrol, onay, ödeme,
+        yıkama, kurutma ve kalite kontrol süreçlerini yönetin.
+      </p>
+
+      <p>
+        <strong>Demo:</strong> Buradaki onay ve ödeme
+        işaretleri gerçek müşteri onayı veya ödeme doğrulaması
+        değildir. Backend bağlantısından sonra bu bilgiler
+        yetkili sistemden alınacaktır.
+      </p>
+
+      <div style={{
+        display: 'flex',
+        gap: 12,
+        flexWrap: 'wrap',
+        marginBottom: 24,
       }}>
-        <option value="">Tümü</option>
-        {stages.map((value) => <option key={value} value={value}>{durumEtiketi(value)}</option>)}
-      </select></label>
-      <button onClick={queue.reload} disabled={action.busy || queue.loading}>Kuyruğu yenile</button>
-    </div>
-    <LoadFeedback {...queue} />
-    <ActionFeedback {...action} />
-    {queue.data && <>
-      {queue.data.items.length === 0 ? <p>Operasyon kaydı bulunamadı.</p> : <div className="operation-table"><table>
-        <thead><tr><th scope="col">Sipariş</th><th scope="col">Durum</th><th scope="col">Ödeme</th><th scope="col">İşlem</th></tr></thead>
-        <tbody>{queue.data.items.map((item) => <tr key={item.order_id}>
-          <th scope="row">{item.order_number}</th><td>{durumEtiketi(item.status)}</td>
-          <td>{item.payment_verified ? 'Doğrulandı' : item.quote_accepted ? 'Ödeme bekleniyor' : 'Teklif onayı bekleniyor'}</td>
-          <td><button disabled={action.busy} aria-expanded={selectedId === item.order_id}
-            aria-label={item.order_number + ' operasyonunu aç'} onClick={() => {
-              setSelectedId(item.order_id === selectedId ? null : item.order_id); setCarpetId(null); action.reset()
-            }}>İncele</button></td>
-        </tr>)}</tbody>
-      </table></div>}
-      <nav className="operation-tools" aria-label="Operasyon sayfaları">
-        <button disabled={action.busy || offset === 0} onClick={() => changePage(offset - pageSize)}>Önceki</button>
-        <span>Sayfa {Math.floor(offset / pageSize) + 1}</span>
-        <button disabled={action.busy || !queue.data.has_more} onClick={() => changePage(offset + pageSize)}>Sonraki</button>
-      </nav>
-    </>}
-    {order && <section aria-label="Sipariş operasyonu">
-      <h3>{order.order_number} · {durumEtiketi(order.status)}</h3>
-      <ul>{order.carpets.map((carpet) => <li key={carpet.order_item_id}>
-        <p>{carpet.declared_name} · Önceki fotoğraf {carpet.has_before_photo ? 'kayıtlı' : 'bekliyor'}
-          {' · '}Sonraki fotoğraf {carpet.has_after_photo ? 'kayıtlı' : 'bekliyor'}
-          {carpet.quality_result ? ' · ' + (qualityLabels[carpet.quality_result] ?? carpet.quality_result) :
-            order.status === 'quality_control' ? ' · Güncel kalite kaydı bekleniyor' : ''}</p>
-        {canCheck && order.status === 'quality_control' && <button disabled={action.busy}
-          onClick={() => setCarpetId(carpet.order_item_id)}>Kalite kontrolü gir · {carpet.declared_name}</button>}
-      </li>)}</ul>
-      {activeCarpet && order.status === 'quality_control' && <QualityCheckForm key={activeCarpet.order_item_id}
-        carpet={activeCarpet} busy={action.busy} onSave={(check) => void action.run(
-          () => api(`/api/order-items/${activeCarpet.order_item_id}/quality-checks`, token, 'POST', check),
-          'Kalite kontrolü kaydedildi.', () => setCarpetId(null),
-        )} />}
-      <div className="operation-actions">
-        {order.allowed_next_statuses.map((next) => <button key={next} disabled={action.busy}
-          onClick={() => void action.run(
-            () => api(`/api/orders/${order.order_id}/status?new_status=${encodeURIComponent(next)}`, token, 'PATCH'),
-            'Sipariş durumu güncellendi.', () => setCarpetId(null),
-          )}>{actionLabels[next] ?? durumEtiketi(next)}</button>)}
+        <input
+          placeholder="Müşteri veya sipariş numarası ara..."
+          aria-label="Operasyon ara"
+          value={arama}
+          onChange={(e) => setArama(e.target.value)}
+          style={{
+            ...alanStili,
+            flex: 1,
+            minWidth: 220,
+            width: 'auto',
+            margin: 0,
+          }}
+        />
+
+        <select
+          aria-label="Operasyon filtresi"
+          value={filtre}
+          onChange={(e) => setFiltre(e.target.value)}
+          style={{
+            ...alanStili,
+            width: 'auto',
+            margin: 0,
+          }}
+        >
+          <option value="Tümü">Tüm Aşamalar</option>
+          {asamalar.map((asama) => (
+            <option key={asama} value={asama}>
+              {asama}
+            </option>
+          ))}
+        </select>
       </div>
-    </section>}
-  </section>
+
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{
+          width: '100%',
+          borderCollapse: 'collapse',
+          textAlign: 'left',
+        }}>
+          <thead>
+            <tr>
+              {[
+                'Sipariş',
+                'Müşteri',
+                'Halı Adedi',
+                'Operasyon Aşaması',
+                'Fiyat Onayı',
+                'Ödeme',
+                'İşlem',
+              ].map((baslik) => (
+                <th key={baslik} style={{
+                  padding: 12,
+                  borderBottom: '1px solid #e2e8f0',
+                  whiteSpace: 'nowrap',
+                }}>
+                  {baslik}
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {filtrelenmis.map((o) => (
+              <tr key={o.id}>
+                <td style={{ padding: 12 }}>#{o.id}</td>
+                <td style={{ padding: 12 }}>{o.musteri}</td>
+                <td style={{ padding: 12 }}>{o.haliAdedi}</td>
+                <td style={{ padding: 12 }}>{o.asama}</td>
+                <td style={{ padding: 12 }}>
+                  {o.fiyatOnayi ? 'Onaylandı' : 'Bekleniyor'}
+                </td>
+                <td style={{ padding: 12 }}>
+                  {o.odemeOnaylandi ? 'Doğrulandı' : 'Bekleniyor'}
+                </td>
+                <td style={{ padding: 12 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeciliId(o.id)
+                      setUyari('')
+                    }}
+                  >
+                    Detay / Yönet
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {filtrelenmis.length === 0 && (
+          <p style={{ textAlign: 'center', padding: 25 }}>
+            Uygun operasyon bulunamadı.
+          </p>
+        )}
+      </div>
+
+      {secili && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(15,23,42,0.55)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 20,
+          zIndex: 1000,
+        }}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Operasyon Detayları"
+            style={{
+              width: '100%',
+              maxWidth: 540,
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              background: 'white',
+              borderRadius: 14,
+              padding: 28,
+            }}
+          >
+            <h2>Operasyon #{secili.id}</h2>
+            <p><strong>Müşteri:</strong> {secili.musteri}</p>
+            <p><strong>Halı Adedi:</strong> {secili.haliAdedi}</p>
+
+            <label style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              marginBottom: 12,
+            }}>
+              <input
+                type="checkbox"
+                checked={secili.fiyatOnayi}
+                onChange={(e) =>
+                  bilgiGuncelle(
+                    secili.id,
+                    'fiyatOnayi',
+                    e.target.checked
+                  )
+                }
+              />
+              Müşteri nihai fiyat onayı (Demo)
+            </label>
+
+            <label style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              marginBottom: 20,
+            }}>
+              <input
+                type="checkbox"
+                checked={secili.odemeOnaylandi}
+                onChange={(e) =>
+                  bilgiGuncelle(
+                    secili.id,
+                    'odemeOnaylandi',
+                    e.target.checked
+                  )
+                }
+              />
+              Ödeme doğrulandı (Demo)
+            </label>
+
+            <label htmlFor="operasyon-asama">
+              <strong>Operasyon Aşaması</strong>
+            </label>
+
+            <select
+              id="operasyon-asama"
+              value={secili.asama}
+              onChange={(e) =>
+                asamaGuncelle(
+                  secili.id,
+                  e.target.value as Asama
+                )
+              }
+              style={alanStili}
+            >
+              {asamalar.map((asama) => (
+                <option key={asama} value={asama}>
+                  {asama}
+                </option>
+              ))}
+            </select>
+
+            <label htmlFor="operasyon-kalite">
+              <strong>Kalite Kontrol Sonucu</strong>
+            </label>
+
+            <select
+              id="operasyon-kalite"
+              value={secili.kalite}
+              onChange={(e) =>
+                kaliteGuncelle(
+                  secili.id,
+                  e.target.value as KaliteDurumu
+                )
+              }
+              style={alanStili}
+            >
+              <option value="Kontrol Edilmedi">
+                Kontrol Edilmedi
+              </option>
+              <option value="Başarılı">Başarılı</option>
+              <option value="Tekrar İşlem Gerekli">
+                Tekrar İşlem Gerekli
+              </option>
+            </select>
+
+            {uyari && (
+              <p role="alert" style={{
+                color: '#b91c1c',
+                fontWeight: 600,
+              }}>
+                {uyari}
+              </p>
+            )}
+
+            <h3>İşlem Geçmişi</h3>
+
+            <ol style={{ lineHeight: 1.9, paddingLeft: 24 }}>
+              {secili.gecmis.map((islem, index) => (
+                <li key={index}>{islem}</li>
+              ))}
+            </ol>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSeciliId(null)
+                setUyari('')
+              }}
+              style={{
+                background: '#00897b',
+                color: 'white',
+                border: 'none',
+                borderRadius: 8,
+                padding: '10px 20px',
+                cursor: 'pointer',
+              }}
+            >
+              Kapat
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
 }
+
+export default YikamaOperasyonlari

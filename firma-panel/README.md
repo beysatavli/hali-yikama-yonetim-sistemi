@@ -1,11 +1,3 @@
-# Firma Yönetim Paneli
-
-API adresi bütün giriş/fiyat/sipariş çağrıları için `VITE_API_URL` ile belirlenir. Örnek: `VITE_API_URL=http://127.0.0.1:8010 npm run dev`. Varsayılan `http://localhost:8000`; aynı değişken build için de kullanılır.
-
-Kontroller: `npm ci`, `npm test`, `npm run lint`, `npm run build`.
-
-[Doğrulanan kapsam ve demo için kalanlar](../docs/melike-demo-kontrolu-2026-11-18.md). Takip: #49 ve PR #22. Giriş/çıkış oturumu React belleğinde yönetilir; sayfa yenilenince yeniden giriş gerekir.
-
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

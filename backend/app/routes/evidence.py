@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, ValidationError
@@ -9,27 +9,19 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.appointment_access import require_active_user
-from app.auth.dependencies import get_current_user_id, require_role, security
+from app.auth.dependencies import get_current_user_id, security
 from app.database import get_db
 from app.models.stain_type import StainType
-from app.routes.carpet import serialize_carpet
-from app.routes.private_uploads import PRIVATE_HEADERS, bounded_multipart
 from app.routes.stain import serialize_stain
-from app.schemas.carpet_analysis import (
-    CarpetAnalysisCorrection, CarpetAnalysisPage, CarpetAnalysisRead, MeasurementRead, ReferenceMeasurement,
-)
 from app.schemas.evidence import (
-    CarpetPhotoConsentResponse, CarpetPhotoConsentUpdate, CarpetPhotoResponse, DamageCreate,
-    EvidenceStainCreate, ObservationPhotoCreate, PhotoCreate, PhotoPhase,
+    DamageCreate, EvidenceStainCreate, ObservationPhotoCreate, PhotoCreate, PhotoPhase,
 )
 from app.services.evidence_service import EvidenceService
-from app.services.carpet_analysis_provider import AnalysisUnavailable, analysis_photo
-from app.services.carpet_analysis_service import analyze_photo, authorized_analysis_photo, photo_analyses, save_carpet_correction
-from app.services.carpet_measurement_service import estimate_carpet_area
 from app.services.photo_storage import MAX_PHOTO_BYTES, PhotoStorage, PhotoUploadError, get_photo_storage
 
 
 MAX_UPLOAD_BODY_BYTES = MAX_PHOTO_BYTES + 64 * 1024
+PRIVATE_HEADERS = {"Cache-Control": "private, no-store"}
 
 
 class EvidenceRoute(APIRoute):
@@ -44,9 +36,33 @@ class EvidenceRoute(APIRoute):
                 else:
                     # FastAPI ordinarily parses multipart before resolving dependencies.
                     get_current_user_id(await security(request))
-                    async with bounded_multipart(
-                        request, limit=MAX_UPLOAD_BODY_BYTES, max_fields=4, label="Fotoğraf",
-                    ) as bounded:
+                    length = request.headers.get("content-length")
+                    if length is not None:
+                        try:
+                            declared_length = int(length)
+                        except ValueError as error:
+                            raise HTTPException(400, "Geçersiz istek uzunluğu.") from error
+                        if declared_length < 0:
+                            raise HTTPException(400, "Geçersiz istek uzunluğu.")
+                    else:
+                        declared_length = 0
+                    if declared_length > MAX_UPLOAD_BODY_BYTES:
+                        raise HTTPException(413, "Fotoğraf isteği boyut sınırını aşıyor.")
+                    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "multipart/form-data":
+                        raise HTTPException(415, "Fotoğraf yüklemesi multipart/form-data olmalıdır.")
+
+                    received = 0
+
+                    async def receive():
+                        nonlocal received
+                        message = await request.receive()
+                        received += len(message.get("body", b""))
+                        if received > MAX_UPLOAD_BODY_BYTES:
+                            raise HTTPException(413, "Fotoğraf isteği boyut sınırını aşıyor.")
+                        return message
+
+                    bounded = Request(request.scope, receive=receive)
+                    async with bounded.form(max_files=1, max_fields=4, max_part_size=16 * 1024):
                         response = await handler(bounded)
             except HTTPException as error:
                 error.headers = {**(error.headers or {}), **PRIVATE_HEADERS}
@@ -92,18 +108,6 @@ def serialize_photo(photo, media):
     }
 
 
-def serialize_carpet_photo(photo, media):
-    return {**serialize_photo(photo, media), "carpet_id": photo.carpet_id}
-
-
-def photo_content_response(photo, media, storage: PhotoStorage) -> Response:
-    return Response(storage.read(media), media_type=media.mime_type, headers={
-        **PRIVATE_HEADERS,
-        "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": f'inline; filename="photo-{photo.id}"',
-    })
-
-
 def serialize_record(record):
     return {column.key: getattr(record, column.key) for column in record.__table__.columns}
 
@@ -118,15 +122,6 @@ def serialize_evidence_stains(session: Session, stains):
     return [{**serialize_stain(stain), "stain_type_name": names[stain.stain_type_id]} for stain in stains]
 
 
-def serialize_item_evidence(session: Session, photos, stains, damages, links):
-    return {
-        "photos": [serialize_photo(photo, media) for photo, media in photos],
-        "stains": serialize_evidence_stains(session, stains),
-        "damages": [serialize_record(row) for row in damages],
-        "links": [serialize_record(row) for row in links],
-    }
-
-
 @router.get("/quote/{quote_id}")
 def get_quote_evidence(quote_id: int, user_id: int = Depends(get_current_user_id),
                        session: Session = Depends(get_db)):
@@ -134,7 +129,10 @@ def get_quote_evidence(quote_id: int, user_id: int = Depends(get_current_user_id
         contexts = EvidenceService.quote_evidence(session, user_id, quote_id)
         return {"quote_id": quote_id, "items": [{
             "order_item_id": item_id, "inspection_id": inspection_id,
-            **serialize_item_evidence(session, photos, stains, damages, links),
+            "photos": [serialize_photo(photo, media) for photo, media in photos],
+            "stains": serialize_evidence_stains(session, stains),
+            "damages": [serialize_record(row) for row in damages],
+            "links": [serialize_record(row) for row in links],
         } for item_id, inspection_id, photos, stains, damages, links in contexts]}
     except Exception as error:
         raise translate_error(error)
@@ -155,62 +153,13 @@ def list_stain_types(user_id: int = Depends(get_current_user_id), session: Sessi
 def list_evidence(item_id: int, user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db)):
     try:
         photos, stains, damages, links = EvidenceService.list_evidence(session, user_id, item_id)
-        return serialize_item_evidence(session, photos, stains, damages, links)
+        return {
+            "photos": [serialize_photo(photo, media) for photo, media in photos],
+            "stains": serialize_evidence_stains(session, stains),
+            "damages": [serialize_record(row) for row in damages],
+            "links": [serialize_record(row) for row in links],
+        }
     except Exception as error:
-        raise translate_error(error)
-
-
-@router.get("/carpet/{carpet_id}/photo-consent", response_model=CarpetPhotoConsentResponse)
-def get_carpet_photo_consent(carpet_id: int, user_id: int = Depends(get_current_user_id),
-                             session: Session = Depends(get_db)):
-    """Halı kartındaki fotoğraf saklama kararını ve güncel izin metnini döndürür."""
-    try:
-        return EvidenceService.get_carpet_photo_consent(session, user_id, carpet_id)
-    except Exception as error:
-        raise translate_error(error)
-
-
-@router.put("/carpet/{carpet_id}/photo-consent", response_model=CarpetPhotoConsentResponse)
-def set_carpet_photo_consent(carpet_id: int, data: CarpetPhotoConsentUpdate,
-                             user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db)):
-    """Halı kartı için fotoğraf saklama iznini verir veya geri çeker."""
-    try:
-        return EvidenceService.set_carpet_photo_consent(session, user_id, carpet_id, data)
-    except Exception as error:
-        session.rollback()
-        raise translate_error(error)
-
-
-@router.get("/carpet/{carpet_id}/photos", response_model=list[CarpetPhotoResponse])
-def list_carpet_photos(carpet_id: int, user_id: int = Depends(get_current_user_id),
-                       session: Session = Depends(get_db)):
-    """Halı sahibinin halı kartına yüklediği fotoğrafları listeler."""
-    try:
-        photos = EvidenceService.list_carpet_photos(session, user_id, carpet_id)
-        return [serialize_carpet_photo(photo, media) for photo, media in photos]
-    except Exception as error:
-        raise translate_error(error)
-
-
-@router.post("/carpet/{carpet_id}/photos", status_code=201, response_model=CarpetPhotoResponse)
-def upload_carpet_photo(
-    carpet_id: int,
-    file: Annotated[UploadFile, File()],
-    caption: Annotated[str | None, Form(max_length=2000)] = None,
-    captured_at: Annotated[AwareDatetime | None, Form()] = None,
-    user_id: int = Depends(get_current_user_id),
-    session: Session = Depends(get_db),
-    storage: PhotoStorage = Depends(get_photo_storage),
-):
-    """Bir fotoğrafı doğrudan müşterinin halı kartına kaydeder."""
-    try:
-        photo, media = EvidenceService.upload_carpet_photo(
-            session, user_id, carpet_id, {"caption": caption, "captured_at": captured_at},
-            file.file.read(MAX_PHOTO_BYTES + 1), file.content_type, file.filename or "", storage,
-        )
-        return serialize_carpet_photo(photo, media)
-    except Exception as error:
-        session.rollback()
         raise translate_error(error)
 
 
@@ -247,83 +196,12 @@ def read_photo(photo_id: int, user_id: int = Depends(get_current_user_id),
                session: Session = Depends(get_db), storage: PhotoStorage = Depends(get_photo_storage)):
     try:
         photo, media = EvidenceService.get_photo(session, user_id, photo_id)
-        return photo_content_response(photo, media, storage)
+        content = storage.read(media)
+        return Response(content, media_type=media.mime_type, headers={
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'inline; filename="photo-{photo.id}"',
+        })
     except Exception as error:
-        raise translate_error(error)
-
-
-@router.post("/photos/{photo_id}/analyses", response_model=CarpetAnalysisRead, status_code=201,
-             responses={200: {"model": CarpetAnalysisRead}})
-def request_photo_analysis(
-    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)], response: Response,
-    user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db),
-    storage: PhotoStorage = Depends(get_photo_storage),
-):
-    try:
-        analysis, created = analyze_photo(session, user_id, photo_id, storage)
-        if not created:
-            response.status_code = 200
-        return analysis
-    except AnalysisUnavailable as error:
-        session.rollback()
-        raise HTTPException(503, detail=str(error)) from error
-    except Exception as error:
-        session.rollback()
-        raise translate_error(error)
-
-
-@router.get("/photos/{photo_id}/analyses", response_model=CarpetAnalysisPage)
-def read_photo_analyses(
-    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
-    offset: Annotated[int, Query(ge=0, le=2**63 - 1)] = 0,
-    limit: Annotated[int, Query(ge=1, le=100)] = 25,
-    user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db),
-):
-    try:
-        return photo_analyses(session, user_id, photo_id, offset, limit)
-    except Exception as error:
-        raise translate_error(error)
-
-
-@router.get("/photos/{photo_id}/analysis-image", response_class=Response,
-            responses={200: {"content": {"image/jpeg": {}}}})
-def read_analysis_image(
-    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
-    user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db),
-    storage: PhotoStorage = Depends(get_photo_storage),
-):
-    try:
-        _, media, _ = authorized_analysis_photo(session, user_id, photo_id)
-        return Response(analysis_photo(storage.read(media)), media_type="image/jpeg",
-                        headers={"X-Content-Type-Options": "nosniff"})
-    except Exception as error:
-        raise translate_error(error)
-
-
-@router.post("/photos/{photo_id}/measurements/preview", response_model=MeasurementRead)
-def preview_photo_measurement(
-    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)], data: ReferenceMeasurement,
-    user_id: int = Depends(get_current_user_id), session: Session = Depends(get_db),
-):
-    try:
-        authorized_analysis_photo(session, user_id, photo_id)
-        return estimate_carpet_area(data)
-    except ValueError as error:
-        raise HTTPException(422, detail=str(error)) from error
-    except Exception as error:
-        raise translate_error(error)
-
-
-@router.put("/photos/{photo_id}/analyses/{analysis_id}/carpet-profile")
-def apply_analysis_to_carpet(
-    photo_id: Annotated[int, Path(gt=0, le=2**63 - 1)],
-    analysis_id: Annotated[int, Path(gt=0, le=2**63 - 1)], data: CarpetAnalysisCorrection,
-    user: dict = Depends(require_role("customer")), session: Session = Depends(get_db),
-):
-    try:
-        return serialize_carpet(save_carpet_correction(session, user["user_id"], photo_id, analysis_id, data))
-    except Exception as error:
-        session.rollback()
         raise translate_error(error)
 
 

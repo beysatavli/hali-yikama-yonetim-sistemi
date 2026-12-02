@@ -13,7 +13,7 @@ from app.models.user import User
 from app.models.vendor import Vendor
 from app.models.vendor_service import VendorServiceModel
 from app.models.vendor_service_area import VendorServiceArea
-from app.models.vendor_staff import VendorStaff, VendorStaffRole
+from app.models.vendor_staff import VendorStaffRole
 from app.models.vendor_time_slot import VendorTimeSlot
 from app.services.vendor_discovery_service import ServiceAreaService
 from test_appointments_postgresql import pg_client, race  # noqa: F401
@@ -85,64 +85,6 @@ def test_catalog_uses_stored_cities_and_scopes_districts(discovery, pg_client):
     second = client.get("/api/locations/cities?limit=1&offset=1").json()
     assert len(first) == len(second) == 1 and first != second
     assert client.get("/api/locations/cities?limit=201").status_code == 422
-
-
-def test_panel_firm_selection_and_minimum_price_respect_current_vendor_roles(discovery, pg_sessions, pg_client):
-    data, client = discovery, pg_client
-    owner = headers(data["owner"], "vendor_owner")
-    with pg_sessions() as session:
-        customer_id = session.get(Appointment, data["appointments"][0]).requested_by
-    customer = headers(customer_id, "customer")
-    other = headers(data["second_owner"], "vendor_owner")
-    selector = "/api/vendors/accessible"
-    primary, secondary = data["vendor"], data["second_vendor"]
-    assert client.get(selector).status_code == 401
-    assert client.get(selector, headers=customer).status_code == 403
-    assert [row["id"] for row in client.get(selector, headers=owner).json()] == [primary]
-
-    secondary_minimum = f"/api/vendors/{secondary}/minimum-order"
-    assert client.patch(secondary_minimum, headers=owner, json={"minimum_order_amount": 50}).status_code == 403
-    with pg_sessions() as session:
-        staff = VendorStaff(vendor_id=secondary, user_id=data["owner"])
-        session.add(staff)
-        session.flush()
-        role = VendorStaffRole(staff_id=staff.id, role_code="vendor_manager", assigned_by=data["second_owner"])
-        session.add(role)
-        session.flush()
-        role_id = role.id
-        session.commit()
-    assert {row["id"] for row in client.get(selector, headers=owner).json()} == {primary, secondary}
-
-    for invalid in (-1, "NaN", "1.234", None):
-        assert client.patch(secondary_minimum, headers=owner, json={"minimum_order_amount": invalid}).status_code == 422
-    response = client.patch(secondary_minimum, headers=owner, json={"minimum_order_amount": "51.20"})
-    assert response.status_code == 200, response.text
-    assert response.json()["minimum_order_amount"] == 51.2
-    assert client.get(selector, headers=other).json()[0]["minimum_order_amount"] == 51.2
-    with pg_sessions() as session:
-        session.get(VendorStaffRole, role_id).revoked_by = data["second_owner"]
-        session.commit()
-    assert [row["id"] for row in client.get(selector, headers=owner).json()] == [primary]
-    assert client.patch(secondary_minimum, headers=owner, json={"minimum_order_amount": 50}).status_code == 403
-
-
-def test_panel_area_catalog_and_deletion_scope_vendor_access(discovery, pg_client):
-    data, client = discovery, pg_client
-    owner = headers(data["owner"], "vendor_owner")
-    other = headers(data["second_owner"], "vendor_owner")
-    base = f"/api/vendor-service-areas/vendor/{data['vendor']}"
-    districts = client.get(base + "/districts", headers=owner)
-    assert districts.status_code == 200, districts.text
-    assert set(data["districts"]) <= {row["id"] for row in districts.json()}
-    assert client.get(base + "/districts", headers=other).status_code == 403
-
-    area_id = data["areas"][0]
-    route = f"/api/vendor-service-areas/{area_id}"
-    assert client.delete(route, headers=other).status_code == 403
-    assert client.delete(route, headers=owner).status_code == 204
-    assert client.delete(route, headers=owner).status_code == 404
-    assert area_id not in [row["id"] for row in client.get(base, headers=owner).json()]
-    assert client.put(f"{base}/district/{data['districts'][0]}", headers=owner, json={}).status_code == 200
 
 
 def test_area_upsert_patch_archive_and_public_visibility(discovery, pg_client):

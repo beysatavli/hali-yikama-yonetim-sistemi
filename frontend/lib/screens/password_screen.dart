@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/soft.dart';
 
 class PasswordScreen extends StatefulWidget {
   const PasswordScreen({super.key});
@@ -48,42 +49,38 @@ class _PasswordScreenState extends State<PasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Şifremi Değiştir'),
-        bottom: const SheetEdge(),
-      ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            _buildField(
-              _currentController,
-              'Mevcut şifre',
-              (value) => value.isEmpty ? 'Mevcut şifrenizi yazın.' : null,
-            ),
-            _buildField(
-              _newController,
-              'Yeni şifre',
-              (value) =>
-                  value.length < 6 ? 'Şifre en az 6 karakter olmalı.' : null,
-            ),
-            _buildField(
-              _confirmController,
-              'Yeni şifre (tekrar)',
-              (value) =>
-                  value != _newController.text ? 'Şifreler aynı değil.' : null,
-            ),
-            if (_error != null)
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Text('Şifreyi Değiştir'),
-            ),
+    return Form(
+      key: _formKey,
+      child: FormPage(
+        title: 'Şifre değiştir',
+        children: [
+          _buildField(
+            _currentController,
+            'Mevcut şifre',
+            (value) => value.isEmpty ? 'Mevcut şifrenizi yazın.' : null,
+          ),
+          _buildField(
+            _newController,
+            'Yeni şifre',
+            (value) =>
+                value.length < 6 ? 'Şifre en az 6 karakter olmalı.' : null,
+          ),
+          _buildField(
+            _confirmController,
+            'Yeni şifre (tekrar)',
+            (value) =>
+                value != _newController.text ? 'Şifreler aynı değil.' : null,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: AppColors.error)),
           ],
-        ),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: const Text('Şifreyi Değiştir'),
+          ),
+        ],
       ),
     );
   }
@@ -93,12 +90,11 @@ class _PasswordScreenState extends State<PasswordScreen> {
     String label,
     String? Function(String) check,
   ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+    return LabeledField(
+      label: label,
       child: TextFormField(
         controller: controller,
         obscureText: true,
-        decoration: InputDecoration(labelText: label),
         validator: (value) => check(value ?? ''),
       ),
     );

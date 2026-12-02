@@ -15,12 +15,10 @@ from app.models.user import User
 from app.models.vendor_staff import VendorStaffRole
 from app.services.evidence_service import EvidenceService
 from app.services.inspection_service import InspectionService
-from app.services.order_policy_service import POLICY_VERSION
 from app.services.photo_storage import PhotoStorage, get_photo_storage
 from app.services.quote_service import QuoteService
 from test_appointments_postgresql import pg_booking, pg_client, race  # noqa: F401
 from test_facility_quotes_postgresql import checked, draft, facility, inspect, line, send  # noqa: F401
-from test_payments_postgresql import apply, begin, bind, decide_quote, provider_result
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
 
@@ -32,16 +30,10 @@ def image_bytes(format="PNG", color="red"):
 
 
 @pytest.fixture()
-def media_store(pg_client, tmp_path, facility):
+def media_store(pg_client, tmp_path):
     storage = PhotoStorage(tmp_path / "private")
     app.dependency_overrides[get_photo_storage] = lambda: storage
     try:
-        response = pg_client.put(
-            f"/api/orders/{facility['order']}/photo-consent",
-            headers=headers(facility["customer"], "customer"),
-            json={"decision": "granted", "version": POLICY_VERSION},
-        )
-        assert response.status_code == 204, response.text
         yield storage
     finally:
         app.dependency_overrides.pop(get_photo_storage, None)
@@ -281,7 +273,7 @@ def test_storage_and_database_failure_cleanup(facility, pg_sessions, pg_client, 
     data = facility
     set_status(pg_sessions, data, "pending")
     with monkeypatch.context() as patch:
-        patch.setattr("app.services.private_file_storage.os.fsync", lambda _: (_ for _ in ()).throw(OSError("disk")))
+        patch.setattr("app.services.photo_storage.os.fsync", lambda _: (_ for _ in ()).throw(OSError("disk")))
         assert upload(pg_client, data).status_code == 503
     assert list(media_store.root.iterdir()) == []
     engine = pg_sessions.kw["bind"]
@@ -388,8 +380,7 @@ def test_operation_photo_stages_and_optional_legacy_checksum(facility, pg_sessio
     data, client = facility, pg_client
     assert upload(client, data, data["owner"], phase="before").status_code == 409
     assert upload(client, data, data["owner"], phase="after").status_code == 409
-    decide_quote(client, data)
-    apply(pg_sessions, provider_result(bind(pg_sessions, begin(pg_sessions, data))))
+    set_status(pg_sessions, data, "paid")
     before = checked(upload(client, data, data["owner"], phase="before"), 201)
     set_status(pg_sessions, data, "washed")
     after = checked(upload(client, data, data["owner"], phase="after"), 201)
@@ -398,24 +389,6 @@ def test_operation_photo_stages_and_optional_legacy_checksum(facility, pg_sessio
         session.get(MediaFile, before["media_file_id"]).sha256 = None
         session.commit()
     assert client.get(before["content_url"], headers=headers(data["owner"], "vendor_owner")).content == image_bytes()
-
-
-def test_withdrawn_photo_consent_blocks_new_uploads_without_losing_existing_evidence(
-    facility, pg_sessions, pg_client, media_store,
-):
-    data, client = facility, pg_client
-    set_status(pg_sessions, data, "pending")
-    path = f"/api/orders/{data['order']}"
-    customer = headers(data["customer"], "customer")
-    photo = checked(upload(client, data), 201)
-    withdrawal = {"decision": "withdrawn", "version": POLICY_VERSION}
-    assert client.put(path + "/photo-consent", headers=headers(data["owner"], "customer"), json=withdrawal).status_code == 404
-    for _ in range(2):
-        assert client.put(path + "/photo-consent", headers=customer, json=withdrawal).status_code == 204
-    assert checked(client.get(path + "/policies", headers=customer))["photo_storage"]["decision"] == "withdrawn"
-    assert client.put(path + "/photo-consent", headers=customer, json=withdrawal | {"version": "old"}).status_code == 409
-    assert upload(client, data, filename="new.png").status_code == 409
-    assert client.get(photo["content_url"], headers=customer).content == image_bytes()
 
 
 def test_catalog_and_versioned_observation_corrections(facility, pg_client, media_store):

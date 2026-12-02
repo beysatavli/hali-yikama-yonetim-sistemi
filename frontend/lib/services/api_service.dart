@@ -7,9 +7,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user.dart';
 import '../models/vendor.dart';
+import '../models/vendor_compare.dart';
 import '../models/vendor_search.dart';
 import '../models/price.dart';
 import '../models/carpet.dart';
+import '../models/carpet_consent.dart';
 import '../models/order.dart';
 import '../models/order_policy.dart';
 import '../models/address.dart';
@@ -17,6 +19,7 @@ import '../models/ai_analysis.dart';
 import '../models/campaign.dart';
 import '../models/payment.dart';
 import '../models/reorder.dart';
+import '../models/reminder.dart';
 import '../models/app_notification.dart';
 import '../models/appointment.dart';
 import '../models/delivery_qr.dart';
@@ -26,8 +29,10 @@ import '../models/extra_service.dart';
 import '../models/feedback.dart';
 import '../models/passport.dart';
 import '../models/place.dart';
+import '../models/platform_settings.dart';
 import '../models/quote.dart';
 import '../models/stain.dart';
+import 'timeout_client.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -42,10 +47,10 @@ class ApiService {
     'API_BASE_URL',
     defaultValue: 'http://localhost:8000',
   );
-
-  ApiService({http.Client? client}) : _client = client ?? http.Client();
-
   final http.Client _client;
+
+  ApiService({http.Client? client})
+    : _client = TimeoutClient(client ?? http.Client());
 
   String? token;
 
@@ -520,11 +525,16 @@ class ApiService {
   Future<Order> createOrderWithEstimate(
     Map<String, dynamic> body,
     String previewToken,
+    String? termsVersion,
   ) async {
     final response = await _client.post(
       Uri.parse('$baseUrl/api/orders/with-estimate'),
       headers: _authHeaders,
-      body: jsonEncode({...body, 'preview_token': previewToken}),
+      body: jsonEncode({
+        ...body,
+        'preview_token': previewToken,
+        'terms_version': ?termsVersion,
+      }),
     );
     final data = jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode != 201) {
@@ -560,6 +570,44 @@ class ApiService {
     return (data['history'] as List)
         .map((entry) => PassportEntry.fromJson(entry))
         .toList();
+  }
+
+  Future<MaintenanceReminder?> getReminder(int carpetId) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/carpets/$carpetId/maintenance-reminder'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Hatırlatma bilgisi yüklenemedi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    return data == null ? null : MaintenanceReminder.fromJson(data);
+  }
+
+  Future<MaintenanceReminder> saveReminder(int carpetId, int months) async {
+    final response = await _client.put(
+      Uri.parse('$baseUrl/api/carpets/$carpetId/maintenance-reminder'),
+      headers: _authHeaders,
+      body: jsonEncode({'interval_months': months}),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Hatırlatma kaydedilemedi.',
+      );
+    }
+    return MaintenanceReminder.fromJson(data);
+  }
+
+  Future<void> pauseReminder(int carpetId) async {
+    final response = await _client.delete(
+      Uri.parse('$baseUrl/api/carpets/$carpetId/maintenance-reminder'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 204) {
+      throw ApiException('Hatırlatma kapatılamadı.');
+    }
   }
 
   Future<void> loadStainTypes() async {
@@ -631,6 +679,63 @@ class ApiService {
       final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
       throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
     }
+  }
+
+  // kind is 'photo' or 'ai'
+  Future<CarpetConsent> getCarpetConsent(int carpetId, String kind) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/evidence/carpet/$carpetId/$kind-consent'),
+      headers: _authHeaders,
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('İzin metni yüklenemedi.');
+    }
+    return CarpetConsent.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<void> grantCarpetConsent(
+    int carpetId,
+    String kind,
+    String version,
+  ) async {
+    final response = await _client.put(
+      Uri.parse('$baseUrl/api/evidence/carpet/$carpetId/$kind-consent'),
+      headers: _authHeaders,
+      body: jsonEncode({'decision': 'granted', 'consent_version': version}),
+    );
+    if (response.statusCode != 200) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'İzin kaydedilemedi.');
+    }
+  }
+
+  Future<int> uploadCarpetPhoto(int carpetId, Uint8List bytes) async {
+    final mimeType = imageMimeType(bytes);
+    if (mimeType == null) {
+      throw ApiException('Sadece JPEG, PNG veya WebP fotoğraf yüklenebilir.');
+    }
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/evidence/carpet/$carpetId/photos'),
+    );
+    request.headers.addAll(photoHeaders);
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: 'hali.${mimeType.split('/').last}',
+        contentType: MediaType.parse(mimeType),
+      ),
+    );
+    final response = await http.Response.fromStream(
+      await _client.send(request),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 201) {
+      final detail = data['detail'];
+      throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
+    }
+    return data['id'] as int;
   }
 
   Future<OrderPolicies> getPolicies(int orderId) async {
@@ -741,6 +846,36 @@ class ApiService {
     'Değerlendirme kaydedilemedi.',
   );
 
+  Future<void> uploadReviewPhoto(int orderId, Uint8List bytes) async {
+    final mimeType = imageMimeType(bytes);
+    if (mimeType == null) {
+      throw ApiException('Sadece JPEG, PNG veya WebP fotoğraf yüklenebilir.');
+    }
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/orders/$orderId/review/photos'),
+    );
+    request.headers.addAll(photoHeaders);
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: 'yorum.${mimeType.split('/').last}',
+        contentType: MediaType.parse(mimeType),
+      ),
+    );
+    final response = await http.Response.fromStream(
+      await _client.send(request),
+    );
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Fotoğraf yüklenemedi.');
+    }
+  }
+
+  String reviewPhotoUrl(int photoId) =>
+      '$baseUrl/api/review-photos/$photoId/content';
+
   Future<void> addComplaint(int orderId, ComplaintDraft complaint) =>
       _postFeedback(
         '/api/orders/$orderId/complaints',
@@ -763,6 +898,11 @@ class ApiService {
       throw ApiException(detail is String ? detail : fallback);
     }
   }
+
+  Future<void> reportReview(int vendorId, int reviewId, String reason) =>
+      _postFeedback('/api/vendors/$vendorId/reviews/$reviewId/reports', {
+        'reason': reason,
+      }, 'Bildirim gönderilemedi.');
 
   Future<List<Complaint>> getComplaints(int orderId) async {
     final response = await _client.get(
@@ -940,6 +1080,34 @@ class ApiService {
     return AiAnalysis.fromJson(data);
   }
 
+  Future<Carpet> applyAnalysisToCarpet(
+    int photoId,
+    int analysisId, {
+    int? carpetTypeId,
+    String? texture,
+    bool? hasStains,
+  }) async {
+    final response = await _client.put(
+      Uri.parse(
+        '$baseUrl/api/evidence/photos/$photoId/analyses/$analysisId/carpet-profile',
+      ),
+      headers: _authHeaders,
+      body: jsonEncode({
+        'carpet_type_id': ?carpetTypeId,
+        'texture': ?texture,
+        'has_stains': ?hasStains,
+      }),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Halı kartı güncellenemedi.',
+      );
+    }
+    return Carpet.fromJson(data);
+  }
+
   Future<List<StatusChange>> getOrderHistory(int orderId) async {
     final response = await _client.get(
       Uri.parse('$baseUrl/api/orders/$orderId/history?limit=100'),
@@ -975,6 +1143,44 @@ class ApiService {
         .toList();
   }
 
+  Future<PlatformSettings> getPlatformSettings() async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/platform/settings'),
+    );
+    if (response.statusCode != 200) {
+      throw ApiException('Platform ayarları yüklenemedi.');
+    }
+    return PlatformSettings.fromJson(
+      jsonDecode(utf8.decode(response.bodyBytes)),
+    );
+  }
+
+  Future<VendorComparison> compareVendors(
+    List<int> vendorIds,
+    int districtId,
+    int carpetTypeId,
+    double area,
+  ) async {
+    final response = await _client.get(
+      Uri.parse('$baseUrl/api/vendors/compare').replace(
+        queryParameters: {
+          'vendor_ids': [for (final id in vendorIds) '$id'],
+          'district_id': '$districtId',
+          'carpet_type_id': '$carpetTypeId',
+          'area_sqm': '$area',
+        },
+      ),
+    );
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      final detail = data['detail'];
+      throw ApiException(
+        detail is String ? detail : 'Firmalar karşılaştırılamadı.',
+      );
+    }
+    return VendorComparison.fromJson(data);
+  }
+
   Future<List<Campaign>> getCampaigns(int vendorId) async {
     final response = await _client.get(
       Uri.parse('$baseUrl/api/vendors/$vendorId/campaigns/active'),
@@ -1004,6 +1210,18 @@ class ApiService {
       throw ApiException(detail is String ? detail : 'Kampanya kodu geçersiz.');
     }
     return CampaignPreview.fromJson(data);
+  }
+
+  Future<void> payDemo(int orderId, String outcome, String key) async {
+    final response = await _client.post(
+      Uri.parse('$baseUrl/api/orders/$orderId/payment/demo'),
+      headers: _authHeaders,
+      body: jsonEncode({'outcome': outcome, 'idempotency_key': key}),
+    );
+    if (response.statusCode != 200) {
+      final detail = jsonDecode(utf8.decode(response.bodyBytes))['detail'];
+      throw ApiException(detail is String ? detail : 'Ödeme yapılamadı.');
+    }
   }
 
   Future<Payment?> getPayment(int orderId) async {

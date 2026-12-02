@@ -4,7 +4,6 @@ from decimal import Decimal
 from sqlalchemy import (
     BigInteger,
     DateTime,
-    ForeignKey,
     ForeignKeyConstraint,
     FetchedValue,
     Numeric,
@@ -45,9 +44,6 @@ class QuoteDecision(Base):
     customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     decision: Mapped[str] = mapped_column(String(20), nullable=False)
     reason: Mapped[str | None] = mapped_column(Text)
-    campaign_redemption_id: Mapped[int | None] = mapped_column(
-        ForeignKey("campaign_redemptions.id", ondelete="RESTRICT"), unique=True,
-    )
     total_amount: Mapped[Decimal] = mapped_column(Numeric(20, 2), server_default=FetchedValue(), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), server_default=FetchedValue(), nullable=False)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=FetchedValue(), nullable=False)
