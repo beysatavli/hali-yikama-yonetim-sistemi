@@ -3,7 +3,8 @@ import os
 import re
 from base64 import b64encode
 from io import BytesIO
-from time import monotonic
+from random import uniform
+from time import monotonic, sleep
 
 import httpx
 from PIL import Image, ImageOps
@@ -14,6 +15,7 @@ from app.services.photo_storage import MAX_PHOTO_PIXELS, PHOTO_FORMATS, PhotoUpl
 
 OPENAI_RESPONSES_URL = httpx.URL("https://api.openai.com/v1/responses")
 GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+GEMINI_MAX_FINDINGS = 3
 OLLAMA_CHAT_URL = httpx.URL("http://127.0.0.1:11434/api/chat")
 CATALOG_LABELS = {
     "wool": "Yün",
@@ -181,32 +183,51 @@ class OpenAIPhotoAnalyzer(PhotoAnalyzer):
 
 
 def gemini_schema(node):
-    """Keep the Gemini JSON Schema subset and validate the full schema after inference."""
+    """Keep the generation constraint small; parse_findings validates the full schema."""
     if isinstance(node, dict):
-        return {key: gemini_schema(value) for key, value in node.items()
-                if key not in {"default", "pattern", "minLength", "maxLength"}}
+        schema = {
+            key: gemini_schema(value)
+            for key, value in node.items()
+            if key not in {"default", "title", "pattern", "minLength", "maxLength", "minimum", "maximum"}
+        }
+        if "maxItems" in schema:
+            schema["maxItems"] = min(schema["maxItems"], GEMINI_MAX_FINDINGS)
+        return schema
     if isinstance(node, list):
         return [gemini_schema(value) for value in node]
     return node
 
 
 class GeminiPhotoAnalyzer(PhotoAnalyzer):
+    def generate(self, body: dict) -> bytearray:
+        for retry_delay in (1, 2, None):
+            try:
+                return self.request(timeout_seconds=15, headers={"x-goog-api-key": self.token}, json=body)
+            except AnalysisFailed as error:
+                cause = error.__cause__
+                if not isinstance(cause, httpx.HTTPStatusError) or cause.response.status_code != 503:
+                    raise
+                if retry_delay is None:
+                    raise AnalysisFailed("Gemini şu anda yoğun. Lütfen analizi biraz sonra tekrar deneyin.") from error
+                sleep(uniform(retry_delay / 2, retry_delay))
+
     def analyze(self, content: bytes) -> FindingResult:
-        payload = self.request(
-            timeout_seconds=30, headers={"x-goog-api-key": self.token},
-            json={
-                "systemInstruction": {"parts": [{"text": VISION_INSTRUCTIONS}]},
-                "contents": [{"role": "user", "parts": [
-                    {"inlineData": {"mimeType": "image/jpeg", "data": b64encode(content).decode("ascii")}},
-                    {"text": "Halı fotoğrafını incele ve sonuçları belirtilen JSON şemasına göre ver."},
-                ]}],
-                "generationConfig": {
-                    "responseMimeType": "application/json",
-                    "responseJsonSchema": gemini_schema(FindingResult.model_json_schema()),
-                    "maxOutputTokens": 8192,
-                },
-            },
+        instructions = (
+            f"{VISION_INSTRUCTIONS} Return at most {GEMINI_MAX_FINDINGS} findings. "
+            "Use coordinates from 0 to 1 with left < right and top < bottom."
         )
+        payload = self.generate({
+            "systemInstruction": {"parts": [{"text": instructions}]},
+            "contents": [{"role": "user", "parts": [
+                {"inlineData": {"mimeType": "image/jpeg", "data": b64encode(content).decode("ascii")}},
+                {"text": "Halı fotoğrafını incele ve sonuçları belirtilen JSON şemasına göre ver."},
+            ]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": gemini_schema(FindingResult.model_json_schema()),
+                "maxOutputTokens": 8192,
+            },
+        })
         try:
             result = GeminiResponse.model_validate_json(payload)
         except ValidationError as error:

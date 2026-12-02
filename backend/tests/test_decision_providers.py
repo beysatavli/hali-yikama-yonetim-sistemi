@@ -158,7 +158,9 @@ def test_local_vision_sends_image_to_loopback_and_validates_findings(monkeypatch
     })
 
 
-@pytest.mark.parametrize("case", ["complete", "blocked", "truncated", "invalid", "quota"])
+@pytest.mark.parametrize("case", [
+    "complete", "blocked", "truncated", "invalid", "out_of_bounds", "quota", "bad_request", "retry", "busy",
+])
 def test_gemini_requires_completed_structured_response(monkeypatch, case):
     for key, value in {
         "CARPET_ANALYSIS_PROVIDER": "gemini", "GEMINI_API_KEY": "gemini-test-key",
@@ -166,7 +168,13 @@ def test_gemini_requires_completed_structured_response(monkeypatch, case):
     }.items():
         monkeypatch.setenv(key, value)
 
+    attempts = []
+    pauses = []
+    monkeypatch.setattr(carpet_analysis_provider, "uniform", lambda lower, upper: upper)
+    monkeypatch.setattr(carpet_analysis_provider, "sleep", pauses.append)
+
     def handle(request):
+        attempts.append(request)
         assert request.url == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
         assert request.headers["x-goog-api-key"] == "gemini-test-key"
         assert "Authorization" not in request.headers
@@ -175,17 +183,27 @@ def test_gemini_requires_completed_structured_response(monkeypatch, case):
         config = data["generationConfig"]
         assert config["responseMimeType"] == "application/json"
         schema = config["responseJsonSchema"]
-        assert schema["properties"]["findings"]["items"]["$ref"] == "#/$defs/CarpetFinding"
+        findings = schema["properties"]["findings"]
+        assert findings["items"]["$ref"] == "#/$defs/CarpetFinding"
+        assert findings["maxItems"] == 3
         assert "pattern" not in schema["$defs"]["CarpetFinding"]["properties"]["label"]
+        assert schema["$defs"]["CarpetFinding"]["properties"]["confidence"] == {"type": "number"}
 
-        if case == "quota":
-            return httpx.Response(429, json={"error": {"message": "provider detail"}})
+        if case in {"quota", "bad_request"}:
+            status = 429 if case == "quota" else 400
+            return httpx.Response(status, json={"error": {"message": "provider detail"}})
+        if case == "busy" or (case == "retry" and len(attempts) == 1):
+            return httpx.Response(503, json={"error": {"message": "provider detail"}})
         if case == "blocked":
             return httpx.Response(200, json={"promptFeedback": {"blockReason": "SAFETY"}})
+        returned_findings = {
+            "invalid": None,
+            "out_of_bounds": [{"kind": "stain", "label": "Leke", "confidence": 1.2}],
+        }.get(case, [])
         parts = [
             {"text": "Internal model reasoning", "thought": True},
             {"text": '{"image_usable": true, '},
-            {"text": '"findings": []}' if case != "invalid" else '"findings": null}'},
+            {"text": '"findings": ' + json.dumps(returned_findings) + "}"},
         ]
         return httpx.Response(200, json={"candidates": [{
             "finishReason": "MAX_TOKENS" if case == "truncated" else "STOP", "content": {"parts": parts},
@@ -196,12 +214,16 @@ def test_gemini_requires_completed_structured_response(monkeypatch, case):
                         lambda **kwargs: real_client(transport=httpx.MockTransport(handle), **kwargs))
     analyzer = carpet_analysis_provider.configured_analyzer()
     assert analyzer.version == "gemini-v1/demo"
-    if case == "complete":
+    if case in {"complete", "retry"}:
         assert analyzer.analyze(b"job") == FindingResult(image_usable=True, findings=[])
     else:
         with pytest.raises(carpet_analysis_provider.AnalysisFailed) as failure:
             analyzer.analyze(b"job")
         assert "provider detail" not in str(failure.value)
+        if case == "busy":
+            assert "Gemini şu anda yoğun" in str(failure.value)
+    assert pauses == {"retry": [1], "busy": [1, 2]}.get(case, [])
+    assert len(attempts) == len(pauses) + 1
 
 
 def test_gemini_requires_its_own_key_and_a_plain_model_id(monkeypatch):

@@ -624,13 +624,15 @@ dosyasında veya dağıtım ortamının gizli değişkenlerinde tanımlayın.
 ```dotenv
 CARPET_ANALYSIS_PROVIDER=gemini
 GEMINI_API_KEY=
-CARPET_ANALYSIS_MODEL=gemini-3.8-flash
+CARPET_ANALYSIS_MODEL=gemini-3.5-flash-lite
 CARPET_ANALYSIS_MODEL_VERSION=v1
 ```
 
 Gemini, müşteri AI izni verdikten sonra üstverileri temizlenmiş JPEG kopyasını
-alır. Sunucu dönen halı türü, doku, leke ve hasar bulgularını mevcut JSON
-şemasına göre doğrular. Analiz geçmişinde model kimliği ve `gemini-v1/`
+alır. Gemini'den en fazla üç bulgu istenir. Sunucu dönen halı türü, doku,
+leke ve hasar bulgularını tam JSON şemasına göre doğrular. Gemini HTTP 503
+döndürürse sunucu kısa aralıklarla en fazla iki kez yeniden dener.
+Analiz geçmişinde model kimliği ve `gemini-v1/`
 önekli sürüm görünür. Model değiştiğinde veya değerlendirme kuralları
 güncellendiğinde sürüm değerini artırarak yeni analiz alınabilir.
 [Gemini görsel girdi](https://aistudio.google.com/docs/image-understanding?generate-content=true) ·
