@@ -65,10 +65,16 @@ def main(scenario="pickup"):
     carpets = request(f'/api/carpets/customer/{customer["user"]["id"]}', ct)
     if not carpets:
         raise RuntimeError("Demo müşterisinin kayıtlı halısı gerekiyor.")
-    if scenario == "photo-analysis":
+    if scenario in {"photo-analysis", "gemini-photo-analysis"}:
         prepare_demo_backend()
+        live_gemini = scenario == "gemini-photo-analysis"
+        if live_gemini:
+            from app.services.carpet_analysis_provider import GeminiPhotoAnalyzer, configured_analyzer
+
+            if not isinstance(configured_analyzer(), GeminiPhotoAnalyzer):
+                raise RuntimeError("Canlı prova için CARPET_ANALYSIS_PROVIDER=gemini ayarlayın.")
         order = create_demo_order(vendor_id, carpets[0]["id"], ct)
-        asyncio.run(demo_photo_analysis(order, ct, ot))
+        asyncio.run(demo_photo_analysis(order, ct, ot, live_gemini=live_gemini))
         return
 
     dt = login("5552000003")["access_token"]
@@ -122,7 +128,8 @@ def prepare_demo_backend():
     require_demo_database()
 
 
-async def demo_photo_analysis(order, customer_token, owner_token):
+async def demo_photo_analysis(order, customer_token, owner_token, *, live_gemini=False):
+    from contextlib import nullcontext
     from io import BytesIO
     from types import SimpleNamespace
     from unittest.mock import patch
@@ -172,7 +179,11 @@ async def demo_photo_analysis(order, customer_token, owner_token):
     owner = {"Authorization": "Bearer " + owner_token}
     item_id = order["items"][0]["id"]
     analyzer = SimpleNamespace(name="demo-simulated-photo-analysis", version="fixture-v1", analyze=analyze_fixture)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=demo.API_URL) as client:
+    transport = None if live_gemini else httpx.ASGITransport(app=app)
+    simulation = nullcontext() if live_gemini else patch(
+        "app.services.carpet_analysis_service.configured_analyzer", return_value=analyzer,
+    )
+    async with httpx.AsyncClient(transport=transport, base_url=demo.API_URL, timeout=45, trust_env=False) as client:
         upload = await client.post(
             f"/api/evidence/order-item/{item_id}/photos", headers=customer,
             data={"phase": "customer", "caption": "Sunum için kurgusal halı görseli"},
@@ -180,22 +191,28 @@ async def demo_photo_analysis(order, customer_token, owner_token):
         )
         photo = checked(upload, 201)
         analysis_path = f'/api/evidence/photos/{photo["id"]}/analyses'
-        # The demo provider exists only in this process and normal API permission checks still run.
-        with patch("app.services.carpet_analysis_service.configured_analyzer", return_value=analyzer) as provider:
+        with simulation as provider:
             checked(await client.post(analysis_path, headers=owner), 403)
-            provider.assert_not_called()
+            if provider is not None:
+                provider.assert_not_called()
             checked(await client.put(order_path + "/ai-consent", headers=customer, json=ai_consent), 204)
-            saved = checked(await client.post(analysis_path, headers=owner), 201)
-            repeated = checked(await client.post(analysis_path, headers=owner), 200)
-            assert saved["status"] == "succeeded" and repeated["id"] == saved["id"]
-            checked(await client.put(order_path + "/ai-consent", headers=customer,
-                               json=ai_consent | {"decision": "withdrawn"}), 204)
+            try:
+                saved = checked(await client.post(analysis_path, headers=owner), 201)
+                if saved["status"] != "succeeded":
+                    raise RuntimeError(saved["error_message"] or "Fotoğraf analizi başarısız oldu.")
+                if live_gemini and not saved["model_version"].startswith("gemini-v1/"):
+                    raise RuntimeError("Çalışan API Gemini sağlayıcısıyla başlatılmamış.")
+                repeated = checked(await client.post(analysis_path, headers=owner), 200)
+                assert repeated["id"] == saved["id"]
+            finally:
+                checked(await client.put(order_path + "/ai-consent", headers=customer,
+                                   json=ai_consent | {"decision": "withdrawn"}), 204)
             checked(await client.post(analysis_path, headers=owner), 403)
 
     history = request(analysis_path, owner_token)
     assert [entry["id"] for entry in history["items"]] == [saved["id"]]
     print(json.dumps({
-        "mode": "simulation", "order_id": order["id"], "photo_id": photo["id"],
+        "mode": "gemini" if live_gemini else "simulation", "order_id": order["id"], "photo_id": photo["id"],
         "history_path": analysis_path, "analysis": saved,
         "permission_check": {"before_consent": 403, "granted": 201, "after_withdrawal": 403},
     }, ensure_ascii=False, indent=2))
@@ -322,6 +339,8 @@ if __name__ == "__main__":
                            help="Kesin teklifi reddedip QR ile halıyı geri teslim et")
     scenarios.add_argument("--photo-analysis", dest="scenario", action="store_const", const="photo-analysis",
                            help="Kurgusal halı görseliyle izin ve simüle analiz akışını göster")
+    scenarios.add_argument("--gemini-photo-analysis", dest="scenario", action="store_const", const="gemini-photo-analysis",
+                           help="Kurgusal halı görseliyle çalışan API üzerinden gerçek Gemini analizi yap")
     parser.set_defaults(scenario="pickup")
     args = parser.parse_args()
     try:

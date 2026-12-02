@@ -158,6 +158,66 @@ def test_local_vision_sends_image_to_loopback_and_validates_findings(monkeypatch
     })
 
 
+@pytest.mark.parametrize("case", ["complete", "blocked", "truncated", "invalid", "quota"])
+def test_gemini_requires_completed_structured_response(monkeypatch, case):
+    for key, value in {
+        "CARPET_ANALYSIS_PROVIDER": "gemini", "GEMINI_API_KEY": "gemini-test-key",
+        "CARPET_ANALYSIS_MODEL": "gemini-3.8-flash", "CARPET_ANALYSIS_MODEL_VERSION": "demo",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    def handle(request):
+        assert request.url == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+        assert request.headers["x-goog-api-key"] == "gemini-test-key"
+        assert "Authorization" not in request.headers
+        data = json.loads(request.content)
+        assert data["contents"][0]["parts"][0]["inlineData"] == {"mimeType": "image/jpeg", "data": "am9i"}
+        config = data["generationConfig"]
+        assert config["responseMimeType"] == "application/json"
+        schema = config["responseJsonSchema"]
+        assert schema["properties"]["findings"]["items"]["$ref"] == "#/$defs/CarpetFinding"
+        assert "pattern" not in schema["$defs"]["CarpetFinding"]["properties"]["label"]
+
+        if case == "quota":
+            return httpx.Response(429, json={"error": {"message": "provider detail"}})
+        if case == "blocked":
+            return httpx.Response(200, json={"promptFeedback": {"blockReason": "SAFETY"}})
+        parts = [
+            {"text": "Internal model reasoning", "thought": True},
+            {"text": '{"image_usable": true, '},
+            {"text": '"findings": []}' if case != "invalid" else '"findings": null}'},
+        ]
+        return httpx.Response(200, json={"candidates": [{
+            "finishReason": "MAX_TOKENS" if case == "truncated" else "STOP", "content": {"parts": parts},
+        }]})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(carpet_analysis_provider.httpx, "Client",
+                        lambda **kwargs: real_client(transport=httpx.MockTransport(handle), **kwargs))
+    analyzer = carpet_analysis_provider.configured_analyzer()
+    assert analyzer.version == "gemini-v1/demo"
+    if case == "complete":
+        assert analyzer.analyze(b"job") == FindingResult(image_usable=True, findings=[])
+    else:
+        with pytest.raises(carpet_analysis_provider.AnalysisFailed) as failure:
+            analyzer.analyze(b"job")
+        assert "provider detail" not in str(failure.value)
+
+
+def test_gemini_requires_its_own_key_and_a_plain_model_id(monkeypatch):
+    monkeypatch.setenv("CARPET_ANALYSIS_PROVIDER", "gemini")
+    monkeypatch.setenv("CARPET_ANALYSIS_MODEL", "gemini-3.8-flash")
+    monkeypatch.setenv("CARPET_ANALYSIS_MODEL_VERSION", "v1")
+    monkeypatch.setenv("CARPET_ANALYSIS_TOKEN", "different-provider-key")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(carpet_analysis_provider.AnalysisUnavailable, match="GEMINI_API_KEY"):
+        carpet_analysis_provider.configured_analyzer()
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test-key")
+    monkeypatch.setenv("CARPET_ANALYSIS_MODEL", "gemini-3.8-flash/invalid")
+    with pytest.raises(carpet_analysis_provider.AnalysisUnavailable, match="model kimliği"):
+        carpet_analysis_provider.configured_analyzer()
+
+
 def test_local_vision_preserves_partial_suggestions_without_inventing_confidence():
     result = carpet_analysis_provider.parse_local_findings({
         "image_usable": True,

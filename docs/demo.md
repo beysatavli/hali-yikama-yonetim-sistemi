@@ -83,6 +83,15 @@ oturumuyla kaydedilen sonucu göstermek için kullanılabilir.
 olarak görünür. Leke bölgesi ve güven sayısı kurgusaldır. Canlı model
 ölçümü için sağlayıcı ayarları ve etiketli fotoğraflar gerekir.
 
+Gemini ayarları `backend/.env` dosyasında tanımlanıp demo API'si yeniden
+başlatıldığında aşağıdaki komut aynı kurgusal görseli çalışan API üzerinden
+gerçek Gemini analizine gönderir. Çıktıda `mode: gemini` ve sağlayıcı sürümü
+görünür. [Gemini ayarları](../backend/README.md#gemini-ile-gerçek-fotoğraf-analizi)
+
+```bash
+.venv/bin/python scripts/demo_smoke.py --gemini-photo-analysis
+```
+
 ### Firma randevuları, araçlar ve görev atama
 
 Firma panelinden randevu onaylama, reddetme, iptal etme ve müşteriye alternatif

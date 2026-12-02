@@ -616,6 +616,30 @@ Analiz, fotoğraf için geçerli müşteri izniyle başlatılır.
 [Görsel girdi](https://developers.openai.com/api/docs/guides/images-vision?api-mode=responses)
 [Yapılandırılmış çıktı](https://developers.openai.com/api/docs/guides/structured-outputs)
 
+### Gemini ile gerçek fotoğraf analizi
+
+Google AI Studio'dan aldığınız Gemini anahtarını sunucudaki `backend/.env`
+dosyasında veya dağıtım ortamının gizli değişkenlerinde tanımlayın.
+
+```dotenv
+CARPET_ANALYSIS_PROVIDER=gemini
+GEMINI_API_KEY=
+CARPET_ANALYSIS_MODEL=gemini-3.8-flash
+CARPET_ANALYSIS_MODEL_VERSION=v1
+```
+
+Gemini, müşteri AI izni verdikten sonra üstverileri temizlenmiş JPEG kopyasını
+alır. Sunucu dönen halı türü, doku, leke ve hasar bulgularını mevcut JSON
+şemasına göre doğrular. Analiz geçmişinde model kimliği ve `gemini-v1/`
+önekli sürüm görünür. Model değiştiğinde veya değerlendirme kuralları
+güncellendiğinde sürüm değerini artırarak yeni analiz alınabilir.
+[Gemini görsel girdi](https://aistudio.google.com/docs/image-understanding?generate-content=true) ·
+[Gemini yapılandırılmış çıktı](https://aistudio.google.com/docs/structured-output?generate-content=true)
+
+API'yi yeniden başlattıktan sonra mevcut fotoğraf analiz ekranını kullanın.
+Yerel demo API'sini kurgusal bir halı görseliyle sınamak için depo kökünde
+`.venv/bin/python scripts/demo_smoke.py --gemini-photo-analysis` çalıştırın.
+
 Paylaşımına izin verilen etiketli fotoğrafları manifestle aynı dizinde veya
 onun altında tutun. `expected` alanı `["stain"]`, `["damage"]`, iki bulgu
 birlikte, temiz halı için `[]` veya değerlendirilemeyen fotoğraf için `null` alır.

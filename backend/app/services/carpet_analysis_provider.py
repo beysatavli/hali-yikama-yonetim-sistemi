@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from base64 import b64encode
 from io import BytesIO
 from time import monotonic
@@ -12,6 +13,7 @@ from app.schemas.carpet_analysis import CarpetSuggestion, CarpetTypeSuggestion, 
 from app.services.photo_storage import MAX_PHOTO_PIXELS, PHOTO_FORMATS, PhotoUploadError
 
 OPENAI_RESPONSES_URL = httpx.URL("https://api.openai.com/v1/responses")
+GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 OLLAMA_CHAT_URL = httpx.URL("http://127.0.0.1:11434/api/chat")
 CATALOG_LABELS = {
     "wool": "Yün",
@@ -84,6 +86,24 @@ class LocalVisionResponse(BaseModel):
     message: dict[str, object]
 
 
+class GeminiPart(BaseModel):
+    text: str | None = None
+    thought: bool = False
+
+
+class GeminiContent(BaseModel):
+    parts: list[GeminiPart] = Field(default_factory=list)
+
+
+class GeminiCandidate(BaseModel):
+    finish_reason: str = Field(alias="finishReason")
+    content: GeminiContent | None = None
+
+
+class GeminiResponse(BaseModel):
+    candidates: list[GeminiCandidate] = Field(default_factory=list)
+
+
 class PhotoAnalyzer:
     def __init__(self, url: httpx.URL, token: str, name: str, version: str):
         self.url = url
@@ -91,9 +111,10 @@ class PhotoAnalyzer:
         self.name = name
         self.version = version
 
-    def request(self, *, timeout_seconds: float = 12, **options) -> bytearray:
+    def request(self, *, timeout_seconds: float = 12, headers: dict[str, str] | None = None, **options) -> bytearray:
         deadline = monotonic() + timeout_seconds + 3
-        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        if headers is None:
+            headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         try:
             with httpx.Client(timeout=httpx.Timeout(timeout_seconds, connect=3), trust_env=False) as client:
                 with client.stream(
@@ -157,6 +178,46 @@ class OpenAIPhotoAnalyzer(PhotoAnalyzer):
         if len(texts) != 1:
             raise AnalysisFailed("Görsel analiz geçerli bir sonuç üretmedi.")
         return parse_findings(texts[0])
+
+
+def gemini_schema(node):
+    """Keep the Gemini JSON Schema subset and validate the full schema after inference."""
+    if isinstance(node, dict):
+        return {key: gemini_schema(value) for key, value in node.items()
+                if key not in {"default", "pattern", "minLength", "maxLength"}}
+    if isinstance(node, list):
+        return [gemini_schema(value) for value in node]
+    return node
+
+
+class GeminiPhotoAnalyzer(PhotoAnalyzer):
+    def analyze(self, content: bytes) -> FindingResult:
+        payload = self.request(
+            timeout_seconds=30, headers={"x-goog-api-key": self.token},
+            json={
+                "systemInstruction": {"parts": [{"text": VISION_INSTRUCTIONS}]},
+                "contents": [{"role": "user", "parts": [
+                    {"inlineData": {"mimeType": "image/jpeg", "data": b64encode(content).decode("ascii")}},
+                    {"text": "Halı fotoğrafını incele ve sonuçları belirtilen JSON şemasına göre ver."},
+                ]}],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "responseJsonSchema": gemini_schema(FindingResult.model_json_schema()),
+                    "maxOutputTokens": 8192,
+                },
+            },
+        )
+        try:
+            result = GeminiResponse.model_validate_json(payload)
+        except ValidationError as error:
+            raise AnalysisFailed("Gemini geçerli bir analiz yanıtı döndürmedi.") from error
+        if len(result.candidates) != 1:
+            raise AnalysisFailed("Gemini görsel analizi tamamlayamadı.")
+        candidate = result.candidates[0]
+        if candidate.finish_reason != "STOP" or candidate.content is None:
+            raise AnalysisFailed("Gemini görsel analizi tamamlayamadı.")
+        text = "".join(part.text for part in candidate.content.parts if part.text and not part.thought)
+        return parse_findings(text)
 
 
 class OllamaPhotoAnalyzer(PhotoAnalyzer):
@@ -251,6 +312,17 @@ def configured_analyzer() -> PhotoAnalyzer:
         raise AnalysisUnavailable("Fotoğraf analiz hizmeti yapılandırılmamış.")
     if provider == "ollama":
         return OllamaPhotoAnalyzer(OLLAMA_CHAT_URL, "", name, version)
+    if provider == "gemini":
+        key = os.getenv("GEMINI_API_KEY", "").strip()
+        if not key or not key.isascii() or not key.isprintable():
+            raise AnalysisUnavailable("Gemini analizi için geçerli bir GEMINI_API_KEY ayarlayın.")
+        if not re.fullmatch(r"gemini-[a-z0-9][a-z0-9.-]*", name):
+            raise AnalysisUnavailable("Gemini için geçerli bir model kimliği seçin.")
+        version = "gemini-v1/" + version
+        if len(version) > 100:
+            raise AnalysisUnavailable("Görsel analiz sürümü çok uzun.")
+        url = httpx.URL(f"{GEMINI_MODELS_URL}/{name}:generateContent")
+        return GeminiPhotoAnalyzer(url, key, name, version)
     if not token:
         raise AnalysisUnavailable("Fotoğraf analiz hizmeti yapılandırılmamış.")
     if provider == "openai":
