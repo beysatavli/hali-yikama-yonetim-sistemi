@@ -5,11 +5,13 @@ from app.auth.vendor_access import has_vendor_role, require_vendor_role
 from app.models.appointment import Appointment
 from app.models.order import Order
 from app.models.order_address import OrderAddress
-from app.models.transport_task import TransportTask, TransportTaskStatusHistory
+from app.models.order_item import OrderItem
+from app.models.transport_task import PickupItemCount, TransportTask, TransportTaskStatusHistory
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_time_slot import VendorTimeSlot
+from app.schemas.transport_task import PickupCountRead
 from app.services.appointment_service import AppointmentService
 
 
@@ -24,6 +26,10 @@ TASK_TRANSITIONS = {
     "completed": set(),
     "cancelled": set(),
 }
+
+
+def order_item_count(session: Session, order_id: int) -> int:
+    return session.scalar(select(func.count()).select_from(OrderItem).where(OrderItem.order_id == order_id))
 
 
 class TransportTaskService:
@@ -41,9 +47,12 @@ class TransportTaskService:
             and staff.user_id == user_id
             and has_vendor_role(session, user_id, task.vendor_id, {"courier"})
         )
+        pickup_count = session.get(PickupItemCount, task.id) if handoff == "pickup" and task.status == "completed" else None
         return {
             "task_id": task.id, "order_id": order.id, "order_number": order.order_number,
             "order_status": order.status, "appointment_type": appointment.appointment_type,
+            "order_item_count": order_item_count(session, order.id),
+            "pickup_count": PickupCountRead.model_validate(pickup_count) if pickup_count is not None else None,
             "can_record_return": handoff == "return" and assigned_courier,
             "can_record_delivery": handoff == "delivery" and assigned_courier,
             "starts_at": slot.starts_at, "ends_at": slot.ends_at,
@@ -53,17 +62,29 @@ class TransportTaskService:
         }
 
     @staticmethod
-    def complete_pickup(session: Session, user_id: int, task_id: int) -> TransportTask:
+    def complete_pickup(
+        session: Session, user_id: int, task_id: int, picked_up_count: int | None = None,
+    ) -> TransportTask:
         task = TransportTaskService.get_task(session, user_id, task_id)
         order, appointment = AppointmentService.lock_appointment(session, task.appointment_id)
         task = TransportTaskService.get_task(session, user_id, task_id, lock=True)
         require_vendor_role(session, user_id, task.vendor_id, {"vendor_owner", "vendor_manager", "courier"})
+        if picked_up_count is not None and appointment.appointment_type == "pickup" and task.status == "completed":
+            recorded = session.get(PickupItemCount, task.id)
+            if recorded is not None and recorded.picked_up_count == picked_up_count:
+                return task
+            raise ValueError("Tamamlanmış görevin alım adedi değiştirilemez.")
         if appointment.appointment_type != "pickup" or appointment.status != "confirmed":
             raise ValueError("Bu işlem onaylı alım randevusu içindir.")
         if task.status != "in_progress" or order.status != "pickup_scheduled":
             raise ValueError("Alım görevi başlamış ve sipariş alıma planlanmış olmalıdır.")
         TransportTaskService._require_courier(session, task.staff_id, task.vendor_id)
         TransportTaskService._require_vehicle(session, task.vehicle_id, task.vendor_id)
+        if picked_up_count is not None:
+            expected_count = order_item_count(session, order.id)
+            if picked_up_count != expected_count or expected_count == 0:
+                raise ValueError(f"Alım için siparişteki halı adedi doğrulanmalıdır. Beklenen adet: {expected_count}.")
+            session.add(PickupItemCount(task_id=task.id, picked_up_count=picked_up_count, recorded_by=user_id))
         # Fiziksel alım bildirimi: görev, randevu ve sipariş birlikte kaydedilir.
         # Kesin fiyat, ödeme veya yıkama aşamalarına geçiş sağlamaz.
         task.status = "completed"

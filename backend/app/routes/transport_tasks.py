@@ -6,7 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
 from app.database import get_db
-from app.schemas.transport_task import TransportTaskCreate, TransportTaskHistoryRead, TransportTaskRead, TransportTaskStatusUpdate
+from app.models.transport_task import PickupItemCount
+from app.schemas.transport_task import (
+    PickupCompletionRead, PickupCompletionWrite, TransportTaskCreate, TransportTaskHistoryRead,
+    TransportTaskRead, TransportTaskStatusUpdate,
+)
 from app.services.transport_task_service import TransportTaskService
 
 
@@ -84,10 +88,17 @@ def task_context(task_id: int, user: dict = Depends(require_role("vendor_staff")
         return TransportTaskService.task_context(session, user["user_id"], task_id)
 
 
-@router.post("/{task_id}/complete-pickup", response_model=TransportTaskRead)
-def complete_pickup(task_id: int, user: dict = Depends(require_role("vendor_staff")), session: Session = Depends(get_db)):
+@router.post("/{task_id}/complete-pickup", response_model=PickupCompletionRead)
+def complete_pickup(
+    task_id: int, data: PickupCompletionWrite | None = None, user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
     with transport_errors(session):
-        return TransportTaskService.complete_pickup(session, user["user_id"], task_id)
+        task = TransportTaskService.complete_pickup(
+            session, user["user_id"], task_id, data.picked_up_count if data is not None else None,
+        )
+        recorded = session.get(PickupItemCount, task.id) if data is not None else None
+        return {**TransportTaskRead.model_validate(task).model_dump(), "pickup_count": recorded}
 
 
 @router.patch("/{task_id}/status", response_model=TransportTaskRead)

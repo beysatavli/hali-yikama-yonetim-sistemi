@@ -58,7 +58,7 @@ function GirisEkrani({ onGirisBasarili }: GirisEkraniProps) {
 
         if (yanit.status === 422) {
           throw new Error(
-            'Telefon numarası ve şifrenizi kontrol edin.'
+            'Giriş bilgileri backend doğrulamasından geçmedi.'
           )
         }
 
@@ -70,7 +70,7 @@ function GirisEkrani({ onGirisBasarili }: GirisEkraniProps) {
       const veri: GirisYaniti = await yanit.json()
 
       if (!veri.access_token || !veri.user) {
-        throw new Error('Giriş yanıtı alınamadı. Lütfen tekrar deneyin.')
+        throw new Error('Backend geçerli bir giriş yanıtı döndürmedi.')
       }
 
       const firmaRolleri = [
@@ -95,7 +95,7 @@ function GirisEkrani({ onGirisBasarili }: GirisEkraniProps) {
     } catch (error) {
       if (error instanceof TypeError) {
         setHata(
-          'Sunucuya ulaşılamadı. Demo servislerini kontrol edip tekrar deneyin.'
+          'Backend sunucusuna bağlanılamadı. Sunucunun çalıştığını ve CORS ayarlarını kontrol edin.'
         )
       } else {
         setHata(
@@ -231,7 +231,7 @@ function GirisEkrani({ onGirisBasarili }: GirisEkraniProps) {
             textAlign: 'center',
           }}
         >
-          Demo 0.1 · Yerel firma ve alım operasyonları
+          Giriş işlemi FastAPI backend üzerinden doğrulanır.
         </p>
       </form>
     </div>

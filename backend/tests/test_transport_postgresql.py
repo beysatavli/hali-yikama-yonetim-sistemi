@@ -2,14 +2,13 @@
 
 TEST_POSTGRES_ADMIN_URL ayarlanırsa benzersiz, geçici bir veritabanı oluşturur
 ve yalnızca o veritabanını sonunda kaldırır. Uygulamanın DATABASE_URL'sini kullanmaz.
-SQL kaynakları yerel Git nesnelerinden okunur; önce `git fetch origin` gerekir.
+SQL 01–68, BACKEND_SQL_DIR ile seçilen kaynak dizinden veya ortak database
+dizininden okunur. Sipariş bildirimi kurulumu backend/sql dizininden okunur.
 """
 
 import os
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
 
@@ -17,7 +16,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -28,17 +27,15 @@ from app.main import app
 from app.models.appointment import Appointment
 from app.models.order import Order
 from app.models.order_address import OrderAddress
+from app.models.role import Role
 from app.models.transport_task import TransportTask, TransportTaskStatusHistory
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.models.vendor import Vendor
 from app.models.vendor_staff import VendorStaff, VendorStaffRole
 from app.models.vendor_time_slot import VendorTimeSlot
+from app.scripts.bootstrap_demo import SQL_ROOT, schema_files
 from app.services.transport_task_service import TransportTaskService
-
-
-SCHEMA_COMMIT = "60839d3488595e8c6542a796006917d40860a4ae"  # SQL 01–44
-REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture(scope="module")
@@ -54,16 +51,9 @@ def pg_sessions(request):
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
         engine = create_engine(test_url)
         try:
-            files = subprocess.check_output(
-                ["git", "ls-tree", "-r", "--name-only", SCHEMA_COMMIT, "database/"], cwd=REPOSITORY, text=True,
-            ).splitlines()
             with psycopg.connect(test_url.set(drivername="postgresql").render_as_string(hide_password=False), autocommit=True) as conn:
-                # Yükseltme regresyonu aynı kaynak commit'in eski 01–40
-                # kurulumunu kullanır; diğer bütün koşular güncel 01–44'tür.
-                last_step = getattr(request, "param", 44)
-                for path in sorted(p for p in files if p.endswith(".sql") and int(Path(p).name[:2]) <= last_step):
-                    source = subprocess.check_output(["git", "show", f"{SCHEMA_COMMIT}:{path}"], cwd=REPOSITORY, text=True)
-                    conn.execute(source)
+                for migration in schema_files()[:getattr(request, "param", None)]:
+                    conn.execute(migration.read_text(encoding="utf-8"))
             yield sessionmaker(bind=engine, autoflush=False)
         finally:
             engine.dispose()
@@ -78,6 +68,10 @@ def pg_logistics(pg_sessions):
         session.add_all(users)
         session.flush()
         owner, courier, customer = users
+        customer_role = session.scalar(select(Role).where(Role.code == "customer"))
+        customer.roles.append(customer_role)
+        # The vendor owner also acts as a different customer in ownership tests.
+        owner.roles.append(customer_role)
         vendor = Vendor(owner_user_id=owner.id, company_name="SQL Test Firması", phone_number="5550000000",
                         status="approved", reviewed_by=owner.id, reviewed_at=now)
         session.add(vendor)
@@ -91,9 +85,10 @@ def pg_logistics(pg_sessions):
         session.add(VendorStaffRole(staff_id=staff.id, role_code="courier", assigned_by=owner.id))
         appointments = []
         for _ in range(2):
-            order = Order(customer_id=customer.id, vendor_id=vendor.id, status="pickup_scheduled")
+            order = Order(customer_id=customer.id, vendor_id=vendor.id)
             session.add(order)
             session.flush()
+            order.status = "pickup_scheduled"
             address = OrderAddress(order_id=order.id, address_type="pickup", recipient_name="Müşteri",
                                    recipient_phone="5550000000", city_name="İstanbul", district_name="Kadıköy",
                                    neighborhood="Moda", address_line="Test Sokak No 1")
@@ -202,7 +197,7 @@ def test_new_models_match_sql_columns_and_catalog_seed_is_repeatable(pg_sessions
         for column in model.__table__.columns:
             assert actual[column.name]["nullable"] == column.nullable
             assert str(actual[column.name]["type"].compile(dialect=engine.dialect)) == str(column.type.compile(dialect=engine.dialect))
-    seed = subprocess.check_output(["git", "show", f"{SCHEMA_COMMIT}:database/36_seed_carpet_types.sql"], cwd=REPOSITORY, text=True)
+    seed = (SQL_ROOT / "36_seed_carpet_types.sql").read_text(encoding="utf-8")
     with engine.connect() as connection:
         before = connection.exec_driver_sql("SELECT id, code, name, is_active FROM carpet_types ORDER BY id").all()
     with psycopg.connect(engine.url.set(drivername="postgresql").render_as_string(hide_password=False), autocommit=True) as conn:

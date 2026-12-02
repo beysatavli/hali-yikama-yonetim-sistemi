@@ -7,7 +7,7 @@ from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
 
 
-def test_rejected_quote_return_through_courier_leaves_customer_confirmation_open(facility, pg_client, pg_sessions):
+def test_rejected_quote_return_closes_with_customer_confirmation(facility, pg_client, pg_sessions):
     data, client = facility, pg_client
     customer = headers(data["customer"], "customer")
     owner = headers(data["owner"], "vendor_owner")
@@ -74,6 +74,11 @@ def test_rejected_quote_return_through_courier_leaves_customer_confirmation_open
     assert client.patch(task_path + "/status", headers=owner, json={"status": "in_progress"}).status_code == 403
     checked(client.patch(task_path + "/status", headers=courier, json={"status": "in_progress"}))
     assert order_status() == "returning"
+    qr = checked(client.post(f"/api/order-items/{data['items'][0]}/delivery-qr", headers=customer))
+    confirmation_path = task_path + "/delivery-confirmations"
+    record = checked(client.post(confirmation_path, headers=courier, json={"qr_payload": qr["qr_payload"]}), 201)
+    assert record["delivery_type"] == "return"
+    assert record["transport_task_id"] == task["id"] and record["order_item_id"] == data["items"][0]
     assert client.patch(replacement_path + "/status", headers=customer, json={"status": "cancelled"}).status_code == 409
     assert client.patch(task_path + "/status", headers=owner, json={"status": "completed"}).status_code == 403
     checked(client.patch(task_path + "/status", headers=courier, json={"status": "completed"}))
@@ -83,3 +88,6 @@ def test_rejected_quote_return_through_courier_leaves_customer_confirmation_open
         assert client.patch(order_path + "/status?new_status=returned", headers=actor).status_code == 422
     history = checked(client.get(task_path + "/history", headers=courier))
     assert [entry["new_status"] for entry in history] == ["assigned", "in_progress", "completed"]
+    assert checked(client.put(order_path + "/receipt", headers=customer))["status"] == "returned"
+    assert order_status() == "returned"
+    assert checked(client.get(confirmation_path, headers=customer)) == [record]

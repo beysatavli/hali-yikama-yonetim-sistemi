@@ -5,7 +5,8 @@ Birleşik sunum sürümü kökteki `database/` dizininde bulunan SQL 01–75
 dizinindeki beş uygulama adımını, ardından SQL 72–75'i ve
 `backend/sql/pickup_item_counts.sql`, `backend/sql/carpet_texture.sql` ve
 `backend/sql/order_item_stain_treatment.sql` ve
-`backend/sql/vendor_facility_locations.sql` adımlarını uygular. Kurulu demo
+`backend/sql/vendor_facility_locations.sql` ve SQL 76 için
+`backend/sql/carpet_profiles_preorder_media.sql` adımlarını uygular. Kurulu demo
 veritabanında dosya özetleri doğrulanır ve yalnızca yeni adımlar uygulanır.
 
 `beyza` dalını tek başına çalıştırırken `BACKEND_SQL_DIR` değişkeni için
@@ -27,6 +28,16 @@ uvicorn app.main:app --reload
 OpenAPI sözleşmesi `/docs` adresindedir. Müşteri teslim onayı normal siparişi
 `delivered`, ret sonrası geri teslimi `returned` durumuna taşır. Komisyon ve
 hakediş API uçları yöneticiye okuma erişimi sağlar.
+
+API istek günlüğü HTTP yöntemini, uç şablonunu, durum kodunu ve süreyi
+Uvicorn günlüklerine yazar. Tanımlanamayan uçlar ortak bir etiketle kaydedilir.
+
+Yeni yerel demo verisinde Moda Halı Bakım öne çıkar, `DEMO10` kodu %10 indirim
+sağlar ve Kahve lekesi için adet tarifesi bulunur. Destek bilgileri kurgusaldır
+ve bakım modu başlangıçta kapalıdır. Yeniden kurulum mevcut ayarları korur.
+Kadıköy fiyat karşılaştırmasında Moda Halı Bakım ve Cadde Halı Bakım seçilebilir.
+6 m² yün halı için ilk firma 840 TL, ikinci firma alım ve teslim ücretleri
+dahil 790 TL ön fiyat gösterir.
 
 ## Alımda halı adedi doğrulaması
 
@@ -534,6 +545,7 @@ kanallar açılmadan önce tamamlanmalıdır.
 | --- | --- |
 | Siparişin analiz izin metnini ve kararını oku | `GET /api/orders/{order_id}/policies` |
 | Analiz iznini ver veya geri çek | `PUT /api/orders/{order_id}/ai-consent` |
+| Halı kartında siparişsiz analiz iznini oku, ver veya geri çek | `GET` veya `PUT /api/evidence/carpet/{carpet_id}/ai-consent` |
 | Fotoğraf analizi iste veya geçmişini oku | `POST` veya `GET /api/evidence/photos/{photo_id}/analyses` |
 | Düzgün yönlendirilmiş ölçüm fotoğrafı | `GET /api/evidence/photos/{photo_id}/analysis-image` |
 | Referans ölçümünü hesapla | `POST /api/evidence/photos/{photo_id}/measurements/preview` |
@@ -571,10 +583,29 @@ saat yönünde `{"x": 0.2, "y": 0.1}` biçiminde normalleştirin ve referansın
 `reference_width_m`, `reference_length_m` değerlerini gönderin. Sunucu
 perspektifi düzelterek `width_m`, `length_m` ve `sqm` tahminini verir.
 
-Halı kartı kaydı, müşterinin gönderdiği `carpet_type_id`, `texture` veya
+Halı kartı kaydı, müşterinin gönderdiği `carpet_type_id`, `texture`, `has_stains` veya
 birlikte verilen `width_m` ve `length_m` alanlarına dayanır. Güncelleme
 fotoğrafın bağlı olduğu müşterinin aktif halısı ve başarılı analizle
 sınırlıdır. Önceden verilen siparişin beyanı ve orijinal analiz geçmişi korunur.
+
+### Halılarım üzerinden siparişsiz analiz
+
+1. Halı kartı oluşturun. `GET /api/evidence/carpet/{carpet_id}/photo-consent` ile
+   fotoğraf saklama metnini okuyun. Aynı uca `PUT` ile
+   `{"decision":"granted","consent_version":"1"}` gönderin. Ardından
+   `POST /api/evidence/carpet/{carpet_id}/photos` ucuna multipart `file` gönderin.
+2. `GET /api/evidence/carpet/{carpet_id}/ai-consent` ile ayrı analiz metnini
+   ve sürümünü alın. Aynı uca `PUT` ile `decision` ve dönen `consent_version`
+   değerini gönderin. Yalnız halının sahibi analiz isteyebilir.
+3. Fotoğraf kimliğiyle yukarıdaki analiz, geçmiş ve ölçüm uçlarını kullanın.
+   Siparişsiz analiz yanıtında `carpet_id` dolu ve `order_item_id` boştur.
+4. Müşteri, inceleyip onayladığı alanları `carpet-profile` ucuna gönderir.
+   SQL 76, kaynak analiz kimliğiyle kart sürümü oluşturur ve güncel kartı
+   yeniler. Doku güncel karttaki `texture` alanına kaydedilir. Kart daha sonra
+   `GET /api/carpets/{carpet_id}` ile okunur ve siparişte kullanılabilir.
+
+AI izni geri çekildikten sonra müşteri önceki sonuçlarını okuyabilir. Yeni
+analiz, analiz önizlemesi ve AI sonucundan kart kaydetme için yeniden izin gerekir.
 
 `CARPET_ANALYSIS_PROVIDER=openai` doğrudan OpenAI Responses API'yi kullanır.
 `CARPET_ANALYSIS_TOKEN` sağlayıcı anahtarıdır. `CARPET_ANALYSIS_MODEL` görsel
@@ -584,6 +615,32 @@ sürümünü verir. Kayıtta bu sürüme sağlayıcı ve istem sürümü eklenir
 Analiz, fotoğraf için geçerli müşteri izniyle başlatılır.
 [Görsel girdi](https://developers.openai.com/api/docs/guides/images-vision?api-mode=responses)
 [Yapılandırılmış çıktı](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+### Gemini ile gerçek fotoğraf analizi
+
+Google AI Studio'dan aldığınız Gemini anahtarını sunucudaki `backend/.env`
+dosyasında veya dağıtım ortamının gizli değişkenlerinde tanımlayın.
+
+```dotenv
+CARPET_ANALYSIS_PROVIDER=gemini
+GEMINI_API_KEY=
+CARPET_ANALYSIS_MODEL=gemini-3.5-flash-lite
+CARPET_ANALYSIS_MODEL_VERSION=v1
+```
+
+Gemini, müşteri AI izni verdikten sonra üstverileri temizlenmiş JPEG kopyasını
+alır. Gemini'den en fazla üç bulgu istenir. Sunucu dönen halı türü, doku,
+leke ve hasar bulgularını tam JSON şemasına göre doğrular. Gemini HTTP 503
+döndürürse sunucu kısa aralıklarla en fazla iki kez yeniden dener.
+Analiz geçmişinde model kimliği ve `gemini-v1/`
+önekli sürüm görünür. Model değiştiğinde veya değerlendirme kuralları
+güncellendiğinde sürüm değerini artırarak yeni analiz alınabilir.
+[Gemini görsel girdi](https://aistudio.google.com/docs/image-understanding?generate-content=true) ·
+[Gemini yapılandırılmış çıktı](https://aistudio.google.com/docs/structured-output?generate-content=true)
+
+API'yi yeniden başlattıktan sonra mevcut fotoğraf analiz ekranını kullanın.
+Yerel demo API'sini kurgusal bir halı görseliyle sınamak için depo kökünde
+`.venv/bin/python scripts/demo_smoke.py --gemini-photo-analysis` çalıştırın.
 
 Paylaşımına izin verilen etiketli fotoğrafları manifestle aynı dizinde veya
 onun altında tutun. `expected` alanı `["stain"]`, `["damage"]`, iki bulgu

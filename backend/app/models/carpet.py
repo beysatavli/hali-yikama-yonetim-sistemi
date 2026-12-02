@@ -21,7 +21,9 @@ class Carpet(Base):
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     color: Mapped[str | None] = mapped_column(String(100))
+    texture: Mapped[str | None] = mapped_column(String(120))
     description: Mapped[str | None] = mapped_column(Text)
+    has_stains: Mapped[bool | None] = mapped_column(Boolean)
     length_m: Mapped[Decimal | None] = mapped_column(Numeric(8, 3))
     width_m: Mapped[Decimal | None] = mapped_column(Numeric(8, 3))
     sqm: Mapped[Decimal | None] = mapped_column(

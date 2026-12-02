@@ -1,6 +1,11 @@
+from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.enums.order_status import OrderStatus
+from app.schemas.quality_control import QualityResult
 
 
 class OrderAddressCreate(BaseModel):
@@ -52,3 +57,31 @@ class OrderCreate(BaseModel):
     pickup_address: OrderAddressCreate
     delivery_address: OrderAddressCreate
     items: list[OrderItemCreate] = Field(min_length=1)
+
+
+class OperationCarpetRead(BaseModel):
+    order_item_id: int
+    declared_name: str
+    tracking_code: UUID
+    qr_url: str
+    has_before_photo: bool
+    has_after_photo: bool
+    quality_result: QualityResult | None = None
+
+
+class OrderOperationRead(BaseModel):
+    order_id: int
+    order_number: str
+    status: OrderStatus
+    updated_at: datetime
+    quote_accepted: bool
+    payment_verified: bool
+    allowed_next_statuses: list[OrderStatus]
+    carpets: list[OperationCarpetRead]
+
+
+class OperationQueueRead(BaseModel):
+    items: list[OrderOperationRead]
+    offset: int
+    limit: int
+    has_more: bool

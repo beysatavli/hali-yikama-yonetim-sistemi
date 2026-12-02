@@ -15,12 +15,18 @@ class OrderRepository:
         return order
 
     @staticmethod
-    def get_by_id(session: Session, order_id: int) -> Order | None:
+    def get_by_id(
+        session: Session, order_id: int, *, lock: bool = False, vendor_id: int | None = None,
+    ) -> Order | None:
         statement = (
             select(Order)
             .options(selectinload(Order.items).selectinload(OrderItem.extra_service_requests), selectinload(Order.addresses))
             .where(Order.id == order_id)
         )
+        if vendor_id is not None:
+            statement = statement.where(Order.vendor_id == vendor_id)
+        if lock:
+            statement = statement.execution_options(populate_existing=True).with_for_update()
         return session.scalar(statement)
 
     @staticmethod

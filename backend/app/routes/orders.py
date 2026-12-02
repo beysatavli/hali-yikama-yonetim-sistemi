@@ -1,18 +1,27 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_role
 from app.auth.ownership import get_active_vendor_id_for_user
 from app.database import get_db
+from app.demo_environment import is_demo_database
+from app.enums.order_operations import OPERATION_ROLES_BY_STATUS
 from app.enums.order_status import OrderStatus
 from app.repositories.order_repository import OrderRepository
-from app.schemas.order import OrderCreate
-from app.schemas.payment import CustomerPaymentStatus
+from app.routes.appointment_errors import appointment_errors
+from app.routes.financial_errors import financial_errors
+from app.schemas.order import OperationQueueRead, OrderCreate
+from app.schemas.payment import CustomerPaymentStatus, DemoPaymentRequest
+from app.services.demo_payment_service import settle_demo_payment
+from app.services.order_operations_service import list_operation_queue
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
+from app.services.subscription_usage_service import SubscriptionLimitReached
+from app.services.system_parameter_service import OrderEstimateRequired, OrderIntakePaused
 
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
+ORDER_VIEW_ROLES = {"vendor_owner", "vendor_manager", "operations_staff", "quality_control"}
 
 
 def serialize_order(order):
@@ -54,6 +63,7 @@ def serialize_order(order):
                 "declared_width_m": float(item.declared_width_m) if item.declared_width_m is not None else None,
                 "declared_sqm": float(item.declared_sqm) if item.declared_sqm is not None else None,
                 "declared_has_stains": item.declared_has_stains,
+                "stain_treatment_requested": item.stain_treatment_requested,
                 "declared_condition_description": item.declared_condition_description,
                 "customer_note": item.customer_note,
                 "requested_extra_services": [
@@ -82,6 +92,10 @@ def create_order(
     try:
         order = OrderService.create_order(session, user["user_id"], order_data.model_dump())
         return serialize_order(order)
+    except OrderIntakePaused as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except (OrderEstimateRequired, SubscriptionLimitReached) as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except ValueError as error:
         session.rollback()
         message = str(error)
@@ -119,11 +133,52 @@ def get_vendor_orders(
             session,
             user["user_id"],
             vendor_id=vendor_id,
-            allowed_roles={"vendor_owner", "vendor_manager", "operations_staff", "quality_control"},
+            allowed_roles=ORDER_VIEW_ROLES,
         )
     except HTTPException as error:
         raise HTTPException(status_code=404, detail="Siparişler bulunamadı.") from error
     return [serialize_order(order) for order in OrderService.get_vendor_orders(session, active_vendor_id)]
+
+
+@router.get("/vendor/{vendor_id}/operations", response_model=OperationQueueRead)
+def get_vendor_operations(
+    response: Response,
+    vendor_id: int = Path(gt=0, le=2**63 - 1),
+    status: OrderStatus | None = None,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    try:
+        queue = list_operation_queue(session, user["user_id"], vendor_id, status=status, offset=offset, limit=limit)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    response.headers["Cache-Control"] = "no-store"
+    return queue
+
+
+@router.get("/vendor/{vendor_id}/{order_id}")
+def get_vendor_order(
+    response: Response,
+    vendor_id: int = Path(gt=0, le=2**63 - 1),
+    order_id: int = Path(gt=0, le=2**63 - 1),
+    user: dict = Depends(require_role("vendor_staff")),
+    session: Session = Depends(get_db),
+):
+    try:
+        active_vendor_id = get_active_vendor_id_for_user(
+            session, user["user_id"], vendor_id=vendor_id, allowed_roles=ORDER_VIEW_ROLES,
+        )
+    except HTTPException as error:
+        raise HTTPException(status_code=404, detail="Sipariş bulunamadı.") from error
+    order = OrderRepository.get_by_id(session, order_id, vendor_id=active_vendor_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Sipariş bulunamadı.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return serialize_order(order)
 
 
 @router.get("/{order_id}")
@@ -149,6 +204,34 @@ def get_order_payment(
     return payment
 
 
+@router.post("/{order_id}/payment/demo", response_model=CustomerPaymentStatus)
+def process_demo_payment(
+    body: DemoPaymentRequest,
+    response: Response,
+    order_id: int = Path(gt=0, le=2**63 - 1),
+    user: dict = Depends(require_role("customer")),
+    session: Session = Depends(get_db),
+):
+    if not is_demo_database(session.get_bind().url):
+        raise HTTPException(404, detail="Demo ödeme bu ortamda kullanılamıyor.")
+    with financial_errors(session):
+        payment = settle_demo_payment(session, user["user_id"], order_id, body)
+        session.commit()
+        session.refresh(payment)
+    response.headers["Cache-Control"] = "no-store"
+    return payment
+
+
+@router.patch("/{order_id}/cancel")
+def cancel_order(
+    order_id: int,
+    user: dict = Depends(require_role("customer")),
+    session: Session = Depends(get_db),
+):
+    with appointment_errors(session):
+        return serialize_order(OrderService.cancel_customer_order(session, user["user_id"], order_id))
+
+
 @router.patch("/{order_id}/status")
 def update_order_status(
     order_id: int,
@@ -171,14 +254,7 @@ def update_order_status(
         OrderStatus.RETURNED: {"vendor_owner", "vendor_manager", "courier"},
         OrderStatus.AWAITING_PAYMENT: {"vendor_owner", "vendor_manager"},
         OrderStatus.PAID: {"vendor_owner", "vendor_manager"},
-        OrderStatus.WASHING: {"vendor_owner", "vendor_manager", "operations_staff"},
-        OrderStatus.STAIN_TREATMENT: {"vendor_owner", "vendor_manager", "operations_staff"},
-        OrderStatus.WASHED: {"vendor_owner", "vendor_manager", "operations_staff"},
-        OrderStatus.DRYING: {"vendor_owner", "vendor_manager", "operations_staff"},
-        OrderStatus.QUALITY_CONTROL: {"vendor_owner", "vendor_manager", "quality_control"},
-        OrderStatus.REWORK: {"vendor_owner", "vendor_manager", "quality_control"},
-        OrderStatus.PACKAGED: {"vendor_owner", "vendor_manager", "operations_staff"},
-        OrderStatus.READY_FOR_DELIVERY: {"vendor_owner", "vendor_manager", "operations_staff"},
+        **OPERATION_ROLES_BY_STATUS,
         OrderStatus.OUT_FOR_DELIVERY: {"vendor_owner", "vendor_manager", "courier"},
         OrderStatus.DELIVERED: {"vendor_owner", "vendor_manager", "courier"},
         OrderStatus.CANCELLED: {"vendor_owner", "vendor_manager"},
@@ -196,3 +272,13 @@ def update_order_status(
         return serialize_order(OrderService.update_order_status(session, order_id, new_status))
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
+
+
+@router.put("/{order_id}/receipt")
+def confirm_receipt(
+    order_id: int = Path(gt=0, le=2**63 - 1),
+    user: dict = Depends(require_role("customer")),
+    session: Session = Depends(get_db),
+):
+    with appointment_errors(session):
+        return serialize_order(OrderService.confirm_receipt(session, user["user_id"], order_id))

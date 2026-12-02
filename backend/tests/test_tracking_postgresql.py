@@ -10,14 +10,18 @@ from sqlalchemy import inspect as inspect_database, select
 from app.models.appointment import Appointment
 from app.models.carpet import Carpet
 from app.models.carpet_inspection import CarpetInspection
+from app.models.extra_service import ExtraService
 from app.models.order import Order
 from app.models.order_item import OrderItem
+from app.models.order_item_extra_service import OrderItemExtraService
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
 from app.models.role import Role
+from app.models.stain_type import StainType
 from app.models.transport_task import TransportTask, TransportTaskStatusHistory
 from app.models.user import User
+from app.models.vendor import Vendor
 from app.models.vendor_staff import VendorStaffRole
 from app.services.carpet_service import CarpetService
 from app.services.appointment_service import AppointmentService
@@ -25,7 +29,8 @@ from app.services.order_service import OrderService
 from app.services.transport_task_service import TransportTaskService
 from test_appointments_postgresql import pg_booking, pg_client, race  # noqa: F401
 from test_evidence_postgresql import image_bytes, media_store, offer, upload  # noqa: F401
-from test_facility_quotes_postgresql import checked, facility, inspect  # noqa: F401
+from test_facility_quotes_postgresql import checked, draft, facility, inspect, line, send  # noqa: F401
+from test_payments_postgresql import apply, begin, bind, decide_quote, provider_result
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
 
@@ -66,6 +71,84 @@ def test_tracking_qr_and_code_resolve_the_same_order_item(facility, pg_sessions,
     assert client.get(f"/api/order-items/by-code/{uuid4()}", headers=customer).status_code == 404
 
 
+def test_facility_scan_returns_only_the_matched_carpet_and_rejects_other_firm(
+    facility, pg_sessions, pg_client, media_store,
+):
+    data, client = facility, pg_client
+    first_item, second_item = data["items"]
+    owner = headers(data["owner"], "vendor_owner")
+    customer = headers(data["customer"], "customer")
+    with pg_sessions.begin() as session:
+        stain_type = session.scalar(select(StainType.id).where(StainType.code == "coffee"))
+        requested = session.scalar(select(ExtraService.id).where(ExtraService.code == "odor_removal"))
+        accepted = session.scalar(select(ExtraService.id).where(ExtraService.code == "antibacterial_wash"))
+        session.add(OrderItemExtraService(order_item_id=first_item, extra_service_id=requested,
+                                          customer_note="Koku kontrol edilsin"))
+        other_owner = User(full_name="Başka Firma Sahibi", phone_number=uuid4().hex[:20], password_hash="unused")
+        session.add(other_owner)
+        session.flush()
+        other_id = other_owner.id
+        session.add(Vendor(owner_user_id=other_id, company_name="Başka Test Firması",
+                           phone_number="5550000000", status="approved", reviewed_by=data["owner"],
+                           reviewed_at=datetime.now(timezone.utc)))
+        customer_name = session.get(User, data["customer"]).full_name
+
+    first_tracking = checked(client.get(f"/api/order-items/{first_item}/tracking", headers=owner))
+    second_tracking = checked(client.get(f"/api/order-items/{second_item}/tracking", headers=owner))
+    assert first_tracking["tracking_code"] != second_tracking["tracking_code"]
+    first_url = f"/api/order-items/by-code/{first_tracking['tracking_code']}"
+    second_url = f"/api/order-items/by-code/{second_tracking['tracking_code']}"
+    before_control = checked(client.get(first_url, headers=owner))["facility"]
+    assert before_control["inspection"] is None
+    assert before_control["carpet_type_name"]
+    assert before_control["accepted_quote_id"] is None
+    assert before_control["accepted_extra_services"] == []
+
+    inspections = inspect(client, data)
+    photo = checked(upload(client, data, data["owner"], phase="inspection", inspection_id=inspections[0]["id"]), 201)
+    stain = checked(client.post(f"/api/evidence/order-item/{first_item}/stains", headers=owner, json={
+        "inspection_id": inspections[0]["id"], "stain_type_id": stain_type, "quantity": 2,
+    }), 201)
+
+    quote = draft(client, data)
+    for inspection in inspections:
+        checked(line(client, data, quote, inspection), 201)
+    checked(line(client, data, quote, inspections[0], line_type="extra_service", extra_service_id=accepted,
+                 pricing_unit="per_carpet", quantity=1, unit_price="20.00", description="Onaylı ek işlem"), 201)
+    checked(send(client, data, quote))
+    checked(client.post(f"/api/quotes/{quote['id']}/decision", headers=customer, json={"decision": "accepted"}))
+
+    first_response = client.get(first_url, headers=owner)
+    first = checked(first_response)
+    second = checked(client.get(second_url, headers=owner))
+    assert first_response.headers["cache-control"] == "private, no-store"
+    assert first["order_item_id"] == first_item and second["order_item_id"] == second_item
+    assert first["declared_name"] == "Salon" and second["declared_name"] == "Koridor"
+    assert first["status"] == second["status"] == "awaiting_payment"
+    assert first["facility"]["customer_name"] == customer_name
+    assert first["facility"]["inspection"] == inspections[0]
+    assert second["facility"]["inspection"] == inspections[1]
+    assert first["facility"]["requested_extra_services"] == [{
+        "extra_service_id": requested, "name": "Koku giderme", "customer_note": "Koku kontrol edilsin",
+    }]
+    assert first["facility"]["accepted_quote_id"] == quote["id"]
+    accepted_line, = first["facility"]["accepted_extra_services"]
+    assert (accepted_line["extra_service_id"], accepted_line["description"], accepted_line["quantity"]) == (
+        accepted, "Onaylı ek işlem", 1,
+    )
+    assert first["facility"]["evidence"]["stains"][0]["id"] == stain["id"]
+    assert first["facility"]["evidence"]["stains"][0]["stain_type_name"] == "Kahve"
+    assert first["facility"]["evidence"]["photos"][0]["content_url"] == photo["content_url"]
+    assert second["facility"]["requested_extra_services"] == second["facility"]["accepted_extra_services"] == []
+    assert all(entries == [] for entries in second["facility"]["evidence"].values())
+    assert "facility" not in checked(client.get(first_url, headers=customer))
+
+    other = headers(other_id, "vendor_owner")
+    for url in (first_url, second_url, photo["content_url"]):
+        assert client.get(url, headers=other).status_code == 404
+    assert client.get(photo["content_url"], headers=owner).content == image_bytes()
+
+
 def test_tracking_foreign_user_and_unassigned_courier_are_rejected(facility, pg_client):
     data, client = facility, pg_client
     path = f"/api/order-items/{data['items'][0]}"
@@ -90,7 +173,8 @@ def test_only_assigned_active_courier_can_scan(facility, pg_sessions, pg_client)
         task_id = task.id
     path = f"/api/order-items/{data['items'][0]}/tracking"
     courier = headers(data["courier"], "courier")
-    assert client.get(path, headers=courier).status_code == 200
+    tracked = checked(client.get(path, headers=courier))
+    assert checked(client.get(f"/api/order-items/by-code/{tracked['tracking_code']}", headers=courier)) == tracked
     with pg_sessions() as session:
         TransportTaskService.update_status(session, data["owner"], task_id, "cancelled")
     assert client.get(path, headers=courier).status_code == 404
@@ -159,12 +243,31 @@ def test_passport_preserves_declared_snapshot_and_control_quote_evidence(
     assert passport["has_more"] is False
 
 
+def test_passport_lists_only_verified_order_payments(facility, pg_sessions, pg_client):
+    data, client = facility, pg_client
+    customer = headers(data["customer"], "customer")
+    decide_quote(client, data)
+    carpet_id = carpet_data(pg_sessions, data)
+    path = f"/api/carpets/{carpet_id}/passport"
+    failed = bind(pg_sessions, begin(pg_sessions, data))
+    apply(pg_sessions, provider_result(failed, status="failed"))
+    successful = bind(pg_sessions, begin(pg_sessions, data))
+    assert checked(client.get(path, headers=customer))["history"][0]["order_payments"] == []
+
+    apply(pg_sessions, provider_result(successful))
+    response = client.get(path, headers=customer)
+    assert response.headers["cache-control"] == "private, no-store"
+    payment = checked(client.get(f"/api/orders/{data['order']}/payment", headers=customer))
+    assert payment["status"] == "succeeded"
+    assert checked(response)["history"][0]["order_payments"] == [payment]
+
+
 def test_passport_is_customer_private_and_empty_history_is_supported(facility, pg_sessions, pg_client):
     data, client = facility, pg_client
     carpet_id = carpet_data(pg_sessions, data)
     path = f"/api/carpets/{carpet_id}/passport"
     assert client.get(path).status_code == 401
-    assert client.get(path, headers=headers(data["owner"], "vendor_owner")).status_code == 403
+    assert client.get(path, headers=headers(data["courier"], "courier")).status_code == 403
     with pg_sessions() as session:
         foreign = User(full_name="Başka Müşteri", phone_number=uuid4().hex[:20], password_hash="unused")
         foreign.roles.append(session.scalar(select(Role).where(Role.code == "customer")))

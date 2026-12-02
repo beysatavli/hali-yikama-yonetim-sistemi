@@ -2,14 +2,18 @@
 
 Bu görseller, kullanıcının yüklediği `ER diyagramı.pgerd` dosyasındaki şema metadata'sından programatik olarak üretilmiştir. Gerçek veritabanı verisi içermez. Öğrencinin kendi hazırladığı yerleşimi ve tablo/ilişki adlarını kaynak olarak kullanır; yerleşim Graphviz ile yeniden düzenlenmiştir.
 
+[Proje belge dizini](../../README.md)
+
 ## Açılacak dosyalar
 
-- **ER_Diyagramlari.pdf:** genel şema ve yedi bölümün bir araya getirildiği 8 sayfalık vektör PDF. Yazılar yakınlaştırıldığında net kalır.
-- **00_genel_er.svg / .png:** 36 tablo ve 74 yabancı anahtarın genel görünümü. Genel görünüm kutularında yalnızca PK alanları listelenir; ayrıntılar bölüm dosyalarındadır.
-- **01–07:** okunaklı bölüm görselleri (SVG, PNG, PDF) ve yeniden üretim için DOT kaynakları.
-- **08_tam_sema.svg / .pdf:** tüm sütunları ve bütün 74 FK'yi gösteren büyük şema; yakınlaştırarak kullanın.
-- **iliski_listesi.csv:** her çizginin alanları ve kardinalitesi.
-- **kaynak_ER_diyagrami.pgerd:** kullanıcıdan gelen özgün pgAdmin diyagram dosyası.
+| Dosya | İçerik |
+| --- | --- |
+| [Birleşik ER PDF](ER_Diyagramlari.pdf) | Genel görünümü ve yedi bölümü içeren 8 sayfalık çizim |
+| Genel görünüm · [SVG](00_genel_er.svg) · [PNG](00_genel_er.png) | 36 tablo ve 74 yabancı anahtar |
+| Tam şema · [PDF](08_tam_sema.pdf) · [SVG](08_tam_sema.svg) | Kaynak diyagramdaki bütün sütunlar ve ilişkiler |
+| [Bölüm önizlemeleri](#bölüm-önizlemeleri) | Konu bazında PNG ve SVG görselleri |
+| [İlişki listesi](iliski_listesi.csv) | Yabancı anahtar alanları ve kardinaliteler |
+| [pgAdmin kaynak dosyası](kaynak_ER_diyagrami.pgerd) · [ZIP paketi](Hali_Yikama_ER_Diyagramlari.zip) | Düzenlenebilir kaynak ve çevrimdışı dosyalar |
 
 ## Çizgiler nasıl okunur?
 

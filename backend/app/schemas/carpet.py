@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from app.schemas.carpet_analysis import Texture
 
 
 class CarpetCreate(BaseModel):
@@ -9,7 +10,9 @@ class CarpetCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     carpet_type_id: int | None = Field(default=None, gt=0)
     color: str | None = Field(default=None, max_length=100)
+    texture: Texture | None = None
     description: str | None = None
+    has_stains: bool | None = Field(default=None, strict=True)
     length_m: Decimal | None = Field(default=None, gt=0, max_digits=8, decimal_places=3)
     width_m: Decimal | None = Field(default=None, gt=0, max_digits=8, decimal_places=3)
 

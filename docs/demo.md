@@ -1,5 +1,172 @@
 # Demo 0.1 — yerel tarayıcı
 
+## Develop birleştirme provası
+
+`integration/develop-sunum` dalı `develop` geçmişiyle beraber
+Gamze'nin SQL 70–71 korumalarını, Selma'nın firma yorumu ve şikâyet
+ekranlarını ve birleşik prova panellerini içerir. Kurulum SQL 01–75 ve
+beş backend SQL adımını uygular.
+
+Birleşik demo çalışırken iki API akışı ayrı kurgusal siparişlerle sınanabilir.
+
+```bash
+.venv/bin/python scripts/demo_smoke.py --through-delivery
+.venv/bin/python scripts/demo_smoke.py --through-return
+```
+
+İlk akış kesin teklif kabulü, demo ödemesi, halı bazında kalite kontrol,
+QR teslimi ve müşteri onayıyla `delivered` olur. İkinci akış teklif reddi,
+kurye QR kaydı ve müşteri onayıyla `returned` olur. Geri teslim kontrolü
+ödeme denemesi oluşmadığını ve siparişin yıkamaya girmediğini doğrular.
+
+## 25 Kasım birleşik prova
+
+Yerel `integration/birlesik-demo-prova` dalı backend `d99e95e`, SQL
+`gamze/5b8c835`, Flutter `selma/9d39220` ve React panelleri
+`melike/e96b55d` kaynaklarını birleştirir. Flutter paket kilidi yerel SDK ile
+çözümlendi. Demo kendi PostgreSQL kümesini ve aşağıdaki loopback portlarını
+kullanır.
+
+Temiz kurulumda SQL 01–69 ve dört backend adımı çalıştı. Kurgusal sipariş
+**#5** ön fiyat ve alımdan sonra kesin teklif, simüle ödeme, kalite kontrol,
+QR teslimi ve müşteri onayıyla `delivered` durumuna geçti. Chrome'da müşteri
+ve firma ekranları teslim sonucunu gösterdi. Admin API aynı siparişi
+doğruladı. Admin panelinin Firma Yönetimi gerçek kaydı gösterdi.
+
+PostgreSQL üzerinde **511 backend testi** ve **2 SQL regresyonu** geçti.
+**26 Flutter**, **24 firma paneli** ve **4 admin paneli** testi geçti.
+Üç arayüz derlendi. React panellerinin lint kontrolleri ve Flutter analizi
+temizdi. Npm bağlantısında sertifika doğrulaması başarısız olduğu için panel
+testleri daha önce kurulmuş bağımlılıklarla yapıldı. Firma panelindeki altı
+geliştirme bağımlılığının sürümü kaynak kilidinden farklıydı.
+
+### Sunum ekranlarının doğrulaması
+
+Kurye hesabı **Görevlerim** ekranında kendi görevlerini görür. Müşteri teslim
+kodunu Flutter ekranından kopyalayabilir. Kurye kodu **Teslim QR kodu** alanına
+yapıştırır veya tarayıcı destekliyorsa kamerayla okur. Panel her halının
+kanıtı kaydedildiğinde **Görevi Tamamla** işlemini açar. Sipariş müşteri
+onayıyla kapanır.
+
+Chrome'da sipariş **#6** için müşteri kodu kuryeye aktarıldı. Kurye görevi
+**#5**, bir QR kanıtıyla tamamlandı ve müşteri onayıyla sipariş teslim edildi.
+Admin panelinde aynı siparişin geçmişi, kullanıcılar ve dönem raporu açıldı.
+Kurgusal şikâyet **#1** incelemeye alındı ve karar PostgreSQL'den doğrulandı.
+Kamera seçeneği tarayıcı desteğine bağlıdır. Bu provada kod kopyalama akışı
+kullanıldı.
+
+### Yol ve görsel analiz doğrulaması
+
+Rota API'si randevu pencerelerini kuş uçuşu, OSRM yol süresi veya Google Routes
+trafik tahminiyle hesaplayabilir. Yol modu iki örnek koordinatla gerçek OSRM
+yanıtı üzerinden doğrulandı. Trafik ve görsel analiz bağdaştırıcıları kontrollü
+sağlayıcı yanıtlarıyla sınandı. Demo fotoğraf gönderim ayarı kapalı başlar.
+Canlı model doğruluğunu ölçmek için etiketli görseller ve sağlayıcı ayarı
+gereklidir. Ayrıntılar [Backend ve API rehberinde](../backend/README.md).
+
+### Sunumda fotoğraf analizi
+
+Yerel demo API'si çalışırken kurgusal halı görseliyle izin ve analiz
+geçmişi akışı anahtarsız sınanabilir.
+
+```bash
+.venv/bin/python scripts/demo_smoke.py --photo-analysis
+```
+
+Komut müşteri fotoğrafı yükler, AI izni verilmeden firma analiz isteğinin
+403 döndüğünü doğrular ve izin sonrasında simüle leke sonucunu kaydeder.
+İzin geri çekildiğinde yeni analiz yine 403 döner. Terminal çıktısındaki
+`history_path`, [Swagger](http://127.0.0.1:8000/docs) üzerinden demo firma
+oturumuyla kaydedilen sonucu göstermek için kullanılabilir.
+
+Çıktıdaki model adı `demo-simulated-photo-analysis` ve mod `simulation`
+olarak görünür. Leke bölgesi ve güven sayısı kurgusaldır. Canlı model
+ölçümü için sağlayıcı ayarları ve etiketli fotoğraflar gerekir.
+
+Gemini ayarları `backend/.env` dosyasında tanımlanıp demo API'si yeniden
+başlatıldığında aşağıdaki komut aynı kurgusal görseli çalışan API üzerinden
+gerçek Gemini analizine gönderir. Çıktıda `mode: gemini` ve sağlayıcı sürümü
+görünür. [Gemini ayarları](../backend/README.md#gemini-ile-gerçek-fotoğraf-analizi)
+
+```bash
+.venv/bin/python scripts/demo_smoke.py --gemini-photo-analysis
+```
+
+### Firma randevuları, araçlar ve görev atama
+
+Firma panelinden randevu onaylama, reddetme, iptal etme ve müşteriye alternatif
+saat önerme işlemleri yapılır. Alım, teslimat ve geri teslim saat aralıkları
+açılabilir. Kapasite ve saat aralığının açık veya kapalı durumu API'ye kaydedilir.
+Araçlar eklenebilir, güncellenebilir ve arşivlenebilir.
+
+Chrome'da sipariş **#7** için alım randevusu **#10** onaylandı. Alım planlandı
+ve yeni **34PROVA07** aracı Demo Kurye'yle birlikte görev **#6**'ya atandı.
+Sipariş, randevu, araç ve görev kayıtları PostgreSQL'de doğrulandı.
+
+### Tesis, kesin teklif ve kalite kontrolü
+
+Firma panelinde **Sipariş Yönetimi → Detay → Tesis işlemlerini aç**
+yolundan tesise kabul, halı bazında fiziksel kontrol ve kesin teklif
+hazırlanır. Gönderilen teklif müşteri onayını bekler. **Yıkama Operasyonları**
+ödeme doğrulamasını ve sunucunun izin verdiği adımları gösterir. Her halının
+güncel kalite sonucu başarılı olduğunda paketleme açılır.
+
+Chrome'daki izole provada firma 6 m² fiziksel kontrol kaydetti ve ₺840,00
+kesin teklif gönderdi. Müşteri kararı ile demo ödeme kaydı API üzerinden
+hazırlandı. Firma ekrandan yıkama, kurutma, kalite kontrol ve paketlemeyi
+tamamlayıp siparişi `ready_for_delivery` durumuna taşıdı. Kontrol, teklif
+ve kalite kayıtları API'den tekrar okundu. Firma panelinin 30 testi, lint
+ve derleme kontrolleri geçti.
+
+### Firma finans kayıtları
+
+Firma sahibi veya yöneticisi **Ödemeler** menüsünde kendi firmasının ödeme,
+iade, komisyon ve hakediş kayıtlarını görür. Brüt tahsilat özeti sunucuda
+hesaplanır. Ödeme denemesinin doğrulama durumu ve hakedişin işlem durumu
+ayrı ayrı gösterilir.
+
+Chrome provasındaki kurgusal kayıtlarda iki doğrulanmış ödeme için
+₺1.680,00 brüt tahsilat, ₺25,00 kısmi iade, ₺84,00 komisyon ve
+₺50,00 bekleyen hakediş doğrulandı. Firma panelinin 34 testi geçti.
+
+### Firma personel yönetimi
+
+Firma sahibi veya yöneticisi **Personel Yönetimi** menüsünde mevcut bir
+hesabı kullanıcı numarasıyla firmaya ekleyebilir. Görev atama, görev kaldırma
+ve aktiflik değişiklikleri API'ye kaydedilir. Yönetici ataması firma sahibine
+açıktır. Kaldırılan görevler ayrıntıda geçmiş olarak görünür.
+
+Chrome provasındaki kurgusal personel adayı firmaya operasyon personeli
+olarak eklendi. Kalite kontrol görevi atandı ve kaldırıldı. Üyelik
+pasifleştirildikten sonra yeniden etkinleştirildi. API ve yeni oturum
+operasyon görevinin etkin, kalite görevinin geçmişte olduğunu doğruladı.
+37 firma paneli testi ile 57 personel ve araç API testi geçti.
+
+### Firma raporları
+
+Firma sahibi veya yöneticisi **Raporlar** menüsünde haftalık, aylık,
+yıllık ve özel tarih aralığı seçebilir. Sipariş durum filtresi adetleri
+değiştirir. Finans toplamları seçili dönemde gerçekleşen hareketleri gösterir.
+
+Chrome provasındaki kurgusal firma kayıtlarında iki yeni sipariş,
+bir teslim, ₺1.680,00 brüt tahsilat, ₺84,00 komisyon ve ₺25,00 tamamlanmış
+iade görüldü. Haftalık tarih sınırı ve teslim durum filtresi kontrol
+edildi. 39 firma paneli ve 526 backend testi geçti.
+
+### Admin kampanyaları ve bildirim şablonları
+
+**Kampanyalar ve Bildirimler** menüsünden platform veya onaylı firma
+kampanyası oluşturulabilir. Taslak düzenleme ve durum değişiklikleri API'ye
+kaydedilir. Arama, durum filtresi ve sayfalama sunucuda uygulanır.
+
+Bildirim şablonları kanal ve etkinlik durumuna göre listelenir. Yeni
+şablonlar pasif kaydedilir. Önizleme, girilen örnek değerleri
+API'de şablona uygular ve metni ekranda gösterir.
+
+Chrome provasındaki kurgusal kampanya düzenlendi, etkinleştirildi ve
+duraklatıldı. Pasif bildirim şablonunda sipariş numarası ile müşteri adı
+önizlendi. Sonuçlar API'den okundu. 527 backend ve 10 admin paneli testi geçti.
+
 ## 19 Kasım entegrasyon doğrulaması
 
 `integration/demo-nov19` dalı ön fiyat backend'ini, Selma'nın `8eed536`
@@ -59,10 +226,10 @@ python3 scripts/demo.py status
 
 | Ekran | Adres |
 | --- | --- |
-| Müşteri (Flutter web) | http://127.0.0.1:8080 |
-| Firma / kurye (React) | http://127.0.0.1:5173 |
-| Admin (React) | http://127.0.0.1:5174 |
-| API / Swagger | http://127.0.0.1:8010/docs |
+| Müşteri (Flutter web) | http://127.0.0.1:8082 |
+| Firma / kurye (React) | http://127.0.0.1:5183 |
+| Admin (React) | http://127.0.0.1:5184 |
+| API / Swagger | http://127.0.0.1:8000/docs |
 
 İlk açılış üç arayüzü derler. Sonraki açılış kaynaklar değişmişse yeniden derler.
 Kod değişikliklerinden sonra:
@@ -91,7 +258,7 @@ parolaları yeniden kurulumda değiştirilmez.
 
 Örnek firma **Moda Halı Bakım**, araç **34DEMO01**. Müşterinin iki halısı ve
 önümüzdeki yedi gün için 10:00–12:00 alım aralıkları oluşturulur. Kapasite dolarsa
-firma Randevular ekranından yeni aralık açabilir. Saatler tarayıcının yerel saatine
+firma **Randevular → Saat Aralıkları** ekranından yeni aralık açabilir. Saatler tarayıcının yerel saatine
 göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
 
 ## Beş dakikalık gösterim
@@ -102,17 +269,15 @@ göre görünür; örnek saatler Europe/Istanbul için hazırlanır.
    Firma detayından geri dönüp **Siparişlerim** sekmesinde yeni siparişi açın.
    Detayda firma onayı beklenir. Saat kaydı başarısız olursa
    aynı sipariş detayından tekrar saat seçilir; ikinci sipariş açılması gerekmez.
-3. Ayrı sekmede firma sahibiyle giriş yapın. **Randevular → Onayla**. Randevu
-   onaylanır, sipariş alıma planlanır. İkinci işlem hata verirse Sipariş Yönetimi'ndeki
-   **Alımı planla** ile aynı sipariş sürdürülebilir.
-4. **Görev ata** üzerinden Demo Kurye ve 34DEMO01'i seçin. Firma personeli ve araçlar
-   gerçek kayıtlardır; pasifleştirme ve yeni kayıt ekleme de API'ye gider.
+3. Ayrı sekmede firma sahibiyle giriş yapın. **Randevular → Onayla** seçeneğiyle
+   randevuyu onaylayın. Ardından **Alımı Planla** ile sipariş durumunu güncelleyin.
+4. **Araç ve Teslimatlar → Taşıma Görevleri → Görev Ata** üzerinden onaylanan
+   randevuyu, Demo Kurye'yi ve 34DEMO01 aracını seçip atamayı kaydedin.
 5. Yeni bir sekmede firma adresine kurye hesabıyla giriş yapın. **Görevlerim →
-   Alımı başlat → Halıları teslim aldım**. Kurye yalnızca kendi görevlerini görür.
+   Görevi Başlat → Halıları Teslim Aldım**. Kurye yalnızca kendi görevlerini görür.
 6. Müşteri sipariş listesine dönüp siparişi yeniden açın. **Halılar teslim alındı**
    görünür. Müşteri liste/detay ekranları aşağı çekilerek de yenilenebilir.
-   Firma/kurye ekranları sekiz saniyede bir yenilenir; **Yenile** ile hemen
-   kontrol edilebilir.
+   Firma ve kurye ekranlarında **Yenile** ile güncel kayıtlar okunur.
 7. Firma hesabında **Tesis ve Teklifler** menüsüne geçip aynı siparişi seçin.
    **Tesise kabul et → Fiziksel kontrolü başlat** ile her halının ölçü/tür/leke
    ve kondisyonunu kaydedin.
@@ -142,17 +307,17 @@ yeniden hesaplama ister. Koşullu geri teslim ücreti ayrı görünür, ön fiya
 toplamına katılmaz.
 
 Kesin teklifi reddeden müşteri geri teslim saati seçebilir. Firma
-**Randevular** ekranında **Geri teslim** türüyle saat açar ve müşterinin
+**Randevular → Saat Aralıkları** ekranında **Geri teslim** türüyle saat açar ve müşterinin
 talebini onaylar. **Araç ve Teslimatlar** ekranında kurye ile araç atanır.
 Atanmış kurye kendi **Görevlerim** ekranında geri teslimi başlatır ve görevi
-tamamlar. Kurye bildirimi randevuyu `completed` yapar. Sipariş, müşterinin
-kalıcı teslim onayı devreye alınana kadar `returning` aşamasında kalır.
+QR kanıtıyla tamamlar. Kurye bildirimi randevuyu `completed` yapar. Müşteri
+teslimi onayladığında sipariş `returned` olur.
 
 Yıkama ve kalite adımlarından sonra **Teslimata hazır** sipariş için firma
-**Randevular** ekranında **Teslimat** türüyle saat açar. Müşteri sipariş
+**Randevular → Saat Aralıkları** ekranında **Teslimat** türüyle saat açar. Müşteri sipariş
 detayından saat ister. Karşılıklı onaydan sonra firma kurye ve araç atar.
-Kurye **Görevlerim** ekranında **Teslimatı başlat** ve **Teslimat görevini
-tamamla** işlemlerini yapar. Müşteri sipariş detayı kurye görevinden sonra
+Kurye **Görevlerim** ekranında **Görevi Başlat** seçeneğini kullanıp QR kanıtlarını
+kaydeder ve **Görevi Tamamla** ile görevi kapatır. Müşteri sipariş detayı kurye görevinden sonra
 **Müşteri teslim onayı bekleniyor** durumunu gösterir.
 
 **Halı ve Fiyat Yönetimi** ekranında firma sahibi veya yöneticisi halı türü,
@@ -163,11 +328,11 @@ Müşteri leke beyanı otomatik leke işlem ücreti oluşturmaz.
 
 ## Veriler ve kapsam
 
-Başlatıcı yalnızca loopback üzerinden `55440` portunda ayrı PostgreSQL kümesi ve
+Başlatıcı yalnızca loopback üzerinden `55484` portunda ayrı PostgreSQL kümesi ve
 `hali_yikama_demo` veritabanını kullanır. Mevcut `.env` dosyalarına yazmaz.
 Veriler, günlükler, süreç numaraları ve yerel rastgele JWT anahtarı Git dışında
-`.demo/` altında tutulur. SQL 01–44 bir kurulum günlüğü ve dosya özetleriyle izlenir;
-kurulu ilk kurulum SQL'i değişirse kayıtları koruyarak durur. Örnek hesap, halı,
+`.demo/` altında tutulur. SQL 01–75 ve beş backend adımı kurulum günlüğü ve dosya özetleriyle izlenir.
+Kurulu bir SQL dosyası değişirse başlatıcı kayıtları koruyarak durur. Örnek hesap, halı,
 araç ve aynı gün/saat kayıtları tekrar eklenmez; tarihler ilerledikçe yeni günler açılır.
 
 Bu başlatıcı aynı bilgisayardaki yerel demo içindir. Örnek parola ve yerel PostgreSQL
@@ -202,22 +367,50 @@ Firma listeleri küçük demo verisi içindir; çok sayfalı operasyon arayüzü
 python3 scripts/demo_smoke.py
 ```
 
-Her çalıştırma **bir kurgusal ön fiyat, sipariş ve alım** ekler, sonuç numaralarını yazdırır
-ve kayıtları gösterim için korur. Yalnızca sabit `127.0.0.1:8010` adresini ve demo
-hesaplarını kullanır. Hata olursa yazdırılan sipariş numarası panelden sürdürülebilir.
+Her çalıştırma **bir kurgusal ön fiyat, sipariş ve alım** ekler ve kayıtları
+gösterim için korur. Yalnız bu kopyanın API sürecini ve demo hesaplarını
+kullanır. Simüle ödeme, kalite kontrol ve QR teslimini de doğrulamak için
+depo kökünde `.venv/bin/python scripts/demo_smoke.py --through-delivery`
+çalıştırılır.
 
 Backend testleri uygulama veritabanını kullanmaz. PostgreSQL değişkeni verildiğinde
 benzersiz geçici test veritabanları kurup sadece onları kaldırır; yerel demoyu önce açın:
 
 ```bash
 cd backend
-TEST_POSTGRES_ADMIN_URL=postgresql://demo_user@127.0.0.1:55440/postgres ../.venv/bin/python -m pytest -q
+DATABASE_URL=sqlite:// JWT_SECRET_KEY=local-demo-test-key-only \
+TEST_POSTGRES_ADMIN_URL=postgresql://demo_user@127.0.0.1:55484/postgres ../.venv/bin/python -m pytest -q
 ```
 
 Flutter: `cd frontend` ardından `flutter analyze`, `flutter test`.
 Firma paneli: `cd firma-panel` ardından `npm run lint`, `npm run build`.
 Admin prototipi: `cd admin-panel` ardından `npm ci`, `npm run build`.
 Tarayıcıda yukarıdaki adımlar ayrıca elle doğrulanmalıdır.
+
+### 30 Kasım ortak PostgreSQL provası
+
+İzole demo kopyasında kurulum 84 adımı uyguladı. Dört regresyon dosyası PostgreSQL’de `ON_ERROR_STOP=1` ile geçti ve test verilerini `ROLLBACK` ile geri aldı.
+
+- [SQL 54](../database/tests/54_orders_paid_before_service_guard.sql) kabul ve doğrulanmış ödeme olmadan yıkamaya geçişi engeller.
+- [SQL 60](../database/tests/60_quote_item_inspection_version_guard.sql) aynı halıya ait kesin teklif kalemlerinin tek fiziksel kontrol sürümünü kullanmasını sağlar.
+- [SQL 69](../database/tests/69_appointment_actor_authorization.sql) randevu açma ve onay yetkisini müşteri ve firma rollerine göre denetler.
+- [SQL 70](../database/tests/70_accepted_order_scope_and_address_history.sql) kabul sonrası kapsamı kilitler ve izinli adres değişikliklerini geçmişe yazar.
+
+Demo çalışırken depo kökünde SQL testlerini yeniden çalıştırın. Adres yerel demo başlatıcısının varsayılan PostgreSQL portunu kullanır.
+
+```bash
+(
+  for test_sql in database/tests/*.sql; do
+    psql -X -v ON_ERROR_STOP=1 \
+      -d postgresql://demo_user@127.0.0.1:55484/hali_yikama_demo \
+      -f "$test_sql" || exit 1
+  done
+)
+```
+
+PostgreSQL testleri etkin olarak backend paketi **568 test geçti, 1 uyarı** verdi. HTTP provası normal QR teslimini, teklif reddi sonrası geri teslimi, demo ödeme yeniden denemesini, simüle fotoğraf analizini ve firma sipariş kotasını doğruladı. Admin panelinde 15, firma panelinde 48 test geçti. İki panel de lint ve derleme kontrollerini geçti.
+
+Takip [teslim kanıtı #10](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/10) ve [veri bütünlüğü #16](https://github.com/beysatavli/hali-yikama-yonetim-sistemi/issues/16).
 
 15 Kasım 2026 Selma entegrasyonu doğrulaması (SQL 01–40):
 

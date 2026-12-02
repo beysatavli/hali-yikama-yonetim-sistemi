@@ -1,4 +1,5 @@
 from datetime import datetime
+from types import SimpleNamespace
 from uuid import uuid4
 
 import psycopg
@@ -6,18 +7,24 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
+from app.models.carpet_analysis import CarpetAnalysis, CarpetProfileVersion
 from app.models.evidence import CarpetMediaConsent, CarpetPhoto, MediaFile
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.role import Role
 from app.models.user import User
 from app.scripts.bootstrap_demo import CARPET_PROFILE_MEDIA_SQL, schema_files
+from app.schemas.carpet_analysis import FindingResult
+from app.services import carpet_analysis_service
+from app.services.carpet_analysis_provider import AnalysisFailed
 from app.services.order_policy_service import POLICY_VERSION
 from test_appointments_postgresql import pg_booking, pg_client  # noqa: F401
 from test_evidence_postgresql import image_bytes, media_store, offer, set_status, upload  # noqa: F401
 from test_facility_quotes_postgresql import checked, facility, inspect  # noqa: F401
+from test_order_estimates_postgresql import checkout, submit  # noqa: F401
 from test_transport_postgresql import pg_logistics, pg_sessions  # noqa: F401
 from test_transport_tasks import headers
+from test_vendor_discovery_postgresql import discovery  # noqa: F401
 
 
 def test_carpet_photo_round_trip_without_order(pg_client, pg_sessions, media_store):
@@ -68,7 +75,9 @@ def test_carpet_photo_round_trip_without_order(pg_client, pg_sessions, media_sto
     assert content.status_code == 200 and content.content == image_bytes()
     assert content.headers["cache-control"] == "private, no-store"
     assert pg_client.get(photo["content_url"], headers=stranger).status_code == 404
-    assert pg_client.get(f"/api/evidence/photos/{photo['id']}/analyses", headers=customer).status_code == 404
+    assert checked(pg_client.get(f"/api/evidence/photos/{photo['id']}/analyses", headers=customer)) == {
+        "items": [], "has_more": False,
+    }
     assert pg_client.post(f"/api/evidence/photos/{photo['id']}/links",
                           headers=customer, json={"stain_id": 1}).status_code == 404
 
@@ -109,6 +118,105 @@ def test_carpet_and_order_photos_keep_their_own_access(facility, pg_sessions, pg
     assert pg_client.get(order_photo["content_url"], headers=vendor).status_code == 200
     assert pg_client.get(photo["content_url"], headers=vendor).status_code == 404
     assert checked(pg_client.get(base + "/photos", headers=customer)) == [photo]
+
+
+def test_preorder_ai_requires_separate_consent_and_saves_customer_corrections(
+    checkout, pg_sessions, pg_client, media_store, monkeypatch,
+):
+    customer = headers(checkout["customer"], "customer")
+    vendor = headers(checkout["owner"], "vendor_owner")
+    card = checked(pg_client.post("/api/carpets/", headers=customer, json={
+        "name": "Yemek odası", "color": "Mavi", "description": "Saçaklı",
+    }), 201)
+    other_card = checked(pg_client.post("/api/carpets/", headers=customer, json={"name": "Koridor"}), 201)
+    base = f"/api/evidence/carpet/{card['id']}"
+    grant = {"decision": "granted", "consent_version": "1"}
+    checked(pg_client.put(base + "/photo-consent", headers=customer, json=grant))
+    photo = checked(pg_client.post(base + "/photos", headers=customer, files={
+        "file": ("carpet.png", image_bytes(), "image/png"),
+    }), 201)
+    path = f"/api/evidence/photos/{photo['id']}/analyses"
+    consent = base + "/ai-consent"
+    calls = []
+
+    def analyze(content):
+        assert content.startswith(b"\xff\xd8")
+        calls.append(content)
+        if len(calls) == 1:
+            raise AnalysisFailed("Analiz hizmeti geçici olarak kullanılamıyor.")
+        return FindingResult.model_validate({
+            "image_usable": True, "findings": [{"kind": "stain", "label": "Silinmiş iz", "confidence": 0.6}],
+            "texture": {"label": "Kısa havlı"},
+        })
+
+    monkeypatch.setattr(carpet_analysis_service, "configured_analyzer", lambda: SimpleNamespace(
+        name="customer-vision", version="test-1", analyze=analyze,
+    ))
+    assert checked(pg_client.get(consent, headers=customer))["decision"] is None
+    assert pg_client.put(consent, headers=vendor, json=grant).status_code == 404
+    assert pg_client.put(consent, headers=customer, json=grant | {"consent_version": "old"}).status_code == 409
+    assert pg_client.post(path, headers=customer).status_code == 403
+    assert pg_client.post(path, headers=vendor).status_code == 404
+    assert not calls
+    ai_grant = checked(pg_client.put(consent, headers=customer, json=grant))
+    assert "analiz hizmetine" in ai_grant["consent_text"]
+    assert checked(pg_client.put(consent, headers=customer, json=grant)) == ai_grant
+
+    failed = checked(pg_client.post(path, headers=customer), 201)
+    assert failed["status"] == "failed"
+    assert pg_client.put(f"{path}/{failed['id']}/carpet-profile", headers=customer,
+                         json={"has_stains": False}).status_code == 409
+    result = checked(pg_client.post(path, headers=customer), 201)
+    assert result["carpet_id"] == card["id"] and result["order_item_id"] is None
+    assert result["status"] == "succeeded"
+    assert result["raw_result"]["texture"]["label"] == "Kısa havlı"
+    assert checked(pg_client.post(path, headers=customer)) == result
+    assert len(calls) == 2
+    image = pg_client.get(f"/api/evidence/photos/{photo['id']}/analysis-image", headers=customer)
+    assert image.status_code == 200 and image.headers["cache-control"] == "private, no-store"
+    assert checked(pg_client.get(f"/api/carpets/{card['id']}", headers=customer)) == card
+
+    other_base = f"/api/evidence/carpet/{other_card['id']}"
+    checked(pg_client.put(other_base + "/photo-consent", headers=customer, json=grant))
+    checked(pg_client.put(other_base + "/ai-consent", headers=customer, json=grant))
+    other_photo = checked(pg_client.post(other_base + "/photos", headers=customer, files={
+        "file": ("other.png", image_bytes(), "image/png"),
+    }), 201)
+    assert pg_client.put(f"/api/evidence/photos/{other_photo['id']}/analyses/{result['id']}/carpet-profile",
+                         headers=customer, json={"has_stains": False}).status_code == 404
+
+    correction = f"{path}/{result['id']}/carpet-profile"
+    changes = {"carpet_type_id": checkout["type"], "texture": "Düz dokuma", "has_stains": False,
+               "width_m": "2.000", "length_m": "3.000"}
+    saved = checked(pg_client.put(correction, headers=customer, json=changes))
+    assert (saved["name"], saved["color"], saved["description"]) == ("Yemek odası", "Mavi", "Saçaklı")
+    assert saved["texture"] == "Düz dokuma" and saved["has_stains"] is False and saved["sqm"] == 6.0
+    assert checked(pg_client.put(correction, headers=customer, json=changes)) == saved
+    assert checked(pg_client.put(correction, headers=customer, json={"has_stains": True}))["has_stains"] is True
+
+    with pg_sessions() as session:
+        versions = session.scalars(select(CarpetProfileVersion).where(
+            CarpetProfileVersion.carpet_id == card["id"],
+        ).order_by(CarpetProfileVersion.version_number)).all()
+        assert [(row.version_number, row.source_ai_analysis_id, row.has_stains) for row in versions] == [
+            (1, result["id"], False), (2, result["id"], True),
+        ]
+        assert session.scalar(select(func.count()).select_from(OrderItem).where(
+            OrderItem.carpet_id == card["id"],
+        )) == 0
+
+    checked(pg_client.put(consent, headers=customer, json=grant | {"decision": "withdrawn"}))
+    assert checked(pg_client.get(base + "/photo-consent", headers=customer))["decision"] == "granted"
+    assert pg_client.post(path, headers=customer).status_code == 403
+    assert pg_client.put(correction, headers=customer, json=changes).status_code == 403
+    assert pg_client.get(path, headers=vendor).status_code == 404
+    assert checked(pg_client.get(path, headers=customer)) == {"items": [result, failed], "has_more": False}
+    reloaded = checked(pg_client.get(f"/api/carpets/{card['id']}", headers=customer))
+    assert reloaded == saved | {"has_stains": True}
+    order = checked(submit(pg_client, checkout, checkout["body"] | {"items": [{"carpet_id": card["id"]}]}), 201)["order"]
+    item = order["items"][0]
+    assert item["declared_carpet_type_id"] == checkout["type"]
+    assert (item["declared_width_m"], item["declared_length_m"], item["declared_has_stains"]) == (2, 3, True)
 
 
 PREORDER_MEDIA_STEP = next(
@@ -155,14 +263,11 @@ def test_preorder_migration_backfills_accepted_quote_photo_and_analysis(pg_sessi
     with pg_sessions() as session:
         photo = session.get(CarpetPhoto, photo_id)
         assert (photo.carpet_id, photo.order_item_id, photo.caption) == (carpet_id, item_id, "Kabul edilen kanıt")
-        analysis = session.execute(text(
-            "SELECT carpet_id, order_item_id, model_name FROM ai_analyses WHERE id = :analysis_id"
-        ), {"analysis_id": analysis_id}).one()
-        assert analysis == (carpet_id, item_id, "old-model")
+        analysis = session.get(CarpetAnalysis, analysis_id)
+        assert (analysis.carpet_id, analysis.order_item_id, analysis.model_name) == (carpet_id, item_id, "old-model")
         with pytest.raises(DBAPIError, match="AI analiz kaydı değiştirilemez"), session.begin_nested():
-            session.execute(text(
-                "UPDATE ai_analyses SET model_name = 'modified' WHERE id = :analysis_id"
-            ), {"analysis_id": analysis_id})
+            analysis.model_name = "modified"
+            session.flush()
         photo.caption = "Sonradan değişiklik"
         with pytest.raises(DBAPIError, match="kontrol kanıtı değiştirilemez"):
             session.flush()

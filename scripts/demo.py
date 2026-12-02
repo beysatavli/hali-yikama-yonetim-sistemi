@@ -20,8 +20,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".demo"
 PGDATA = STATE / "postgres"
-DB_PORT, API_PORT, FIRM_PORT, CUSTOMER_PORT = 55440, 8010, 5173, 8080
-ADMIN_PORT = 5174
+DB_PORT, API_PORT, FIRM_PORT, CUSTOMER_PORT = 55484, 8000, 5183, 8082
+ADMIN_PORT = 5184
 API_URL = f"http://127.0.0.1:{API_PORT}"
 FIRM_URL = f"http://127.0.0.1:{FIRM_PORT}"
 CUSTOMER_URL = f"http://127.0.0.1:{CUSTOMER_PORT}"
@@ -48,9 +48,12 @@ def environment():
         config_path.chmod(0o600)
     config = json.loads(config_path.read_text())
     env = os.environ.copy()
-    env.update(DEMO_MODE="1", DATABASE_URL=f"postgresql+psycopg://demo_user@127.0.0.1:{DB_PORT}/hali_yikama_demo",
+    env.update(DEMO_MODE="1", DEMO_DB_PORT=str(DB_PORT),
+               DATABASE_URL=f"postgresql+psycopg://demo_user@127.0.0.1:{DB_PORT}/hali_yikama_demo",
                JWT_SECRET_KEY=config["jwt_secret"], CORS_ORIGINS=f"{FIRM_URL},{CUSTOMER_URL},{ADMIN_URL}",
-               VITE_API_URL=API_URL, VITE_CUSTOMER_URL=CUSTOMER_URL)
+               VITE_API_URL=API_URL, VITE_CUSTOMER_URL=CUSTOMER_URL,
+               BACKEND_SQL_DIR=str(ROOT / "database"), MEDIA_ROOT=str(STATE / "media"),
+               CARPET_ANALYSIS_URL="", CARPET_ANALYSIS_TOKEN="", NOTIFICATION_RELAY_URL="")
     return env
 
 
@@ -138,7 +141,11 @@ def builds(env, force=False):
         if force or previous.get(name) != current[name] or not (panel / "dist/index.html").exists():
             run(["npm", "run", "build"], cwd=panel, env=env)
     if force or previous.get("musteri") != current["musteri"] or not (frontend / "build/web/index.html").exists():
-        run(["flutter", "build", "web", "--release", "--no-web-resources-cdn", f"--dart-define=API_BASE_URL={API_URL}"], cwd=frontend, env=env)
+        run(
+            ["flutter", "build", "web", "--release", "--no-web-resources-cdn", f"--dart-define=API_BASE_URL={API_URL}"],
+            cwd=frontend,
+            env=env,
+        )
     marker.write_text(json.dumps(current))
 
 

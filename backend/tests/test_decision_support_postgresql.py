@@ -1,8 +1,11 @@
+import json
+from base64 import b64decode
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
 
 import httpx
+import pytest
 from PIL import Image
 from sqlalchemy import func, select
 
@@ -31,8 +34,9 @@ from test_transport_tasks import headers
 from test_vendor_discovery_postgresql import discovery, ids  # noqa: F401
 
 
+@pytest.mark.parametrize("provider", ["relay", "gemini"])
 def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
-    admin, facility, media_store, pg_client, pg_sessions, monkeypatch,
+    admin, facility, media_store, pg_client, pg_sessions, monkeypatch, provider,
 ):
     customer = headers(facility["customer"], "customer")
     owner = headers(facility["owner"], "vendor_owner")
@@ -47,30 +51,50 @@ def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
     order = f"/api/orders/{facility['order']}"
     path = f"/api/evidence/photos/{photo['id']}/analyses"
     consent = {"version": POLICY_VERSION, "decision": "granted"}
+    model = "gemini-3.8-flash" if provider == "gemini" else "demo-findings"
+    version = "gemini-v1/test-v1" if provider == "gemini" else "test-v1"
     calls = []
 
     def handle(request: httpx.Request):
-        assert request.url.host == "analysis.example.test"
-        assert request.headers["Authorization"] == "Bearer isolated-analysis-token"
         body = request.read()
         assert b"private_original_description" not in body and b"private-filename.jpg" not in body
-        assert b"filename=\"carpet.jpg\"" in body and b"\xff\xd8" in body
+        if provider == "gemini":
+            assert request.url == f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            assert request.headers["x-goog-api-key"] == "isolated-gemini-key"
+            assert "Authorization" not in request.headers
+            image = json.loads(body)["contents"][0]["parts"][0]["inlineData"]
+            photo_bytes = b64decode(image["data"], validate=True)
+            assert image["mimeType"] == "image/jpeg" and photo_bytes.startswith(b"\xff\xd8")
+            with Image.open(BytesIO(photo_bytes)) as sent:
+                assert not sent.getexif()
+        else:
+            assert request.url.host == "analysis.example.test"
+            assert request.headers["Authorization"] == "Bearer isolated-analysis-token"
+            assert b"filename=\"carpet.jpg\"" in body and b"\xff\xd8" in body
         calls.append(body)
         if len(calls) == 1:
-            return httpx.Response(200, json={"image_usable": True, "findings": [
+            findings = {"image_usable": True, "findings": [
                 {"kind": "damage", "label": "Saçak", "confidence": 8},
-            ]})
-        return httpx.Response(200, json={"image_usable": True, "findings": [
-            {"kind": "stain", "label": "Leke izi", "confidence": 0.82},
-        ], "carpet_type": {"code": "shaggy", "label": "Shaggy", "confidence": 0.8},
-            "texture": {"label": "Uzun havlı", "confidence": 0.9}})
+            ]}
+        else:
+            findings = {"image_usable": True, "findings": [
+                {"kind": "stain", "label": "Leke izi", "confidence": 0.82},
+            ], "carpet_type": {"code": "shaggy", "label": "Shaggy", "confidence": 0.8},
+                "texture": {"label": "Uzun havlı", "confidence": 0.9}}
+        if provider == "gemini":
+            return httpx.Response(200, json={"candidates": [{
+                "finishReason": "STOP", "content": {"parts": [{"text": json.dumps(findings)}]},
+            }]})
+        return httpx.Response(200, json=findings)
 
     client = httpx.Client
     monkeypatch.setattr(carpet_analysis_provider.httpx, "Client",
                         lambda **kwargs: client(transport=httpx.MockTransport(handle), **kwargs))
+    monkeypatch.setenv("CARPET_ANALYSIS_PROVIDER", provider)
     monkeypatch.setenv("CARPET_ANALYSIS_URL", "https://analysis.example.test/predict")
     monkeypatch.setenv("CARPET_ANALYSIS_TOKEN", "isolated-analysis-token")
-    monkeypatch.setenv("CARPET_ANALYSIS_MODEL", "demo-findings")
+    monkeypatch.setenv("GEMINI_API_KEY", "isolated-gemini-key")
+    monkeypatch.setenv("CARPET_ANALYSIS_MODEL", model)
     monkeypatch.setenv("CARPET_ANALYSIS_MODEL_VERSION", "test-v1")
 
     assert pg_client.post(path).status_code == 401
@@ -84,7 +108,7 @@ def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
     response = pg_client.post(path, headers=customer)
     assert response.headers["cache-control"] == "private, no-store"
     result = checked(response, 201)
-    assert result["status"] == "succeeded" and result["model_version"] == "test-v1"
+    assert result["status"] == "succeeded" and result["model_version"] == version
     assert result["raw_result"]["findings"][0]["label"] == "Leke izi"
     assert result["raw_result"]["carpet_type"]["code"] == "shaggy"
     assert result["raw_result"]["texture"]["label"] == "Uzun havlı"
@@ -159,7 +183,7 @@ def test_photo_analysis_is_consent_bound_and_keeps_validated_history(
     assert analyses[0]["reference_id"] == photo["id"]
     assert analyses[0]["order_item_id"] == photo["order_item_id"]
     assert analyses[0]["details"] == {
-        "model_name": "demo-findings", "model_version": "test-v1", "result": result["raw_result"],
+        "model_name": model, "model_version": version, "result": result["raw_result"],
     }
     assert analyses[1]["details"]["result"] is None
     other_events = checked(pg_client.get(f"/api/admin/orders/{facility['orders'][1]}/timeline",

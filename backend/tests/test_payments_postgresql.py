@@ -7,10 +7,13 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import event, select
+from sqlalchemy.engine import make_url
 
+from app.demo_environment import is_demo_database
 from app.models.order import Order
 from app.models.payment import Payment, PaymentEvent
 from app.schemas.payment import ProviderPaymentBinding, VerifiedPaymentResult
+from app.services.order_policy_service import POLICY_VERSION
 from app.services.payment_service import PaymentService
 from test_appointments_postgresql import pg_booking, pg_client  # noqa: F401
 from test_facility_quotes_postgresql import checked, draft, facility, inspect, line, send  # noqa: F401
@@ -27,7 +30,7 @@ def decide_quote(client, data, decision="accepted", **price):
     return checked(client.post(
         f"/api/quotes/{quote['id']}/decision",
         headers=headers(data["customer"], "customer"),
-        json={"decision": decision},
+        json={"decision": decision, **({"terms_version": POLICY_VERSION} if decision == "accepted" else {})},
     ))["decision"]
 
 
@@ -68,6 +71,48 @@ def apply(pg_sessions, result):
 def order_status(pg_sessions, order_id):
     with pg_sessions() as session:
         return session.get(Order, order_id).status
+
+
+def test_demo_payment_database_guard_requires_explicit_local_demo(monkeypatch):
+    local = make_url("postgresql+psycopg://demo_user@127.0.0.1:55484/hali_yikama_demo")
+    monkeypatch.setenv("DEMO_DB_PORT", "55484")
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    assert not is_demo_database(local)
+    monkeypatch.setenv("DEMO_MODE", "1")
+    assert is_demo_database(local)
+    assert not is_demo_database(local.set(database="hali_yikama"))
+    assert not is_demo_database(local.set(host="db.example.test"))
+    assert not is_demo_database(local.set(port=5432))
+    assert not is_demo_database(local.set(query={"host": "db.example.test"}))
+
+
+def test_demo_payment_uses_quote_is_private_and_retries_safely(facility, pg_client, pg_sessions, monkeypatch):
+    data = facility
+    customer = headers(data["customer"], "customer")
+    path = f"/api/orders/{data['order']}/payment/demo"
+    failure = {"idempotency_key": str(uuid4()), "outcome": "failed"}
+    assert pg_client.post(path, headers=customer, json=failure).status_code == 404
+    monkeypatch.setattr("app.routes.orders.is_demo_database", lambda url: True)
+    assert pg_client.post(path, headers=customer, json=failure).status_code == 409
+    decide_quote(pg_client, data)
+    assert pg_client.post(path, headers=headers(data["owner"], "customer"), json=failure).status_code == 404
+    assert pg_client.post(path, headers=customer, json=failure | {"amount": "0.01"}).status_code == 422
+    for _ in range(2):
+        result = checked(pg_client.post(path, headers=customer, json=failure))
+        assert result["status"] == "failed" and result["amount"] == "447.30"
+    assert order_status(pg_sessions, data["order"]) == "awaiting_payment"
+    assert pg_client.post(path, headers=customer, json=failure | {"outcome": "succeeded"}).status_code == 409
+    success = {"idempotency_key": str(uuid4()), "outcome": "succeeded"}
+    first, second = in_parallel(lambda: checked(pg_client.post(path, headers=customer, json=success)))
+    assert first == second
+    assert first["status"] == "succeeded" and first["paid_at"]
+    assert order_status(pg_sessions, data["order"]) == "paid"
+    assert pg_client.post(path, headers=customer, json=success | {"idempotency_key": str(uuid4())}).status_code == 409
+    with pg_sessions() as session:
+        rows = session.scalars(select(Payment).where(Payment.order_id == data["order"]).order_by(Payment.id)).all()
+        assert [row.status for row in rows] == ["failed", "succeeded"]
+        events = session.scalars(select(PaymentEvent).where(PaymentEvent.payment_id.in_([row.id for row in rows]))).all()
+        assert len(events) == 2 and all(event.signature_verified and event.status == "processed" for event in events)
 
 
 def in_parallel(operation):
@@ -124,6 +169,25 @@ def test_rejected_and_zero_value_quotes_cannot_be_charged(facility, pg_client, p
         begin(pg_sessions, facility)
     with pg_sessions() as session:
         assert session.scalar(select(Payment.id).where(Payment.order_id == facility["order"])) is None
+
+
+def test_existing_quote_acceptance_needs_separate_customer_terms_before_payment(facility, pg_client, pg_sessions):
+    data, client = facility, pg_client
+    inspections = inspect(client, data)
+    quote = draft(client, data)
+    for inspection in inspections:
+        checked(line(client, data, quote, inspection), 201)
+    checked(send(client, data, quote))
+    order_path = f"/api/orders/{data['order']}"
+    customer = headers(data["customer"], "customer")
+    checked(client.post(f"/api/quotes/{quote['id']}/decision", headers=customer, json={"decision": "accepted"}))
+    with pytest.raises(ValueError, match="hizmet koşullarını"):
+        begin(pg_sessions, data)
+    assert client.put(order_path + "/terms-acceptance", headers=customer, json={"version": "old"}).status_code == 409
+    for _ in range(2):
+        assert client.put(order_path + "/terms-acceptance", headers=customer, json={"version": POLICY_VERSION}).status_code == 204
+    assert checked(client.get(order_path + "/policies", headers=customer))["terms"]["accepted"]
+    assert begin(pg_sessions, data).status == "pending"
 
 
 def test_parallel_attempts_and_result_replays_keep_one_payment_and_event(facility, pg_client, pg_sessions):

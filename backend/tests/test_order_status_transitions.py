@@ -1,7 +1,9 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.enums.order_operations import OPERATION_ROLES_BY_STATUS
 from app.enums.order_status import OrderStatus
 from app.services.order_service import OrderService
 
@@ -30,9 +32,14 @@ def test_allowed_order_status_transitions(
     new_status,
 ):
     order = MagicMock()
+    order.id = 1
+    order.items = [SimpleNamespace(id=1)]
     order.status = current_status.value
+    session = MagicMock()
+    session.scalar.return_value = order.id if new_status in OPERATION_ROLES_BY_STATUS else None
 
     with (
+        patch("app.services.order_service.current_quality_results", return_value={1: "passed"}),
         patch(
             "app.services.order_service.OrderRepository.get_by_id",
             return_value=order,
@@ -43,7 +50,7 @@ def test_allowed_order_status_transitions(
         ),
     ):
         result = OrderService.update_order_status(
-            MagicMock(),
+            session,
             1,
             new_status,
         )

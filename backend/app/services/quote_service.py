@@ -1,19 +1,35 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.auth.vendor_access import require_vendor_role
 from app.enums.order_status import OrderStatus
 from app.models.carpet_inspection import CarpetInspection
+from app.models.carpet_stain import CarpetStain
 from app.models.order_item import OrderItem
 from app.models.quote import Quote
 from app.models.quote_decision import QuoteDecision
 from app.models.quote_item import QuoteItem
+from app.models.stain_type import StainType
+from app.models.vendor_stain_price import VendorStainPrice
 from app.repositories.quote_repository import QuoteRepository
+from app.schemas.campaign import CampaignAcceptance
+from app.services.campaign_service import matches_accepted_campaign, reserve_quote_campaign
+from app.services.order_policy_service import accept_terms, customer_order
 
 
 class QuoteService:
+    @staticmethod
+    def _ensure_same_inspection(session: Session, quote_id: int, item_id: int, inspection_id: int) -> None:
+        conflicting_line = session.scalar(select(QuoteItem.id).where(
+            QuoteItem.quote_id == quote_id, QuoteItem.order_item_id == item_id,
+            QuoteItem.inspection_id.is_distinct_from(inspection_id),
+        ).limit(1))
+        if conflicting_line is not None:
+            raise ValueError("Bu halının eski kontrol sürümüne bağlı kalemlerini kaldırıp yeniden ekleyin.")
+
     @staticmethod
     def create_quote(session: Session, user_id: int, data: dict) -> Quote:
         order = QuoteRepository.get_order(session, data["order_id"], lock=True)
@@ -99,6 +115,8 @@ class QuoteService:
                 raise ValueError("Yıkama miktarı fiziksel kontrolün m² değeriyle aynı olmalıdır.")
         if quote.quote_type == "estimate" and inspection_id is not None:
             raise ValueError("Ön fiyat müşteri beyanına dayanır; fiziksel kontrol eklenemez.")
+        if item_id is not None and inspection_id is not None and quote.quote_type == "final":
+            QuoteService._ensure_same_inspection(session, quote.id, item_id, inspection_id)
 
         quote_item = QuoteItem(quote_id=quote.id, order_id=order.id, **data)
         session.add(quote_item)
@@ -130,6 +148,84 @@ class QuoteService:
             raise LookupError("Teklif kalemi bulunamadı.")
         session.delete(item)
         session.flush()
+        session.commit()
+        return quote
+
+    @staticmethod
+    def add_stain_treatment_items(session: Session, user_id: int, quote_id: int, inspection_id: int) -> Quote:
+        quote = QuoteRepository.get_quote(session, quote_id, lock=True)
+        if quote is None:
+            raise LookupError("Teklif bulunamadı.")
+        order = QuoteRepository.get_order(session, quote.order_id)
+        if order is None:
+            raise LookupError("Sipariş bulunamadı.")
+        require_vendor_role(session, user_id, order.vendor_id, {"vendor_owner", "vendor_manager"})
+        if quote.quote_type != "final" or quote.status != "draft":
+            raise ValueError("Leke tarifeleri yalnızca kesin teklif taslağına eklenebilir.")
+
+        # Inspection and evidence writes also lock the item before the order.
+        inspection = session.scalar(
+            select(CarpetInspection)
+            .join(OrderItem, CarpetInspection.order_item_id == OrderItem.id)
+            .where(CarpetInspection.id == inspection_id, OrderItem.order_id == order.id)
+            .with_for_update(of=OrderItem, read=True, key_share=True)
+        )
+        if inspection is None:
+            raise LookupError("Teklife ait fiziksel kontrol bulunamadı.")
+        QuoteRepository.get_order(session, quote.order_id, lock=True)
+        latest = session.scalar(select(func.max(CarpetInspection.version_number)).where(
+            CarpetInspection.order_item_id == inspection.order_item_id,
+        ))
+        if inspection.version_number != latest:
+            raise ValueError("Leke kalemlerini halının son fiziksel kontrolüne bağlayın.")
+        QuoteService._ensure_same_inspection(session, quote.id, inspection.order_item_id, inspection.id)
+        if session.scalar(select(QuoteItem.id).where(
+            QuoteItem.quote_id == quote.id,
+            QuoteItem.order_item_id == inspection.order_item_id,
+            QuoteItem.line_type == "stain_treatment",
+        ).limit(1)) is not None:
+            raise ValueError("Bu halının leke kalemleri zaten var. Yenilemek için mevcut leke kalemlerini kaldırın.")
+
+        replacement = aliased(CarpetStain)
+        observations = (
+            select(CarpetStain.stain_type_id, func.sum(CarpetStain.quantity).label("quantity"))
+            .where(
+                CarpetStain.inspection_id == inspection.id,
+                CarpetStain.source == "facility",
+                ~select(replacement.id).where(replacement.supersedes_id == CarpetStain.id).exists(),
+            )
+            .group_by(CarpetStain.stain_type_id)
+            .subquery()
+        )
+        tariffs = session.execute(
+            select(StainType, observations.c.quantity, VendorStainPrice)
+            .join(observations, observations.c.stain_type_id == StainType.id)
+            .outerjoin(
+                VendorStainPrice,
+                (VendorStainPrice.stain_type_id == StainType.id)
+                & (VendorStainPrice.vendor_id == order.vendor_id)
+                & VendorStainPrice.is_active.is_(True),
+            )
+            .order_by(StainType.id)
+        ).all()
+        if not tariffs:
+            raise ValueError("Son fiziksel kontrolde ücretlendirilecek leke kaydı bulunamadı.")
+
+        items = []
+        for stain_type, count, tariff in tariffs:
+            if tariff is None or not stain_type.is_active or not tariff.unit_price.is_finite():
+                raise ValueError(f"{stain_type.name} için geçerli aktif firma tarifesi bulunamadı.")
+            quantities = {"per_stain": Decimal(count), "per_sqm": inspection.sqm}
+            quantity = quantities.get(tariff.pricing_unit, Decimal("1"))
+            if quantity >= Decimal("1000000"):
+                raise ValueError(f"{stain_type.name} için hesaplanan miktar teklif sınırını aşıyor.")
+            items.append(QuoteItem(
+                quote_id=quote.id, order_id=order.id, order_item_id=inspection.order_item_id,
+                inspection_id=inspection.id, line_type="stain_treatment",
+                description=f"{stain_type.name} leke işlemi", pricing_unit=tariff.pricing_unit,
+                quantity=quantity, unit_price=tariff.unit_price,
+            ))
+        session.add_all(items)
         session.commit()
         return quote
 
@@ -199,24 +295,37 @@ class QuoteService:
         quote = QuoteRepository.get_quote(session, quote_id, lock=True)
         if quote is None:
             raise LookupError("Teklif bulunamadı.")
-        order = QuoteRepository.get_order(session, quote.order_id, lock=True)
-        if order is None or order.customer_id != customer_id:
-            raise LookupError("Teklif bulunamadı.")
+        try:
+            order = customer_order(session, quote.order_id, customer_id, lock=True)
+        except LookupError as error:
+            raise LookupError("Teklif bulunamadı.") from error
         if quote.quote_type != "final" or quote.status != "sent":
             raise ValueError("Yalnızca gönderilmiş kesin teklif için karar verilebilir.")
+        campaign = CampaignAcceptance.model_validate(data["campaign"]) if data.get("campaign") is not None else None
+        if campaign is not None and data["decision"] != "accepted":
+            raise ValueError("Kampanya yalnızca teklif kabulünde uygulanabilir.")
+        existing = QuoteRepository.get_decision(session, quote.id)
+        if existing is not None and campaign is not None:
+            if existing.reason == data.get("reason") and matches_accepted_campaign(session, existing, campaign):
+                return existing
+            raise ValueError("Bu teklif için daha önce karar verilmiş.")
         if quote.expires_at is not None and quote.expires_at <= datetime.now(timezone.utc):
             raise ValueError("Teklifin geçerlilik süresi dolmuş.")
         if order.status != OrderStatus.AWAITING_PRICE_APPROVAL.value:
             raise ValueError("Sipariş teklif onayı aşamasında değil.")
-        if QuoteRepository.get_decision(session, quote.id) is not None:
+        if existing is not None:
             raise ValueError("Bu teklif için daha önce karar verilmiş.")
 
+        if data["decision"] == "accepted" and data.get("terms_version") is not None:
+            accept_terms(session, order, data["terms_version"])
+        redemption = reserve_quote_campaign(session, order, quote.id, campaign) if campaign is not None else None
         decision = QuoteDecision(
             quote_id=quote.id,
             order_id=order.id,
             customer_id=customer_id,
             decision=data["decision"],
             reason=data.get("reason"),
+            campaign_redemption_id=redemption.id if redemption is not None else None,
         )
         session.add(decision)
         if data["decision"] == "accepted":
